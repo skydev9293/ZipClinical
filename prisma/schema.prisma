@@ -1,0 +1,90 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  email             String   @unique
+  emailVerified     Boolean  @default(false)
+  password          String?
+  firstName         String
+  lastName          String
+  avatar            String?
+  
+  googleId          String?  @unique
+  googleEmail       String?
+  
+  resetToken        String?
+  resetTokenExpiry  DateTime?
+  
+  verificationToken String?
+  verificationTokenExpiry DateTime?
+  
+  companyId         String   @db.ObjectId
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  roleId            String   @db.ObjectId
+  
+  isActive          Boolean  @default(true)
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  @@map("users")
+}
+
+model Company {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  description String?
+  website     String?
+  logo        String?
+  
+  isActive       Boolean  @default(true)
+  
+  plan           String   @default("free") // free, pro, enterprise
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  users       User[]
+  
+  @@map("companies")
+}
+
+model Role {
+  id          String @id @default(auto()) @map("_id") @db.ObjectId
+  name        String @unique
+  displayName String
+  description String?
+  
+  permissions Json // Store as JSON object with permission flags
+  
+  isSystem    Boolean @default(true)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("roles")
+}
+
+model Token {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  email     String
+  token     String    @unique
+  type      TokenType
+  used      Boolean   @default(false)
+  
+  createdAt DateTime @default(now())
+  
+  @@map("tokens")
+}
+
+enum TokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}

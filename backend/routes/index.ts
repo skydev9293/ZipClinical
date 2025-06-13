@@ -1,7 +1,8 @@
 import { Router } from 'express';
-// import authRoutes from './authRoutes';
+import authRoutes from './authRoutes';
 import userRoutes from './userRoutes';
 import companyRoutes from './companyRoutes';
+import openaiRoutes from './openaiRoutes';
 
 const router = Router();
 
@@ -26,13 +27,15 @@ router.get('/status', (req, res) => {
     endpoints: {
       auth: '/api/v1/auth',
       users: '/api/v1/users',
-      company: '/api/v1/company'
+      company: '/api/v1/company',
+      openai: '/api/v1/openai'
     }
   });
 });
 
-// router.use('/auth', authRoutes);
+router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
 router.use('/company', companyRoutes);
+router.use('/openai', openaiRoutes);
 
 export default router;

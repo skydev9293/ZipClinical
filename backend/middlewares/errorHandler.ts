@@ -1,4 +1,3 @@
-// middlewares/errorHandler.ts
 import { Request, Response, NextFunction } from 'express';
 import { Prisma } from '@prisma/client';
 import { ApiResponse } from '../types/auth';
@@ -16,7 +15,6 @@ export class AppError extends Error {
   }
 }
 
-// Create error for different scenarios
 export const createError = {
   badRequest: (message: string) => new AppError(message, 400),
   unauthorized: (message: string) => new AppError(message, 401),
@@ -27,25 +25,20 @@ export const createError = {
   internal: (message: string) => new AppError(message, 500),
 };
 
-// Handle Prisma errors
 const handlePrismaError = (error: Prisma.PrismaClientKnownRequestError): AppError => {
   switch (error.code) {
     case 'P2002':
-      // Unique constraint violation
       const field = error.meta?.target as string[] | undefined;
       const fieldName = field?.[0] || 'field';
       return createError.conflict(`${fieldName} already exists`);
     
     case 'P2025':
-      // Record not found
       return createError.notFound('Record not found');
     
     case 'P2003':
-      // Foreign key constraint violation
       return createError.badRequest('Invalid reference to related record');
     
     case 'P2014':
-      // Required relation violation
       return createError.badRequest('Required relation is missing');
     
     default:
@@ -53,7 +46,6 @@ const handlePrismaError = (error: Prisma.PrismaClientKnownRequestError): AppErro
   }
 };
 
-// Handle JWT errors
 const handleJWTError = (): AppError => {
   return createError.unauthorized('Invalid token');
 };
@@ -62,13 +54,11 @@ const handleJWTExpiredError = (): AppError => {
   return createError.unauthorized('Token has expired');
 };
 
-// Handle validation errors
 const handleValidationError = (error: any): AppError => {
   const message = error.message || 'Validation failed';
   return createError.badRequest(message);
 };
 
-// Development error response
 const sendErrorDev = (err: AppError, res: Response): void => {
   res.status(err.statusCode).json({
     success: false,
@@ -78,16 +68,13 @@ const sendErrorDev = (err: AppError, res: Response): void => {
   } as ApiResponse);
 };
 
-// Production error response
 const sendErrorProd = (err: AppError, res: Response): void => {
-  // Operational, trusted error: send message to client
   if (err.isOperational) {
     res.status(err.statusCode).json({
       success: false,
       message: err.message,
     } as ApiResponse);
   } else {
-    // Programming or other unknown error: don't leak error details
     console.error('ERROR 💥', err);
 
     res.status(500).json({
@@ -97,7 +84,6 @@ const sendErrorProd = (err: AppError, res: Response): void => {
   }
 };
 
-// Global error handling middleware
 export const globalErrorHandler = (
   err: any,
   req: Request,
@@ -120,7 +106,6 @@ export const globalErrorHandler = (
     error = handleValidationError(err);
   }
 
-  // Send error response based on environment
   if (process.env.NODE_ENV === 'development') {
     sendErrorDev(error, res);
   } else {
@@ -128,7 +113,6 @@ export const globalErrorHandler = (
   }
 };
 
-// Async error wrapper
 export const catchAsync = (fn: Function) => {
   return (req: Request, res: Response, next: NextFunction) => {
     fn(req, res, next).catch(next);

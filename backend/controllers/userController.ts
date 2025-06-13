@@ -1,0 +1,174 @@
+import { Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
+import { PrismaClient } from '@prisma/client';
+import { responseHandler } from '../utils/response';
+import { catchAsync } from '../middlewares/errorHandler';
+import { MESSAGES, BCRYPT_SALT_ROUNDS } from '../constants';
+
+const prisma = new PrismaClient();
+
+interface UpdateProfileRequest {
+  firstName?: string;
+  lastName?: string;
+  avatar?: string;
+}
+
+interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+interface UpdateEmailRequest {
+  newEmail: string;
+  password: string;
+}
+
+const getProfile = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const user = await prisma.user.findUnique({
+  where: { id: req.user!.userId },
+  select: {
+    id: true,
+    email: true,
+    firstName: true,
+    lastName: true,
+    avatar: true,
+    isActive: true,
+    isAdmin: true,
+    createdAt: true,
+    updatedAt: true,
+    company: {
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        website: true,
+        logo: true,
+        plan: true
+      }
+    },
+    role: {
+      select: {
+        id: true,
+        name: true,
+        displayName: true,
+        description: true,
+        permissions: true
+      }
+    }
+  }
+});
+
+  if (!user) {
+    return responseHandler.notFound(res, MESSAGES.ERROR.USER_NOT_FOUND);
+  }
+
+  responseHandler.success(res, 'Profile retrieved successfully', { user });
+});
+
+const updateProfile = catchAsync(async (req: Request<{}, {}, UpdateProfileRequest>, res: Response): Promise<void> => {
+  const { firstName, lastName, avatar } = req.body;
+  const userId = req.user!.userId;
+
+  const updatedUser = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      ...(firstName && { firstName }),
+      ...(lastName && { lastName }),
+      ...(avatar && { avatar })
+    },
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      avatar: true,
+      emailVerified: true,
+      isActive: true,
+      isAdmin: true,
+      updatedAt: true
+    }
+  });
+
+  responseHandler.success(res, MESSAGES.SUCCESS.PROFILE_UPDATED, { user: updatedUser });
+});
+
+const changePassword = catchAsync(async (req: Request<{}, {}, ChangePasswordRequest>, res: Response): Promise<void> => {
+  const { currentPassword, newPassword } = req.body;
+  const userId = req.user!.userId;
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId }
+  });
+
+  if (!user || !user.password) {
+    return responseHandler.notFound(res, MESSAGES.ERROR.USER_NOT_FOUND);
+  }
+
+  const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.password);
+  if (!isCurrentPasswordValid) {
+    return responseHandler.badRequest(res, 'Current password is incorrect');
+  }
+
+  const isSamePassword = await bcrypt.compare(newPassword, user.password);
+  if (isSamePassword) {
+    return responseHandler.badRequest(res, 'New password must be different from current password');
+  }
+
+  const hashedNewPassword = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { password: hashedNewPassword }
+  });
+
+  responseHandler.success(res, MESSAGES.SUCCESS.PASSWORD_RESET);
+});
+
+const deleteAccount = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const userId = req.user!.userId;
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      role: true,
+      company: {
+        include: {
+          users: {
+            where: { isActive: true },
+            include: { role: true }
+          }
+        }
+      }
+    }
+  });
+
+  if (!user) {
+    return responseHandler.notFound(res, MESSAGES.ERROR.USER_NOT_FOUND);
+  }
+
+  if (user.role.name === 'owner') {
+    const activeOwners = user.company.users.filter(u => u.role.name === 'owner');
+    if (activeOwners.length === 1) {
+      return responseHandler.badRequest(
+        res,
+        'Cannot delete account. You are the only owner of the company. Please transfer ownership or delete the company first.'
+      );
+    }
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      isActive: false,
+      email: `deleted_${Date.now()}_${user.email}`
+    }
+  });
+
+  responseHandler.success(res, 'Account deleted successfully');
+});
+
+export {
+  getProfile,
+  updateProfile,
+  changePassword,
+  deleteAccount,
+};

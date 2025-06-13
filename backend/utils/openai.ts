@@ -231,19 +231,15 @@ class OpenAIService {
     }
   }
 
-  // Helper method to validate image URL or base64 format
   validateImageInput(input: string): { isValid: boolean; type: 'url' | 'base64' | 'unknown' } {
     try {
-      // Check if it's a URL
       new URL(input);
       return { isValid: true, type: 'url' };
     } catch {
-      // Check if it's base64 data URL
       if (input.startsWith('data:image/')) {
         return { isValid: true, type: 'base64' };
       }
       
-      // Check if it's plain base64
       if (/^[A-Za-z0-9+/]*={0,2}$/.test(input) && input.length % 4 === 0) {
         return { isValid: true, type: 'base64' };
       }
@@ -252,7 +248,6 @@ class OpenAIService {
     }
   }
 
-  // Method to update configuration at runtime
   updateConfig(newConfig: Partial<OpenAIConfig>): void {
     this.config = { ...this.config, ...newConfig };
   }

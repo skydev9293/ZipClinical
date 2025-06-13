@@ -19,8 +19,10 @@ import {
   User,
   LogOut,
   Download,
-  Copy
+  Copy,
+  AlertCircle
 } from 'lucide-react';
+import { openaiService, Prompt, PromptTreeNode } from '../../lib/api/services/openai.service';
 
 interface ChatFile {
   file: File;
@@ -37,20 +39,6 @@ interface Message {
   isStreaming?: boolean;
 }
 
-interface Prompt {
-  id: string;
-  title: string;
-  description: string | null;
-  tags: string[];
-  version: string;
-  usageCount: number;
-}
-
-interface PromptCategory {
-  category: string;
-  prompts: Prompt[];
-}
-
 const AIAssistantPlatform: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState<string>('');
@@ -59,16 +47,15 @@ const AIAssistantPlatform: React.FC = () => {
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [selectedPrompt, setSelectedPrompt] = useState<Prompt | null>(null);
-  const [promptCategories, setPromptCategories] = useState<PromptCategory[]>([]);
+  const [promptCategories, setPromptCategories] = useState<PromptTreeNode[]>([]);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
-
-  // Mock API base URL - replace with your actual API URL
-  const API_BASE_URL = 'http://localhost:3000/api/v1/openai';
 
   const scrollToBottom = (): void => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -84,35 +71,55 @@ const AIAssistantPlatform: React.FC = () => {
 
   const fetchPromptCategories = async (): Promise<void> => {
     try {
-      const response = await fetch(`${API_BASE_URL}/prompts/tree`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-          'Content-Type': 'application/json'
-        }
-      });
+      setIsLoading(true);
+      setError(null);
       
-      if (response.ok) {
-        const data = await response.json();
-        setPromptCategories(data.data.promptTree || []);
-        
-        // Auto-select first prompt if available
-        if (data.data.promptTree && data.data.promptTree.length > 0 && data.data.promptTree[0].prompts.length > 0) {
-          setSelectedPrompt(data.data.promptTree[0].prompts[0]);
-        }
+      const promptTree = await openaiService.getPromptsTree();
+      setPromptCategories(promptTree);
+      
+      // Auto-select first prompt if available
+      if (promptTree.length > 0 && promptTree[0].prompts.length > 0) {
+        const firstPromptData = await openaiService.getPromptById(promptTree[0].prompts[0].id);
+        setSelectedPrompt(firstPromptData);
       }
     } catch (error) {
       console.error('Error fetching prompt categories:', error);
+      setError('Failed to load modules. Please try refreshing the page.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handlePromptSelection = async (promptId: string): Promise<void> => {
+    try {
+      setError(null);
+      const promptData = await openaiService.getPromptById(promptId);
+      setSelectedPrompt(promptData);
+      
+      // Increment usage count
+      await openaiService.incrementPromptUsage(promptId);
+      
+      // Update the prompt tree to reflect new usage count
+      setPromptCategories(prev => 
+        prev.map(category => ({
+          ...category,
+          prompts: category.prompts.map(prompt => 
+            prompt.id === promptId 
+              ? { ...prompt, usageCount: prompt.usageCount + 1 }
+              : prompt
+          )
+        }))
+      );
+    } catch (error) {
+      console.error('Error selecting prompt:', error);
+      setError('Failed to load selected module.');
     }
   };
 
   const getFileIcon = (file: File): JSX.Element => {
-    if (file.type.startsWith('image/')) {
-      return <Image className="w-4 h-4" />;
-    } else if (file.type.includes('pdf') || file.type.includes('document')) {
-      return <FileText className="w-4 h-4" />;
-    } else {
-      return <File className="w-4 h-4" />;
-    }
+    return React.createElement(openaiService.getFileIcon(file) === '🖼️' ? Image : 
+                              openaiService.getFileIcon(file) === '📄' ? FileText : File, 
+                              { className: "w-4 h-4" });
   };
 
   const createFileThumbnail = (file: File): string | undefined => {
@@ -122,25 +129,42 @@ const AIAssistantPlatform: React.FC = () => {
     return undefined;
   };
 
-  const formatFileSize = (bytes: number): string => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  };
-
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>): void => {
     const files = event.target.files;
     if (!files) return;
 
-    const newFiles: ChatFile[] = Array.from(files).map((file) => ({
-      file,
-      id: `${Date.now()}-${Math.random()}`,
-      thumbnail: createFileThumbnail(file)
-    }));
+    const allowedTypes = ['image/*', 'application/pdf', 'text/*', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+    const maxSize = 10 * 1024 * 1024; // 10MB
 
-    setAttachedFiles(prev => [...prev, ...newFiles]);
+    const validFiles: ChatFile[] = [];
+    const errors: string[] = [];
+
+    Array.from(files).forEach((file) => {
+      // Validate file type
+      if (!openaiService.validateFileType(file, allowedTypes)) {
+        errors.push(`${file.name}: Unsupported file type`);
+        return;
+      }
+
+      // Validate file size
+      if (file.size > maxSize) {
+        errors.push(`${file.name}: File too large (max 10MB)`);
+        return;
+      }
+
+      validFiles.push({
+        file,
+        id: `${Date.now()}-${Math.random()}`,
+        thumbnail: createFileThumbnail(file)
+      });
+    });
+
+    if (errors.length > 0) {
+      setError(errors.join(', '));
+      setTimeout(() => setError(null), 5000);
+    }
+
+    setAttachedFiles(prev => [...prev, ...validFiles]);
   };
 
   const removeFile = (id: string): void => {
@@ -156,7 +180,14 @@ const AIAssistantPlatform: React.FC = () => {
   const handleSendMessage = async (): Promise<void> => {
     if (!inputValue.trim() && attachedFiles.length === 0) return;
     if (!selectedPrompt) {
-      alert('Please select a module from the sidebar');
+      setError('Please select a module from the sidebar');
+      return;
+    }
+
+    // Validate prompt before proceeding
+    const isValidPrompt = await openaiService.validatePrompt(selectedPrompt.id);
+    if (!isValidPrompt) {
+      setError('Selected module is no longer available. Please choose another one.');
       return;
     }
 
@@ -177,6 +208,7 @@ const AIAssistantPlatform: React.FC = () => {
     setInputValue('');
     setAttachedFiles([]);
     setIsGenerating(true);
+    setError(null);
 
     // Clear file input
     if (fileInputRef.current) {
@@ -196,50 +228,30 @@ const AIAssistantPlatform: React.FC = () => {
     setMessages(prev => [...prev, aiMessage]);
 
     try {
+      const files = currentFiles.map(chatFile => chatFile.file);
+      
       abortControllerRef.current = new AbortController();
       
-      const formData = new FormData();
-      formData.append('promptId', selectedPrompt.id);
-      formData.append('userPrompt', currentInput);
-      
-      currentFiles.forEach(chatFile => {
-        formData.append('files', chatFile.file);
-      });
-
-      const response = await fetch(`${API_BASE_URL}/generate/stream`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: formData,
-        signal: abortControllerRef.current.signal
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
       let accumulatedContent = '';
-
-      if (reader) {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          const chunk = decoder.decode(value, { stream: true });
+      
+      await openaiService.generateStreamingReport(
+        {
+          promptId: selectedPrompt.id,
+          userPrompt: currentInput
+        },
+        currentFiles.map(chatFile => chatFile.file),
+        (chunk: string) => {
           accumulatedContent += chunk;
-
+          
           setMessages(prev => prev.map(msg => 
             msg.id === aiMessageId 
               ? { ...msg, content: accumulatedContent }
               : msg
           ));
-        }
-      }
+        },
+        abortControllerRef.current.signal
+      );
 
-      // Mark streaming as complete
       setMessages(prev => prev.map(msg => 
         msg.id === aiMessageId 
           ? { ...msg, isStreaming: false }
@@ -247,15 +259,44 @@ const AIAssistantPlatform: React.FC = () => {
       ));
 
     } catch (error: any) {
+      console.error('Error generating report:', error);
+      
+      let errorMessage = 'Sorry, there was an error generating the response.';
+      
       if (error.name === 'AbortError') {
-        console.log('Request aborted');
-      } else {
-        console.error('Error generating report:', error);
-        setMessages(prev => prev.map(msg => 
-          msg.id === aiMessageId 
-            ? { ...msg, content: 'Sorry, there was an error generating the response. Please try again.', isStreaming: false }
-            : msg
-        ));
+        errorMessage = 'Request was cancelled.';
+      } else if (error.message?.includes('429')) {
+        errorMessage = 'Rate limit exceeded. Please try again in a moment.';
+      } else if (error.message?.includes('413')) {
+        errorMessage = 'Files too large. Please reduce file sizes and try again.';
+      } else if (error.message?.includes('network')) {
+        errorMessage = 'Network error. Please check your connection and try again.';
+      }
+
+      setMessages(prev => prev.map(msg => 
+        msg.id === aiMessageId 
+          ? { ...msg, content: errorMessage, isStreaming: false }
+          : msg
+      ));
+
+      if (error.name !== 'AbortError') {
+        try {
+          const retryResponse = await openaiService.generateReportWithRetry(
+            {
+              promptId: selectedPrompt.id,
+              userPrompt: currentInput
+            },
+            currentFiles.map(chatFile => chatFile.file),
+          );
+
+          setMessages(prev => prev.map(msg => 
+            msg.id === aiMessageId 
+              ? { ...msg, content: retryResponse.report, isStreaming: false }
+              : msg
+          ));
+        } catch (retryError) {
+          console.error('Retry failed:', retryError);
+        }
       }
     } finally {
       setIsGenerating(false);
@@ -288,26 +329,37 @@ const AIAssistantPlatform: React.FC = () => {
 
   const toggleRecording = (): void => {
     setIsRecording(!isRecording);
+    // TODO: Implement voice recording functionality
   };
 
   const handleFileButtonClick = (): void => {
     fileInputRef.current?.click();
   };
 
-  const copyMessage = (content: string): void => {
-    navigator.clipboard.writeText(content);
+  const copyMessage = async (content: string): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(content);
+    } catch (error) {
+      console.error('Failed to copy message:', error);
+      setError('Failed to copy message to clipboard');
+    }
   };
 
   const downloadMessage = (content: string, filename: string = 'ai-response.txt'): void => {
-    const blob = new Blob([content], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    try {
+      const blob = new Blob([content], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Failed to download message:', error);
+      setError('Failed to download message');
+    }
   };
 
   // Cleanup thumbnails on unmount
@@ -323,6 +375,23 @@ const AIAssistantPlatform: React.FC = () => {
 
   return (
     <div className="flex h-screen bg-gradient-to-br from-slate-50 to-blue-50">
+      {/* Error Toast */}
+      {error && (
+        <div className="fixed top-4 right-4 z-50 bg-red-50 border border-red-200 rounded-xl p-4 shadow-lg flex items-start space-x-3 max-w-md">
+          <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-medium text-red-800">Error</p>
+            <p className="text-sm text-red-600">{error}</p>
+          </div>
+          <button
+            onClick={() => setError(null)}
+            className="text-red-400 hover:text-red-600"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Sidebar */}
       <div className={`${sidebarOpen ? 'w-80' : 'w-0'} transition-all duration-300 bg-white shadow-xl border-r border-slate-200 flex flex-col overflow-hidden`}>
         <div className="p-6 border-b border-slate-200 bg-gradient-to-r from-blue-600 to-purple-600">
@@ -338,60 +407,66 @@ const AIAssistantPlatform: React.FC = () => {
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {promptCategories.map((category, categoryIndex) => (
-            <div key={categoryIndex} className="space-y-2">
-              <h3 className="text-sm font-semibold text-slate-600 uppercase tracking-wider px-2">
-                {category.category}
-              </h3>
-              <div className="space-y-1">
-                {category.prompts.map((prompt) => (
-                  <button
-                    key={prompt.id}
-                    onClick={() => setSelectedPrompt(prompt)}
-                    className={`w-full text-left p-3 rounded-xl transition-all duration-200 group ${
-                      selectedPrompt?.id === prompt.id
-                        ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white shadow-lg'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1 min-w-0">
-                        <h4 className={`font-medium text-sm mb-1 truncate ${
-                          selectedPrompt?.id === prompt.id ? 'text-white' : 'text-slate-900'
-                        }`}>
-                          {prompt.title}
-                        </h4>
-                        {prompt.description && (
-                          <p className={`text-xs line-clamp-2 ${
-                            selectedPrompt?.id === prompt.id ? 'text-blue-100' : 'text-slate-500'
-                          }`}>
-                            {prompt.description}
-                          </p>
-                        )}
-                        <div className="flex items-center mt-2 space-x-2">
-                          <span className={`text-xs px-2 py-1 rounded-full ${
-                            selectedPrompt?.id === prompt.id 
-                              ? 'bg-white/20 text-white' 
-                              : 'bg-slate-200 text-slate-600'
-                          }`}>
-                            v{prompt.version}
-                          </span>
-                          <span className={`text-xs ${
-                            selectedPrompt?.id === prompt.id ? 'text-blue-100' : 'text-slate-400'
-                          }`}>
-                            {prompt.usageCount} uses
-                          </span>
-                        </div>
-                      </div>
-                      <ChevronRight className={`w-4 h-4 transition-transform ${
-                        selectedPrompt?.id === prompt.id ? 'text-white rotate-90' : 'text-slate-400 group-hover:translate-x-1'
-                      }`} />
-                    </div>
-                  </button>
-                ))}
-              </div>
+          {isLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
             </div>
-          ))}
+          ) : (
+            promptCategories.map((category, categoryIndex) => (
+              <div key={categoryIndex} className="space-y-2">
+                <h3 className="text-sm font-semibold text-slate-600 uppercase tracking-wider px-2">
+                  {category.category}
+                </h3>
+                <div className="space-y-1">
+                  {category.prompts.map((prompt) => (
+                    <button
+                      key={prompt.id}
+                      onClick={() => handlePromptSelection(prompt.id)}
+                      className={`w-full text-left p-3 rounded-xl transition-all duration-200 group ${
+                        selectedPrompt?.id === prompt.id
+                          ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white shadow-lg'
+                          : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex-1 min-w-0">
+                          <h4 className={`font-medium text-sm mb-1 truncate ${
+                            selectedPrompt?.id === prompt.id ? 'text-white' : 'text-slate-900'
+                          }`}>
+                            {prompt.title}
+                          </h4>
+                          {prompt.description && (
+                            <p className={`text-xs line-clamp-2 ${
+                              selectedPrompt?.id === prompt.id ? 'text-blue-100' : 'text-slate-500'
+                            }`}>
+                              {prompt.description}
+                            </p>
+                          )}
+                          <div className="flex items-center mt-2 space-x-2">
+                            <span className={`text-xs px-2 py-1 rounded-full ${
+                              selectedPrompt?.id === prompt.id 
+                                ? 'bg-white/20 text-white' 
+                                : 'bg-slate-200 text-slate-600'
+                            }`}>
+                              v{prompt.version}
+                            </span>
+                            <span className={`text-xs ${
+                              selectedPrompt?.id === prompt.id ? 'text-blue-100' : 'text-slate-400'
+                            }`}>
+                              {prompt.usageCount} uses
+                            </span>
+                          </div>
+                        </div>
+                        <ChevronRight className={`w-4 h-4 transition-transform ${
+                          selectedPrompt?.id === prompt.id ? 'text-white rotate-90' : 'text-slate-400 group-hover:translate-x-1'
+                        }`} />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
         </div>
 
         <div className="p-4 border-t border-slate-200 bg-slate-50">
@@ -534,7 +609,7 @@ const AIAssistantPlatform: React.FC = () => {
                             <p className={`text-xs ${
                               message.type === 'user' ? 'text-blue-100' : 'text-slate-500'
                             }`}>
-                              {formatFileSize(chatFile.file.size)}
+                              {openaiService.formatFileSize(chatFile.file.size)}
                             </p>
                           </div>
                         </div>
@@ -587,7 +662,7 @@ const AIAssistantPlatform: React.FC = () => {
                         {chatFile.file.name}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {formatFileSize(chatFile.file.size)}
+                        {openaiService.formatFileSize(chatFile.file.size)}
                       </p>
                     </div>
                   </div>
@@ -680,7 +755,7 @@ const AIAssistantPlatform: React.FC = () => {
           multiple
           onChange={handleFileUpload}
           className="hidden"
-          accept="image/*,.pdf,.doc,.docx,.txt,.csv,.json"
+          accept="image/*,.pdf,.doc,.docx,.txt,.csv,.json,.xlsx,.xls"
         />
       </div>
     </div>

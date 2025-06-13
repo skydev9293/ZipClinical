@@ -49,6 +49,60 @@ class ApiClient {
     }
   }
 
+  // Fixed streaming method
+  private async streamRequest(
+    endpoint: string,
+    options: RequestInit = {}
+  ): Promise<ReadableStreamDefaultReader<Uint8Array>> {
+    const url = `${this.baseURL}/api/v1${endpoint}`
+    const token = this.getToken()
+    
+    // Don't include Content-Type for FormData - let browser set it
+    const headers = {
+      ...(options.body instanceof FormData ? {} : this.defaultHeaders),
+      ...options.headers,
+      ...(token && { Authorization: `Bearer ${token}` }),
+      // Add cache control to prevent caching of stream
+      'Cache-Control': 'no-cache',
+    }
+
+    const config: RequestInit = {
+      ...options,
+      headers,
+    }
+
+    try {
+      const response = await fetch(url, config)
+
+      if (!response.ok) {
+        // Try to get error message from response
+        let errorMessage = 'API Error'
+        try {
+          const errorData = await response.json()
+          errorMessage = errorData.message || errorMessage
+        } catch {
+          // If can't parse JSON, use status text
+          errorMessage = response.statusText || errorMessage
+        }
+        
+        throw new ApiError(errorMessage, response.status, null)
+      }
+
+      // Ensure we have a readable stream
+      if (!response.body) {
+        throw new Error('No response body available for streaming')
+      }
+
+      const reader = response.body.getReader()
+      return reader
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error
+      }
+      throw new ApiError('Network Error', 0, error)
+    }
+  }
+
   private getToken(): string | null {
     if (typeof window === 'undefined') return null
     return localStorage.getItem('accessToken')
@@ -59,10 +113,27 @@ class ApiClient {
     return this.request<T>(`${endpoint}${queryString}`, { method: 'GET' })
   }
 
-  async post<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
+  async post<T>(endpoint: string, data?: any, options?: { headers?: Record<string, string> }): Promise<ApiResponse<T>> {
+    const isFormData = data instanceof FormData
+    
     return this.request<T>(endpoint, {
       method: 'POST',
-      body: data ? JSON.stringify(data) : undefined,
+      body: isFormData ? data : (data ? JSON.stringify(data) : undefined),
+      headers: options?.headers,
+    })
+  }
+
+  async postStream(
+    endpoint: string, 
+    data?: any, 
+    signal?: AbortSignal
+  ): Promise<ReadableStreamDefaultReader<Uint8Array>> {
+    const isFormData = data instanceof FormData
+    
+    return this.streamRequest(endpoint, {
+      method: 'POST',
+      body: isFormData ? data : (data ? JSON.stringify(data) : undefined),
+      signal,
     })
   }
 

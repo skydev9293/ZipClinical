@@ -128,10 +128,19 @@ const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequ
       fullPrompt += `\n\nAttached Files:\n${req.processedFiles.contents.join('\n\n')}`;
     }
 
-    res.setHeader('Content-Type', 'text/plain');
+    // Set headers for streaming
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Transfer-Encoding', 'chunked');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Cache-Control');
+    
+    // Important: Disable Express compression for streaming
+    res.setHeader('X-Accel-Buffering', 'no');
+
+    // Write initial chunk to establish connection
+    res.write('');
 
     const stream = await openAIService.generateStreamingReport(fullPrompt, {
       temperature: 0.7,
@@ -139,7 +148,10 @@ const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequ
     });
 
     for await (const chunk of stream) {
-      res.write(chunk);
+      if (chunk) {
+        res.write(chunk);
+        (res as any).flush?.();
+      }
     }
 
     res.end();
@@ -156,13 +168,18 @@ const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequ
 
     if (!res.headersSent) {
       responseHandler.error(res, 'Failed to generate report');
+    } else {
+      // If headers already sent, write error to stream
+      res.write('\n\n[Error: Failed to generate report]');
+      res.end();
     }
   }
 });
 
 const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequest>, res: Response): Promise<void> => {
   const { promptId, userPrompt } = req.body;
-
+  console.log(req.body);
+  
   const prompt = await prisma.prompt.findUnique({
     where: {
       id: promptId,
@@ -173,6 +190,7 @@ const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, Genera
   if (!prompt) {
     return responseHandler.notFound(res, 'Prompt not found');
   }
+  
   try {
     let fullPrompt = `${prompt.content}\n\nUser Input:\n${userPrompt}`;
 
@@ -199,7 +217,6 @@ const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, Genera
 });
 
 const extractImageCaption = catchAsync(async (req: Request, res: Response): Promise<void> => {
-
   if (!req.processedFiles || req.processedFiles.contents.length === 0) {
     return responseHandler.badRequest(res, 'No image file provided or file processing failed');
   }

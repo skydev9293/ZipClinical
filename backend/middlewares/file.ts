@@ -4,7 +4,7 @@ import fs from 'fs';
 import { openAIService } from '../utils/openai';
 import { ApiResponse } from '../types/auth';
 
-import * as pdfParse from 'pdf-parse';
+import pdfParse from 'pdf-parse/lib/pdf-parse'
 import * as mammoth from 'mammoth';
 import * as XLSX from 'xlsx';
 

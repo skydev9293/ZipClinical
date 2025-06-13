@@ -71,7 +71,6 @@ export default function Home() {
 
         await authService.signUp(signUpData)
         
-        // setSuccess('Account created successfully! Please check your email to verify your account.')
         setSuccess('Account created successfully!')
 
         resetForm()

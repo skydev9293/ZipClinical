@@ -1,37 +1,80 @@
-import "dotenv/config";
-import { Request, Response, NextFunction } from "express";
-import jwt from "jsonwebtoken";
+import { Request, Response, NextFunction } from 'express';
+import { PrismaClient } from '@prisma/client';
+import { jwtService } from '../utils/jwt';
+import { ApiResponse } from '../types/auth';
 
-interface CustomRequest extends Request {
-  user?: number;
-}
+const prisma = new PrismaClient();
 
-const isAuth = (req: CustomRequest, res: Response, next: NextFunction) => {
-  const authHeader = req.get("Authorization");
-  if (!authHeader) {
-    const err: any = new Error("You are not an authenticated user!.");
-    err.status = 401;
-    return next(err);
-  }
-
-  const token = authHeader!.split(" ")[1];
-  let decodedToken;
+export const authenticate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    decodedToken = jwt.verify(token, process.env.TOKEN_SECRET!) as {
-      id: number;
-    };
-  } catch (error: any) {
-    error.status = 500;
-    return next(error);
-  }
+    const authHeader = req.headers.authorization;
+    const token = jwtService.extractTokenFromHeader(authHeader);
 
-  if (!decodedToken) {
-    const err: any = new Error("You are not an authenticated user!.");
-    err.status = 401;
-    return next(err);
+    if (!token) {
+      res.status(401).json({
+        success: false,
+        message: 'Access token is required'
+      } as ApiResponse);
+      return;
+    }
+
+    const decoded = jwtService.verifyAccessToken(token);
+
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      include: {
+        role: true,
+        company: true
+      }
+    });
+
+    if (!user || !user.isActive) {
+      res.status(401).json({
+        success: false,
+        message: 'Invalid access token'
+      } as ApiResponse);
+      return;
+    }
+
+    req.user = {
+      userId: user.id,
+      email: user.email,
+      companyId: user.companyId,
+      roleId: user.roleId,
+      roleName: user.role.name,
+      isAdmin: user.isAdmin,
+      permissions: user.role.permissions as Record<string, boolean>
+    };
+
+    next();
+  } catch (error) {
+    res.status(401).json({
+      success: false,
+      message: 'Invalid or expired access token'
+    } as ApiResponse);
   }
-  req.user = decodedToken.id;
-  next();
 };
 
-export default isAuth;
+export const authorize = (...allowedRoles: string[]) => {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      res.status(401).json({
+        success: false,
+        message: 'Authentication required'
+      } as ApiResponse);
+      return;
+    }
+
+    if (!allowedRoles.includes(req.user.roleName)) {
+      res.status(403).json({
+        success: false,
+        message: 'Insufficient permissions'
+      } as ApiResponse);
+      return;
+    }
+
+    next();
+  };
+};
+
+export const requireOwner = authorize('owner');

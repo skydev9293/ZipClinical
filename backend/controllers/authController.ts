@@ -90,9 +90,9 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
         firstName,
         lastName,
         companyId: company.id,
-        roleId: ownerRole.id,
-        verificationToken,
-        verificationTokenExpiry: verificationExpiry
+        roleId: ownerRole.id
+        // verificationToken,
+        // verificationTokenExpiry: verificationExpiry
       },
       include: {
         company: true,
@@ -100,22 +100,22 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
       }
     });
 
-    await tx.token.create({
-      data: {
-        email,
-        token: verificationToken,
-        type: 'EMAIL_VERIFICATION'
-      }
-    });
+    // await tx.token.create({
+    //   data: {
+    //     email,
+    //     token: verificationToken,
+    //     type: 'EMAIL_VERIFICATION'
+    //   }
+    // });
 
     return { user, company };
   });
 
-  await sendVerificationEmail(
-    email,
-    firstName,
-    verificationToken
-  );
+  // await sendVerificationEmail(
+  //   email,
+  //   firstName,
+  //   verificationToken
+  // );
 
   const userResponse = {
     id: result.user.id,
@@ -127,7 +127,9 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
     role: result.user.role
   };
 
-  responseHandler.created(res, 'Account created successfully. Please check your email to verify your account.', { user: userResponse });
+  // responseHandler.created(res, 'Account created successfully. Please check your email to verify your account.', { user: userResponse });
+  responseHandler.created(res, 'Account created successfully.', { user: userResponse });
+  
 });
 
 const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Response): Promise<void> => {
@@ -154,9 +156,9 @@ const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Respo
     return responseHandler.unauthorized(res, 'Invalid email or password');
   }
 
-  if (!user.emailVerified) {
-    return responseHandler.unauthorized(res, 'Please verify your email before signing in');
-  }
+  // if (!user.emailVerified) {
+  //   return responseHandler.unauthorized(res, 'Please verify your email before signing in');
+  // }
 
   const tokenPayload = {
     userId: user.id,

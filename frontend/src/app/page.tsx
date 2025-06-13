@@ -1,111 +1,116 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import Link from 'next/link'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { authService, SignUpData, SignInData } from '@/lib/api/services'
 
 export default function Home() {
   const [isLogin, setIsLogin] = useState(false)
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
-  const [phoneNumber, setPhoneNumber] = useState('')
-  const [department, setDepartment] = useState('')
+  const [companyName, setCompanyName] = useState('')
+  const [companyDescription, setCompanyDescription] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  const [checkingAuth, setCheckingAuth] = useState(true)
   const router = useRouter()
+
+  const resetForm = () => {
+    setFirstName('')
+    setLastName('')
+    setEmail('')
+    setCompanyName('')
+    setCompanyDescription('')
+    setPassword('')
+    setConfirmPassword('')
+  }
+
+  const clearMessages = () => {
+    setError('')
+    setSuccess('')
+  }
+
+  const formatErrorMessage = (error: unknown): string => {
+    if (error instanceof Error) {
+      return error.message
+    }
+    if (typeof error === 'string') {
+      return error
+    }
+    return 'An unexpected error occurred'
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
-    setError('')
-    setSuccess('')
+    clearMessages()
 
-    if (!isLogin) {
-      // Registration logic
-      if (password !== confirmPassword) {
-        setError('Passwords do not match')
-        setLoading(false)
-        return
-      }
-
-      if (password.length < 6) {
-        setError('Password must be at least 6 characters long')
-        setLoading(false)
-        return
-      }
-
-      try {
-        const response = await fetch('/api/auth/signup', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ 
-            firstName, 
-            lastName, 
-            email, 
-            phoneNumber, 
-            department, 
-            password 
-          }),
-        })
-
-        const data = await response.json()
-
-        if (response.ok) {
-          setSuccess('Account created successfully! Redirecting...')
-          localStorage.setItem('token', data.token)
-          localStorage.setItem('user', JSON.stringify(data.user))
-          setTimeout(() => {
-            router.push('/success')
-          }, 1500)
-        } else {
-          setError(data.error || 'Registration failed')
+    try {
+      if (!isLogin) {
+        if (password !== confirmPassword) {
+          setError('Passwords do not match')
+          return
         }
-      } catch (err) {
-        setError('Network error. Please try again.')
-      } finally {
-        setLoading(false)
-      }
-    } else {
-      // Login logic
-      try {
-        const response = await fetch('/api/auth/signin', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ email, password }),
-        })
 
-        const data = await response.json()
-
-        if (response.ok) {
-          setSuccess('Signed in successfully! Redirecting...')
-          localStorage.setItem('token', data.token)
-          localStorage.setItem('user', JSON.stringify(data.user))
-          setTimeout(() => {
-            router.push('/success')
-          }, 1500)
-        } else {
-          setError(data.error || 'Sign in failed')
+        if (password.length < 6) {
+          setError('Password must be at least 6 characters long')
+          return
         }
-      } catch (err) {
-        setError('Network error. Please try again.')
-      } finally {
-        setLoading(false)
+
+        const signUpData: SignUpData = {
+          firstName,
+          lastName,
+          email,
+          password,
+          companyName,
+          companyDescription
+        }
+
+        await authService.signUp(signUpData)
+        
+        // setSuccess('Account created successfully! Please check your email to verify your account.')
+        setSuccess('Account created successfully!')
+
+        resetForm()
+        
+        setTimeout(() => {
+          setIsLogin(true)
+          setSuccess('')
+        }, 1000)
+
+      } else {
+        const signInData: SignInData = {
+          email,
+          password
+        }
+
+        const response = await authService.signIn(signInData)
+        
+        setSuccess('Signed in successfully! Redirecting...')
+        
+        setTimeout(() => {
+          router.push('/dashboard')
+        }, 500)
       }
+    } catch (err) {
+      console.error('Authentication error:', err)
+      setError(formatErrorMessage(err))
+    } finally {
+      setLoading(false)
     }
+  }
+
+  const handleToggleMode = () => {
+    setIsLogin(!isLogin)
+    resetForm()
+    clearMessages()
   }
 
   return (
     <div className="min-h-screen relative overflow-hidden">
-      {/* Background Image */}
       <div className="absolute inset-0 z-0">
         <div className="absolute inset-0 bg-gradient-to-br from-blue-900/90 via-purple-900/80 to-indigo-900/90 z-10"></div>
         <img
@@ -115,9 +120,7 @@ export default function Home() {
         />
       </div>
 
-      {/* Content */}
       <div className="relative z-20 min-h-screen flex">
-        {/* Left Side - Content */}
         <div className="flex-1 flex flex-col justify-center px-8 lg:px-16 xl:px-24">
           <div className="max-w-2xl">
             <div className="mb-8">
@@ -129,19 +132,19 @@ export default function Home() {
                 </div>
                 <span className="text-white/80 text-lg font-medium">AI Assistant Platform</span>
               </div>
-              
+
               <h1 className="text-5xl lg:text-7xl font-bold text-white mb-6 leading-tight">
                 Work Smarter
                 <span className="block text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-400">
                   Not Harder
                 </span>
               </h1>
-              
+
               <p className="text-xl lg:text-2xl text-white/80 mb-8 leading-relaxed">
-                Skip the prompt engineering. Access powerful AI tools designed specifically 
+                Skip the prompt engineering. Access powerful AI tools designed specifically
                 for your tasks. Simply input your details and get professional results instantly.
               </p>
-              
+
               <div className="flex flex-wrap gap-4 mb-12">
                 <div className="flex items-center text-white/70">
                   <svg className="w-5 h-5 text-green-400 mr-2" fill="currentColor" viewBox="0 0 20 20">
@@ -166,30 +169,28 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Right Side - Login/Register Form */}
         <div className="w-full lg:w-[600px] xl:w-[680px] flex items-center justify-center p-8">
           <div className="w-full max-w-lg">
             <div className="backdrop-blur-lg bg-white/10 rounded-2xl shadow-2xl border border-white/20 p-8">
-              
-              {/* Toggle Buttons */}
+
               <div className="flex bg-white/5 rounded-lg p-1 mb-6">
                 <button
-                  onClick={() => setIsLogin(false)}
-                  className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-all duration-200 ${
-                    !isLogin 
-                      ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg' 
+                  type="button"
+                  onClick={handleToggleMode}
+                  className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-all duration-200 ${!isLogin
+                      ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg'
                       : 'text-white/70 hover:text-white hover:bg-white/5'
-                  }`}
+                    }`}
                 >
                   Register
                 </button>
                 <button
-                  onClick={() => setIsLogin(true)}
-                  className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-all duration-200 ${
-                    isLogin 
-                      ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg' 
+                  type="button"
+                  onClick={handleToggleMode}
+                  className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-all duration-200 ${isLogin
+                      ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg'
                       : 'text-white/70 hover:text-white hover:bg-white/5'
-                  }`}
+                    }`}
                 >
                   Sign In
                 </button>
@@ -218,28 +219,41 @@ export default function Home() {
                 )}
 
                 {!isLogin && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <input
+                          type="text"
+                          required
+                          value={firstName}
+                          onChange={(e) => setFirstName(e.target.value)}
+                          className="w-full px-5 py-4 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-lg"
+                          placeholder="First Name"
+                        />
+                      </div>
+                      <div>
+                        <input
+                          type="text"
+                          required
+                          value={lastName}
+                          onChange={(e) => setLastName(e.target.value)}
+                          className="w-full px-5 py-4 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-lg"
+                          placeholder="Last Name"
+                        />
+                      </div>
+                    </div>
+
                     <div>
                       <input
                         type="text"
                         required
-                        value={firstName}
-                        onChange={(e) => setFirstName(e.target.value)}
+                        value={companyName}
+                        onChange={(e) => setCompanyName(e.target.value)}
                         className="w-full px-5 py-4 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-lg"
-                        placeholder="First Name"
+                        placeholder="Company Name"
                       />
                     </div>
-                    <div>
-                      <input
-                        type="text"
-                        required
-                        value={lastName}
-                        onChange={(e) => setLastName(e.target.value)}
-                        className="w-full px-5 py-4 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-lg"
-                        placeholder="Last Name"
-                      />
-                    </div>
-                  </div>
+                  </>
                 )}
 
                 <div>
@@ -252,59 +266,6 @@ export default function Home() {
                     placeholder="Email Address"
                   />
                 </div>
-
-                {!isLogin && (
-                  <>
-                    <div>
-                      <input
-                        type="tel"
-                        value={phoneNumber}
-                        onChange={(e) => setPhoneNumber(e.target.value)}
-                        className="w-full px-5 py-4 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-lg"
-                        placeholder="Phone Number (Optional)"
-                      />
-                    </div>
-
-                    <div>
-                      <select
-                        value={department}
-                        onChange={(e) => setDepartment(e.target.value)}
-                        className="w-full px-5 py-4 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-lg appearance-none cursor-pointer"
-                        style={{
-                          backgroundImage: `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%23ffffff' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e")`,
-                          backgroundPosition: 'right 1rem center',
-                          backgroundRepeat: 'no-repeat',
-                          backgroundSize: '1.5rem 1.5rem'
-                        }}
-                      >
-                        <option value="" className="bg-gray-900 text-white">
-                          Select Department (Optional)
-                        </option>
-                        <option value="Sales" className="bg-gray-900 text-white">
-                          Sales
-                        </option>
-                        <option value="Marketing" className="bg-gray-900 text-white">
-                          Marketing
-                        </option>
-                        <option value="Business Development" className="bg-gray-900 text-white">
-                          Business Development
-                        </option>
-                        <option value="Customer Success" className="bg-gray-900 text-white">
-                          Customer Success
-                        </option>
-                        <option value="Operations" className="bg-gray-900 text-white">
-                          Operations
-                        </option>
-                        <option value="Management" className="bg-gray-900 text-white">
-                          Management
-                        </option>
-                        <option value="Other" className="bg-gray-900 text-white">
-                          Other
-                        </option>
-                      </select>
-                    </div>
-                  </>
-                )}
 
                 <div>
                   <input

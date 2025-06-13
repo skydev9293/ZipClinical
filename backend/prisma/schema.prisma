@@ -16,7 +16,7 @@ model User {
   lastName          String
   avatar            String?
   
-  googleId          String?  @unique
+  googleId          String?
   googleEmail       String?
   
   resetToken        String?

@@ -31,7 +31,6 @@ const storage = multer.diskStorage({
     cb(null, uploadDir);
   },
   filename: (req, file, cb) => {
-    // Generate unique filename with timestamp and random suffix
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
     const sanitizedName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
     cb(null, `${file.fieldname}-${uniqueSuffix}-${sanitizedName}`);
@@ -40,7 +39,6 @@ const storage = multer.diskStorage({
 
 const fileFilter = (req: any, file: MulterFile, cb: multer.FileFilterCallback) => {
   const allowedMimes = [
-    // Images
     'image/jpeg',
     'image/jpg', 
     'image/png',
@@ -48,22 +46,18 @@ const fileFilter = (req: any, file: MulterFile, cb: multer.FileFilterCallback) =
     'image/webp',
     'image/bmp',
     'image/tiff',
-    // Documents
     'text/plain',
     'application/pdf',
     'text/csv',
     'application/json',
-    // Microsoft Office
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // .docx
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
     'application/vnd.openxmlformats-officedocument.presentationml.presentation', // .pptx
     'application/msword', // .doc
     'application/vnd.ms-excel', // .xls
     'application/vnd.ms-powerpoint', // .ppt
-    // OpenDocument formats
     'application/vnd.oasis.opendocument.text', // .odt
     'application/vnd.oasis.opendocument.spreadsheet', // .ods
-    // RTF
     'application/rtf',
     'text/rtf'
   ];

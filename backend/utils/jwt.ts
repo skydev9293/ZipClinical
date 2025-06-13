@@ -2,21 +2,21 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { JWTPayload, TokenPair } from '../types/auth';
 
-const JWT_SECRET = process.env.JWT_SECRET!;
-const JWT_EXPIRE = process.env.JWT_EXPIRE || '7d';
-const REFRESH_SECRET = process.env.REFRESH_SECRET!;
-const REFRESH_EXPIRE = process.env.REFRESH_EXPIRE || '30d';
+import type { Secret } from 'jsonwebtoken';
+
+const JWT_SECRET: Secret = process.env.JWT_SECRET!;
+const REFRESH_SECRET: Secret = process.env.REFRESH_SECRET!;
 
 class JWTService {
   generateAccessToken(payload: JWTPayload): string {
     return jwt.sign(payload, JWT_SECRET, {
-      expiresIn: JWT_EXPIRE,
+      expiresIn: 7 * 24 * 60 * 60,
     });
   }
 
   generateRefreshToken(payload: JWTPayload): string {
     return jwt.sign(payload, REFRESH_SECRET, {
-      expiresIn: REFRESH_EXPIRE,
+      expiresIn: 7 * 24 * 60 * 60,
     });
   }
 
@@ -43,7 +43,7 @@ class JWTService {
     return {
       accessToken,
       refreshToken,
-      expiresIn: JWT_EXPIRE,
+      expiresIn: 7* 24 * 60 * 60
     };
   }
 
@@ -83,9 +83,34 @@ class JWTService {
     } else if (expiresIn.includes('m')) {
       const minutes = parseInt(expiresIn.replace('m', ''));
       expiry.setMinutes(expiry.getMinutes() + minutes);
+    } else if (expiresIn.includes('s')) {
+      const seconds = parseInt(expiresIn.replace('s', ''));
+      expiry.setSeconds(expiry.getSeconds() + seconds);
     }
     
     return expiry;
+  }
+
+  // Helper method to decode token without verification (useful for getting expiry info)
+  decodeToken(token: string): any {
+    try {
+      return jwt.decode(token);
+    } catch (error) {
+      throw new Error('Invalid token format');
+    }
+  }
+
+  // Check if token is expired without throwing
+  isTokenExpired(token: string): boolean {
+    try {
+      const decoded = jwt.decode(token) as any;
+      if (!decoded || !decoded.exp) return true;
+      
+      const currentTime = Math.floor(Date.now() / 1000);
+      return decoded.exp < currentTime;
+    } catch (error) {
+      return true;
+    }
   }
 }
 

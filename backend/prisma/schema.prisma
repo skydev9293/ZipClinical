@@ -89,8 +89,40 @@ model Token {
   @@map("tokens")
 }
 
+model Prompt {
+  id          String      @id @default(auto()) @map("_id") @db.ObjectId
+  title       String
+  content     String
+  category    PromptCategory
+  description String?
+  
+  isActive    Boolean     @default(true)
+  isSystem    Boolean     @default(true)
+  version     String      @default("1.0")
+  
+  usageCount  Int         @default(0)
+  
+  tags        String[]    @default([])
+  
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  
+  @@map("prompts")
+}
+
 enum TokenType {
   EMAIL_VERIFICATION
   PASSWORD_RESET
   TEAM_INVITATION
+}
+
+enum PromptCategory {
+  SOAP_NOTES
+  BILLING_CODING
+  DIAGNOSTIC_ASSISTANT
+  TELEMEDICINE
+  URGENT_CARE
+  PRIMARY_CARE
+  PREVENTIVE_CARE
+  CLINICAL_REASONING
 }

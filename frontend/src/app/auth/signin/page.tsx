@@ -18,7 +18,6 @@ export default function SignIn() {
     const userData = localStorage.getItem('user')
 
     if (token && userData) {
-      // User is already logged in, redirect to dashboard
       router.push('/dashboard')
       return
     }
@@ -26,7 +25,6 @@ export default function SignIn() {
     setCheckingAuth(false)
   }, [router])
 
-  // Show loading while checking authentication
   if (checkingAuth) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-900 via-purple-900 to-indigo-900">

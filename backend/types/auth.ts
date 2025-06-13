@@ -25,7 +25,7 @@ export interface SigninRequest {
 export interface TokenPair {
   accessToken: string;
   refreshToken: string;
-  expiresIn: string;
+  expiresIn: number;
 }
 
 export interface EmailVerificationRequest {

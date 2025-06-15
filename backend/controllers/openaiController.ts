@@ -3,6 +3,7 @@ import { PrismaClient, PromptCategory } from '@prisma/client';
 import { responseHandler } from '../utils/response';
 import { catchAsync } from '../middlewares/errorHandler';
 import { openAIService } from '../utils/openai';
+import { deepAIService, DeepAIService } from '../utils/deekseep';
 
 declare global {
   namespace Express {
@@ -20,6 +21,7 @@ const prisma = new PrismaClient();
 interface GenerateReportRequest {
   promptId: string;
   userPrompt: string;
+  type?: number; // 1 for OpenAI, 0 for DeepAI
 }
 
 interface PromptTreeNode {
@@ -108,8 +110,8 @@ const getPromptById = catchAsync(async (req: Request, res: Response): Promise<vo
 });
 
 const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequest>, res: Response): Promise<void> => {
-  const { promptId, userPrompt } = req.body;
-
+  const { promptId, userPrompt, type = 1 } = req.body;
+  console.log('body', req.body);
   const prompt = await prisma.prompt.findUnique({
     where: {
       id: promptId,
@@ -128,24 +130,29 @@ const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequ
       fullPrompt += `\n\nAttached Files:\n${req.processedFiles.contents.join('\n\n')}`;
     }
 
-    // Set headers for streaming
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Transfer-Encoding', 'chunked');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Cache-Control');
-    
-    // Important: Disable Express compression for streaming
+
     res.setHeader('X-Accel-Buffering', 'no');
 
-    // Write initial chunk to establish connection
     res.write('');
 
-    const stream = await openAIService.generateStreamingReport(fullPrompt, {
-      temperature: 0.7,
-      maxTokens: 2000
-    });
+    let stream;
+    if (type) {
+      stream = await openAIService.generateStreamingReport(fullPrompt, {
+        temperature: 0.7,
+        maxTokens: 2000
+      });
+    } else {
+      stream = await deepAIService.generateStreamingReport(fullPrompt, {
+        temperature: 0.7,
+        maxTokens: 2000
+      });
+    }
 
     for await (const chunk of stream) {
       if (chunk) {
@@ -169,7 +176,6 @@ const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequ
     if (!res.headersSent) {
       responseHandler.error(res, 'Failed to generate report');
     } else {
-      // If headers already sent, write error to stream
       res.write('\n\n[Error: Failed to generate report]');
       res.end();
     }
@@ -177,9 +183,9 @@ const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequ
 });
 
 const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequest>, res: Response): Promise<void> => {
-  const { promptId, userPrompt } = req.body;
+  const { promptId, userPrompt, type = 1 } = req.body;
   console.log(req.body);
-  
+
   const prompt = await prisma.prompt.findUnique({
     where: {
       id: promptId,
@@ -190,7 +196,7 @@ const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, Genera
   if (!prompt) {
     return responseHandler.notFound(res, 'Prompt not found');
   }
-  
+
   try {
     let fullPrompt = `${prompt.content}\n\nUser Input:\n${userPrompt}`;
 
@@ -198,11 +204,18 @@ const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, Genera
       fullPrompt += `\n\nAttached Files:\n${req.processedFiles.contents.join('\n\n')}`;
     }
 
-    const report = await openAIService.generateReport(fullPrompt, {
-      temperature: 0.7,
-      maxTokens: 2000
-    });
-
+    let report;
+    if(type) {
+      report = await openAIService.generateReport(fullPrompt, {
+        temperature: 0.7,
+        maxTokens: 2000
+      });
+    } else {
+      report = await deepAIService.generateReport(fullPrompt, {
+        temperature: 0.7,
+        maxTokens: 2000
+      });
+    }
     await prisma.prompt.update({
       where: { id: promptId },
       data: { usageCount: { increment: 1 } }
@@ -228,7 +241,7 @@ const extractImageCaption = catchAsync(async (req: Request, res: Response): Prom
     return responseHandler.badRequest(res, 'File must be an image');
   }
 
-  responseHandler.success(res, 'Image caption extracted successfully', { 
+  responseHandler.success(res, 'Image caption extracted successfully', {
     caption,
     filename: originalFile.originalname
   });

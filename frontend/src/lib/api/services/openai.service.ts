@@ -1,3 +1,4 @@
+import { form } from 'framer-motion/client'
 import { apiClient } from '../client'
 
 export interface Prompt {
@@ -29,6 +30,7 @@ export interface PromptTreeNode {
 export interface GenerateReportData {
   promptId: string
   userPrompt: string
+  type?: number // 1 for OpenAI, 0 for DeepAI
 }
 
 export interface GenerateReportOptions {
@@ -80,12 +82,15 @@ export class OpenAIService {
     data: GenerateReportData, 
     files?: File[],
     onChunk?: (chunk: string) => void,
-    signal?: AbortSignal
+    signal?: AbortSignal,
   ): Promise<void> {
     const formData = new FormData()
     formData.append('promptId', data.promptId)
     formData.append('userPrompt', data.userPrompt)
-    
+    if (data.type !== undefined) {
+      formData.append('type', data.type.toString())
+    }
+
     if (files && files.length > 0) {
       files.forEach(file => {
         formData.append('files', file)

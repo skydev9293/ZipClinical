@@ -80,12 +80,7 @@ class Logger {
   request(req: Request, message: string, meta?: Record<string, any>): void {
     const requestMeta = {
       method: req.method,
-      url: req.originalUrl,
-      ip: req.ip,
-      userAgent: req.get('User-Agent'),
-      userId: req.user?.userId,
-      companyId: req.user?.companyId,
-      ...meta
+      url: req.originalUrl
     };
 
     this.info(`[REQUEST] ${message}`, requestMeta);
@@ -167,22 +162,12 @@ class Logger {
   }
 
   response(req: Request, statusCode: number, duration: number): void {
-    const responseMeta = {
-      method: req.method,
-      url: req.originalUrl,
-      statusCode,
-      duration: `${duration}ms`,
-      ip: req.ip,
-      userId: req.user?.userId,
-      companyId: req.user?.companyId
-    };
-
     if (statusCode >= 500) {
-      this.error(`[RESPONSE] ${req.method} ${req.originalUrl}`, responseMeta);
+      this.error(`[RESPONSE] ${req.method} ${req.originalUrl}`);
     } else if (statusCode >= 400) {
-      this.warn(`[RESPONSE] ${req.method} ${req.originalUrl}`, responseMeta);
+      this.warn(`[RESPONSE] ${req.method} ${req.originalUrl}`);
     } else {
-      this.info(`[RESPONSE] ${req.method} ${req.originalUrl}`, responseMeta);
+      this.info(`[RESPONSE] ${req.method} ${req.originalUrl}`);
     }
   }
 }
@@ -207,15 +192,7 @@ export const requestLogger = (req: Request, res: any, next: any): void => {
 export const errorLogger = (err: any, req: Request, res: any, next: any): void => {
   logger.error('Unhandled error', {
     error: err.message,
-    stack: err.stack,
-    method: req.method,
     url: req.originalUrl,
-    body: req.body,
-    params: req.params,
-    query: req.query,
-    headers: req.headers,
-    userId: req.user?.userId,
-    companyId: req.user?.companyId
   });
 
   next(err);

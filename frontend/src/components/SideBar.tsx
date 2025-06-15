@@ -1,10 +1,7 @@
-"use client"
-
 import React from 'react';
 import {
-  X,
-  ChevronRight,
   Sparkles,
+  ChevronRight,
   User,
   LogOut
 } from 'lucide-react';
@@ -12,23 +9,17 @@ import { Prompt, PromptTreeNode } from '../lib/api/services/openai.service';
 
 interface SidebarProps {
   sidebarOpen: boolean;
-  setSidebarOpen: (open: boolean) => void;
   selectedPrompt: Prompt | null;
   promptCategories: PromptTreeNode[];
   isLoading: boolean;
-  error: string | null;
-  setError: (error: string | null) => void;
   onPromptSelection: (promptId: string) => Promise<void>;
 }
 
 const Sidebar: React.FC<SidebarProps> = ({
   sidebarOpen,
-  setSidebarOpen,
   selectedPrompt,
   promptCategories,
   isLoading,
-  error,
-  setError,
   onPromptSelection
 }) => {
   return (

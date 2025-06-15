@@ -47,7 +47,7 @@ const openAIConfig: DeepAIConfig = {
     Keep the caption concise but informative, suitable for accessibility purposes.`
   },
   defaultModels: {
-    text: 'gpt-4',
+    text: 'deepseek-reasoner',
     vision: 'gpt-4o-mini'
   },
   defaultSettings: {
@@ -90,7 +90,7 @@ class DeepAIService {
       ];
 
       const params: ChatCompletionCreateParamsNonStreaming = {
-        model: options.model || this.config.defaultModels.text,
+        model: this.config.defaultModels.text,
         messages,
         max_tokens: options.maxTokens || this.config.defaultSettings.maxTokens,
         temperature: options.temperature ?? this.config.defaultSettings.temperature,

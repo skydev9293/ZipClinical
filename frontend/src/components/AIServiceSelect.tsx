@@ -30,8 +30,8 @@ const aiServices: AIService[] = [
   },
   {
     id: 0,
-    name: 'Deepgram',
-    description: 'Advanced speech AI',
+    name: 'DeepSeep',
+    description: 'DeepSeek-Powered conversations',
     icon: <Zap className="w-4 h-4" />,
     color: 'text-purple-600',
     bgColor: 'bg-purple-50',

@@ -41,13 +41,12 @@ const openAIConfig: OpenAIConfig = {
     reportGeneration: `You are a professional report writer. Generate comprehensive, well-structured reports based on the provided information. 
     Structure your response with clear headings, bullet points where appropriate, and actionable insights. 
     Maintain a professional tone and ensure accuracy in all statements.`,
-    
     imageCaption: `Analyze the provided image and generate a detailed, accurate caption. 
     Focus on describing the main subjects, actions, setting, and any notable details. 
     Keep the caption concise but informative, suitable for accessibility purposes.`
   },
   defaultModels: {
-    text: 'gpt-4',
+    text: 'gpt-4o',
     vision: 'gpt-4o-mini'
   },
   defaultSettings: {

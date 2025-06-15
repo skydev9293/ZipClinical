@@ -25,7 +25,7 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 
-const allowedOrigins = ['https://zipclinical.com', 'http://localhost:3000'];
+const allowedOrigins = ['https://zipclinical.com', 'http://localhost:3000', 'http://localhost:5173', 'https://admin.zipclinical.com', 'http://3.17.151.196:5173'];
 
 app.use(cors({
   origin: (origin, callback) => {

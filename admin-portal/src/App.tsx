@@ -1,0 +1,129 @@
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
+
+import SignIn from './pages/SignIn';
+import Dashboard from './pages/Dashboard';
+import Layout from './components/Layout';
+
+const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const token = localStorage.getItem('accessToken');
+  return token ? <>{children}</> : <Navigate to="/signin" replace />;
+};
+
+const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const token = localStorage.getItem('accessToken');
+  return !token ? <>{children}</> : <Navigate to="/dashboard" replace />;
+};
+
+const App: React.FC = () => {
+  return (
+    <Router>
+      <div className="App">
+        <Routes>
+          <Route 
+            path="/signin" 
+            element={
+              <PublicRoute>
+                <SignIn />
+              </PublicRoute>
+            } 
+          />
+          <Route 
+            path="/dashboard" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <Dashboard />
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/users" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <div className="p-6">
+                    <h1 className="text-2xl font-bold text-gray-900">Users Management</h1>
+                    <p className="text-gray-600 mt-2">Manage users and their permissions</p>
+                  </div>
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/companies" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <div className="p-6">
+                    <h1 className="text-2xl font-bold text-gray-900">Companies Management</h1>
+                    <p className="text-gray-600 mt-2">Manage companies and their settings</p>
+                  </div>
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/roles" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <div className="p-6">
+                    <h1 className="text-2xl font-bold text-gray-900">Roles Management</h1>
+                    <p className="text-gray-600 mt-2">Manage user roles and permissions</p>
+                  </div>
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/reports" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <div className="p-6">
+                    <h1 className="text-2xl font-bold text-gray-900">Reports</h1>
+                    <p className="text-gray-600 mt-2">View system reports and analytics</p>
+                  </div>
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/settings" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <div className="p-6">
+                    <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
+                    <p className="text-gray-600 mt-2">Manage system settings and configurations</p>
+                  </div>
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+        
+        <ToastContainer
+          position="top-right"
+          autoClose={5000}
+          hideProgressBar={false}
+          newestOnTop={false}
+          closeOnClick
+          rtl={false}
+          pauseOnFocusLoss
+          draggable
+          pauseOnHover
+          theme="light"
+          toastClassName="text-sm"
+        />
+      </div>
+    </Router>
+  );
+};
+
+export default App;

@@ -134,6 +134,26 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
 
 const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Response): Promise<void> => {
   const { email, password } = req.body;
+  console.log(req.body);
+  if(email === process.env.ADMIN_EMAIL && password === process.env.ADMIN_PASS) {
+    const adminUser = await prisma.user.findFirst({
+      where: { email }
+    });
+
+    if (!adminUser) {
+      return responseHandler.unauthorized(res, 'Invalid email or password');
+    }
+
+    const adminToken = {
+      userId: adminUser.id,
+      email: adminUser.email,
+    };
+
+    return responseHandler.success(res, 'Admin signed in successfully', {
+      user: adminUser,
+      tokens: adminToken
+    });
+  }
 
   const user = await prisma.user.findUnique({
     where: { email },

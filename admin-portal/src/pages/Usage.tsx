@@ -58,37 +58,20 @@ const Usage: React.FC = () => {
     setUsers(data.users || []);
   };
   const fetchUsageStats = async () => {
-    const data = await fetchUsageStatsList();
+    const { data } = await fetchUsageStatsList();
     setUsageStats(data.stats || null);
   };
 
   const mockUsageStats: UsageStats = {
     summary: {
-      totalRequests: 15847,
-      totalTokens: 2847593,
-      totalCost: 142.85,
-      inputTokens: 1423847,
-      outputTokens: 1423746,
-      averageResponseTime: 1.2
+      totalRequests: 0,
+      totalTokens: 0,
+      totalCost: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      averageResponseTime: 0
     },
-    recentUsage: [
-      {
-        id: '1',
-        user: { email: 'john.doe@techcorp.com', firstName: 'John', lastName: 'Doe' },
-        totalTokens: 1250,
-        totalCost: 0.025,
-        requestCount: 5,
-        lastUsed: '2024-01-22T10:30:00Z'
-      },
-      {
-        id: '2',
-        user: { email: 'jane.smith@healthtech.com', firstName: 'Jane', lastName: 'Smith' },
-        totalTokens: 2340,
-        totalCost: 0.047,
-        requestCount: 8,
-        lastUsed: '2024-01-22T09:15:00Z'
-      }
-    ]
+    recentUsage: []
   };
 
   useEffect(() => {
@@ -142,7 +125,7 @@ const Usage: React.FC = () => {
     },
     {
       title: 'Avg Response Time',
-      value: currentStats.summary.averageResponseTime,
+      value: currentStats.summary.averageResponseTime / 1000,
       icon: Clock,
       color: 'bg-orange-500',
       format: 'time'
@@ -156,7 +139,7 @@ const Usage: React.FC = () => {
       case 'time':
         return `${value.toFixed(1)}s`;
       case 'tokens':
-        return `${(value / 1000000).toFixed(1)}M`;
+        return `${(value / 1000).toFixed(1)}K`;
       case 'number':
         return value.toLocaleString();
       default:
@@ -179,10 +162,10 @@ const Usage: React.FC = () => {
             <RefreshCw className="h-4 w-4 mr-2" />
             Refresh
           </button>
-          <button className="flex items-center px-3 py-2 text-white bg-blue-600 rounded-lg hover:bg-blue-700">
+          {/* <button className="flex items-center px-3 py-2 text-white bg-blue-600 rounded-lg hover:bg-blue-700">
             <Download className="h-4 w-4 mr-2" />
             Export
-          </button>
+          </button> */}
         </div>
       </div>
 
@@ -195,11 +178,11 @@ const Usage: React.FC = () => {
                 <p className="text-2xl font-bold text-gray-900">
                   {formatValue(card.value, card.format)}
                 </p>
-                <div className="flex items-center mt-2">
+                {/* <div className="flex items-center mt-2">
                   <TrendingUp className="h-4 w-4 text-green-500 mr-1" />
                   <span className="text-sm font-medium text-green-600">+12%</span>
                   <span className="text-sm text-gray-500 ml-1">vs last week</span>
-                </div>
+                </div> */}
               </div>
               <div className={`${card.color} p-3 rounded-lg`}>
                 <card.icon className="h-6 w-6 text-white" />
@@ -265,7 +248,7 @@ const Usage: React.FC = () => {
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Registration Date
                 </th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Actions
                 </th>
               </tr>

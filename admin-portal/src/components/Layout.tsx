@@ -30,8 +30,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const user = JSON.parse(localStorage.getItem('user') || '{}');
 
   const navigation = [
-    { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-    { name: 'Users', href: '/users', icon: Users },
+    // { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+    // { name: 'Users', href: '/users', icon: Users },
     { name: 'Usage', href: '/usage', icon: BarChart3 },
     { name: 'Prompts', href: '/prompts', icon: FileText },
     { name: 'Roles', href: '/roles', icon: UserCheck },
@@ -83,7 +83,6 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         </div>
       </div>
 
-      {/* Desktop sidebar */}
       <div className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col bg-white shadow-lg border-r border-gray-200">
         <div className="flex h-16 items-center px-6 border-b border-gray-200">
           <Shield className="h-8 w-8 text-blue-600" />

@@ -126,7 +126,8 @@ class OpenAIService {
     outputTokens: number,
     success: boolean,
     errorMessage?: string,
-    responseTime?: number
+    responseTime?: number,
+    outputContent?: string
   ): Promise<void> {
     try {
       const { inputCost, outputCost, totalCost } = this.calculateCost(model, inputTokens, outputTokens);
@@ -145,7 +146,8 @@ class OpenAIService {
           totalCost,
           success,
           errorMessage,
-          responseTime
+          responseTime,
+          outputContent
         }
       });
     } catch (error) {
@@ -198,7 +200,7 @@ class OpenAIService {
       success = true;
 
       const responseTime = Date.now() - startTime;
-      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, undefined, responseTime);
+      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, undefined, responseTime, content);
 
       return content;
     } catch (error) {
@@ -286,7 +288,8 @@ class OpenAIService {
 
       success = true;
       const responseTime = Date.now() - startTime;
-      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, undefined, responseTime);
+      // FIXED: Pass the accumulated content
+      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, undefined, responseTime, accumulatedContent);
     } catch (error) {
       const responseTime = Date.now() - startTime;
       errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -295,7 +298,8 @@ class OpenAIService {
         outputTokens = this.estimateTokens(accumulatedContent);
       }
 
-      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, errorMessage, responseTime);
+      // FIXED: Pass the accumulated content even on error
+      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, errorMessage, responseTime, accumulatedContent);
       throw new Error(`Stream processing failed: ${errorMessage}`);
     }
   }
@@ -352,7 +356,8 @@ class OpenAIService {
       success = true;
 
       const responseTime = Date.now() - startTime;
-      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, undefined, responseTime);
+      // FIXED: Pass the content
+      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, undefined, responseTime, content);
 
       return content;
     } catch (error) {
@@ -408,7 +413,8 @@ class OpenAIService {
       success = true;
 
       const responseTime = Date.now() - startTime;
-      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, undefined, responseTime);
+      // FIXED: Pass the content
+      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, undefined, responseTime, content);
 
       return content;
     } catch (error) {
@@ -454,71 +460,6 @@ class OpenAIService {
     const targetLength = Math.floor(text.length * ratio * 0.9); 
     
     return text.substring(0, targetLength) + '...';
-  }
-
-  async getUserUsageStats(userId: string, startDate?: Date, endDate?: Date) {
-    const whereClause: any = { userId };
-    
-    if (startDate || endDate) {
-      whereClause.createdAt = {};
-      if (startDate) whereClause.createdAt.gte = startDate;
-      if (endDate) whereClause.createdAt.lte = endDate;
-    }
-
-    const [totalUsage, usageByModel, usageByPrompt] = await Promise.all([
-      this.prisma.apiUsage.aggregate({
-        where: whereClause,
-        _sum: {
-          totalTokens: true,
-          totalCost: true
-        },
-        _count: {
-          id: true
-        }
-      }),
-      this.prisma.apiUsage.groupBy({
-        by: ['model'],
-        where: whereClause,
-        _sum: {
-          totalTokens: true,
-          totalCost: true
-        },
-        _count: {
-          id: true
-        }
-      }),
-      this.prisma.apiUsage.groupBy({
-        by: ['promptTitle'],
-        where: whereClause,
-        _sum: {
-          totalTokens: true,
-          totalCost: true
-        },
-        _count: {
-          id: true
-        }
-      })
-    ]);
-
-    return {
-      total: {
-        requests: totalUsage._count.id,
-        tokens: totalUsage._sum.totalTokens || 0,
-        cost: totalUsage._sum.totalCost || 0
-      },
-      byModel: usageByModel.map(item => ({
-        model: item.model,
-        requests: item._count.id,
-        tokens: item._sum.totalTokens || 0,
-        cost: item._sum.totalCost || 0
-      })),
-      byPrompt: usageByPrompt.map(item => ({
-        promptTitle: item.promptTitle,
-        requests: item._count.id,
-        tokens: item._sum.totalTokens || 0,
-        cost: item._sum.totalCost || 0
-      }))
-    };
   }
 }
 

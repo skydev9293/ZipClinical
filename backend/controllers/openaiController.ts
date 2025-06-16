@@ -3,7 +3,7 @@ import { PrismaClient, PromptCategory } from '@prisma/client';
 import { responseHandler } from '../utils/response';
 import { catchAsync } from '../middlewares/errorHandler';
 import { openAIService } from '../utils/openai';
-import { deepAIService, DeepAIService } from '../utils/deekseep';
+import { deepAIService, DeepAIService } from '../utils/deekseek';
 import { AuthenticatedUser } from '../types/auth';
 
 declare global {
@@ -113,7 +113,6 @@ const getPromptById = catchAsync(async (req: Request, res: Response): Promise<vo
 
 const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequest>, res: Response): Promise<void> => {
   const { promptId, userPrompt, type = "1" } = req.body;
-  console.log(req.body);
   if (!req.user?.userId) {
     return responseHandler.unauthorized(res, 'User authentication required');
   }
@@ -274,17 +273,12 @@ const extractImageCaption = catchAsync(async (req: Request, res: Response): Prom
 
 const getUserUsageStats = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { id } = req.params;
-  const { startDate, endDate } = req.query;
-
+  const { startDate, category } = req.query;
+  console.log(req.query);
   let start: Date | undefined;
-  let end: Date | undefined;
 
   if (startDate) {
     start = new Date(startDate as string);
-  }
-
-  if (endDate) {
-    end = new Date(endDate as string);
   }
 
   try {
@@ -294,10 +288,15 @@ const getUserUsageStats = catchAsync(async (req: Request, res: Response): Promis
       whereClause.userId = id;
     }
 
-    if (start || end) {
+    if (start) {
       whereClause.createdAt = {};
       if (start) whereClause.createdAt.gte = start;
-      if (end) whereClause.createdAt.lte = end;
+    }
+
+    if (category && category !== 'all') {
+      whereClause.prompt = {
+        category: category as string
+      };
     }
 
     const [totalStats, detailedUsage] = await Promise.all([
@@ -318,6 +317,7 @@ const getUserUsageStats = catchAsync(async (req: Request, res: Response): Promis
       }),
       prisma.apiUsage.findMany({
         where: whereClause,
+        take: 10,
         include: {
           user: {
             select: {
@@ -338,7 +338,6 @@ const getUserUsageStats = catchAsync(async (req: Request, res: Response): Promis
         orderBy: {
           createdAt: 'desc'
         },
-        take: 100
       })
     ]);
 
@@ -358,6 +357,8 @@ const getUserUsageStats = catchAsync(async (req: Request, res: Response): Promis
         category: usage.prompt.category,
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,
+        outputContet: usage.outputContent,
+        model: usage.model,
         totalTokens: usage.totalTokens,
         cost: usage.totalCost,
         responseTime: usage.responseTime,
@@ -445,7 +446,7 @@ const getAllUsageStats = catchAsync(async (req: Request, res: Response): Promise
         orderBy: {
           createdAt: 'desc'
         },
-        take: 100
+        take: 10
       })
     ]);
 

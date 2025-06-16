@@ -129,6 +129,7 @@ model ApiUsage {
   inputCost     Float
   outputCost    Float
   totalCost     Float
+  outputContent String?
   success       Boolean  @default(true)
   errorMessage  String?
   responseTime  Int?

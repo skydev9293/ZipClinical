@@ -3,18 +3,13 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useGetCallback } from '../hooks/useHttp';
 import {
   ArrowLeft,
-  Calendar,
-  Filter,
   BarChart3,
   DollarSign,
   Zap,
   Clock,
-  Download,
-  Search,
-  FileText,
-  TrendingUp,
-  Activity
 } from 'lucide-react';
+import UsageHistoryTable from '../components/UsageHistoryTable';
+import OutputModal from '../components/OutputModal';
 
 interface UserUsageHistory {
   id: string;
@@ -27,6 +22,8 @@ interface UserUsageHistory {
   cost: number;
   responseTime: number;
   createdAt: string;
+  model: string;
+  outputContet: string; // Note: keeping the typo from API
   prompt: {
     title: string;
     category: string;
@@ -56,10 +53,11 @@ const UserHistory: React.FC = () => {
   const navigate = useNavigate();
   const [dateFilter, setDateFilter] = useState('7d');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [searchTerm, setSearchTerm] = useState('');
   const [user, setUser] = useState<User | null>(null);
   const [history, setHistory] = useState<UserUsageHistory[]>([]);
   const [stats, setStats] = useState<UserStats | null>(null);
+  const [selectedItem, setSelectedItem] = useState<UserUsageHistory | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   const [isLoadingUser, fetchUser] = useGetCallback(`/users/${userId}`, {
     errorMessage: 'Failed to fetch user details',
@@ -78,14 +76,6 @@ const UserHistory: React.FC = () => {
     }
   });
 
-  const [isLoadingStats, fetchStats] = useGetCallback(`/openai/usage/stats`, {
-    errorMessage: 'Failed to fetch user statistics',
-    onSuccess: ({ data }) => {
-      console.log('User statistics fetched successfully:', data);
-      // setStats(data.summary);
-    }
-  });
-
   const mockUser: User = {
     id: '1',
     email: 'john.doe@techcorp.com',
@@ -96,98 +86,108 @@ const UserHistory: React.FC = () => {
   };
 
   const mockStats: UserStats = {
-    totalRequests: 247,
-    totalTokens: 485930,
-    totalCost: 12.45,
-    averageResponseTime: 1.3,
-    inputTokens: 242965,
-    outputTokens: 242965
+    totalRequests: 2,
+    totalTokens: 973,
+    totalCost: 0.00253917,
+    averageResponseTime: 11179.5,
+    inputTokens: 440,
+    outputTokens: 533
   };
 
   const mockHistory: UserUsageHistory[] = [
     {
-      id: '1',
-      promptId: 'p1',
-      promptTitle: 'Medical Report Analysis',
-      category: 'MEDICAL_ANALYSIS',
-      inputTokens: 150,
-      outputTokens: 300,
-      totalTokens: 450,
-      cost: 0.009,
-      responseTime: 1.2,
-      createdAt: '2024-01-22T10:30:00Z',
+      id: '684fae0b21cfe780785c1379',
+      promptId: '684bd37cba23d4ed1f46677c',
+      promptTitle: 'ICD-10 and CPT Auto-Coder with E/M Billing Level Detection',
+      category: 'BILLING_CODING',
+      inputTokens: 201,
+      outputTokens: 448,
+      totalTokens: 649,
+      cost: 0.00109167,
+      responseTime: 20594,
+      createdAt: '2025-06-16T05:39:23.968Z',
+      model: 'deepseek-reasoner',
+      outputContet: 'Based on the provided input ("Hi"), there is insufficient clinical data to perform the requested analysis.\n\n**To generate the report, please provide the relevant clinical documentation (e.g., SOAP note, patient summary, procedure note) containing details of:**\n\n1.  **The patient\'s condition(s) and symptoms** (for diagnoses and ICD-10 codes).\n2.  **Specific procedures, services, or treatments actually performed** during the encounter (for CPT codes).\n3.  **Details of the medical decision-making, history, and examination** performed during the encounter (for E/M level determination).\n\n**Once this information is provided, I will generate the structured report including:**\n\n*   **Diagnosis:** List of conditions with corresponding ICD-10 codes.\n*   **Procedures (CPT):** List of performed procedures/services with corresponding CPT codes.\n*   **Billing Level:** Suggested E/M code based on the 2021 guidelines, specifying patient type (Office/Outpatient, Inpatient, etc.) and complexity level.',
       prompt: {
-        title: 'Medical Report Analysis',
-        category: 'MEDICAL_ANALYSIS'
+        title: 'ICD-10 and CPT Auto-Coder with E/M Billing Level Detection',
+        category: 'BILLING_CODING'
       }
     },
     {
-      id: '2',
-      promptId: 'p2',
-      promptTitle: 'Clinical Notes Generator',
-      category: 'CLINICAL_NOTES',
-      inputTokens: 200,
-      outputTokens: 400,
-      totalTokens: 600,
-      cost: 0.012,
-      responseTime: 1.5,
-      createdAt: '2024-01-22T09:15:00Z',
+      id: '684fadea21cfe780785c1376',
+      promptId: '684bd37cba23d4ed1f46677c',
+      promptTitle: 'ICD-10 and CPT Auto-Coder with E/M Billing Level Detection',
+      category: 'BILLING_CODING',
+      inputTokens: 239,
+      outputTokens: 85,
+      totalTokens: 324,
+      cost: 0.0014475,
+      responseTime: 1765,
+      createdAt: '2025-06-16T05:38:50.332Z',
+      model: 'gpt-4o',
+      outputContet: 'To provide an analysis based on clinical data, please provide the relevant information such as diagnosis, procedures performed, and any other details necessary for completing the report. Once the data is provided, I can proceed with identifying the diagnosis list, procedures with CPT codes, and suggest an appropriate E/M billing level.',
       prompt: {
-        title: 'Clinical Notes Generator',
-        category: 'CLINICAL_NOTES'
-      }
-    },
-    {
-      id: '3',
-      promptId: 'p3',
-      promptTitle: 'Patient Communication Draft',
-      category: 'PATIENT_COMMUNICATION',
-      inputTokens: 100,
-      outputTokens: 250,
-      totalTokens: 350,
-      cost: 0.007,
-      responseTime: 0.9,
-      createdAt: '2024-01-21T16:45:00Z',
-      prompt: {
-        title: 'Patient Communication Draft',
-        category: 'PATIENT_COMMUNICATION'
+        title: 'ICD-10 and CPT Auto-Coder with E/M Billing Level Detection',
+        category: 'BILLING_CODING'
       }
     }
   ];
 
+  const getDateRange = (filter: string) => {
+    const now = new Date();
+    const endDate = now.toISOString().split('T')[0];
+    let startDate: string;
+
+    switch (filter) {
+      case '7d':
+        startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        break;
+      case '30d':
+        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        break;
+      case '90d':
+        startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        break;
+      case '1y':
+        startDate = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        break;
+      default:
+        startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    }
+
+    return { startDate, endDate };
+  };
+
   useEffect(() => {
     if (userId) {
       fetchUser();
-      fetchHistory();
-      fetchStats();
+      
+      const { startDate, endDate } = getDateRange(dateFilter);
+      const params: any = { startDate, endDate };
+      
+      if (categoryFilter !== 'all') {
+        params.category = categoryFilter;
+      }
+      
+      fetchHistory(params);
     }
-  }, [userId, dateFilter]);
+  }, [userId, dateFilter, categoryFilter]);
+
+  const handleRowClick = (item: UserUsageHistory) => {
+    setSelectedItem(item);
+    setIsModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+    setSelectedItem(null);
+  };
 
   const currentUser = user || mockUser;
   const currentStats = stats || mockStats;
-  const currentHistory = history || mockHistory;
+  const currentHistory = history.length > 0 ? history : mockHistory;
 
   const categories = ['all', 'SOAP_NOTES', 'BILLING_CODING', 'DIAGNOSTIC_ASSISTANT', 'TELEMEDICINE', 'URGENT_CARE', 'PRIMARY_CARE', 'PREVENTIVE_CARE', 'CLINICAL_REASONING'];
-
-  const filteredHistory = currentHistory.filter((item: UserUsageHistory) => {
-    const matchesSearch = item.prompt.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.prompt.category.toLowerCase().includes(searchTerm.toLowerCase());
-
-    const matchesCategory = categoryFilter === 'all' || item.prompt.category === categoryFilter;
-
-    return matchesSearch && matchesCategory;
-  });
-
-  const getCategoryColor = (category: string) => {
-    switch (category) {
-      case 'MEDICAL_ANALYSIS': return 'bg-blue-100 text-blue-800';
-      case 'CLINICAL_NOTES': return 'bg-green-100 text-green-800';
-      case 'PATIENT_COMMUNICATION': return 'bg-purple-100 text-purple-800';
-      case 'REPORT_GENERATION': return 'bg-orange-100 text-orange-800';
-      case 'DATA_EXTRACTION': return 'bg-yellow-100 text-yellow-800';
-      default: return 'bg-gray-100 text-gray-800';
-    }
-  };
 
   const statsCards = [
     {
@@ -252,10 +252,6 @@ const UserHistory: React.FC = () => {
             <p className="text-gray-600 mt-1">{currentUser.email}</p>
           </div>
         </div>
-        <button className="flex items-center px-4 py-2 text-white bg-blue-600 rounded-lg hover:bg-blue-700">
-          <Download className="h-4 w-4 mr-2" />
-          Export
-        </button>
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
@@ -302,11 +298,6 @@ const UserHistory: React.FC = () => {
                 <p className="text-2xl font-bold text-gray-900">
                   {formatValue(card.value, card.format)}
                 </p>
-                <div className="flex items-center mt-2">
-                  <TrendingUp className="h-4 w-4 text-green-500 mr-1" />
-                  <span className="text-sm font-medium text-green-600">+8%</span>
-                  <span className="text-sm text-gray-500 ml-1">vs last week</span>
-                </div>
               </div>
               <div className={`${card.color} p-3 rounded-lg`}>
                 <card.icon className="h-6 w-6 text-white" />
@@ -316,143 +307,16 @@ const UserHistory: React.FC = () => {
         ))}
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-        <div className="p-6 border-b border-gray-200">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-4 lg:space-y-0">
-            <h2 className="text-lg font-semibold text-gray-900">Usage History</h2>
-            <div className="flex flex-col sm:flex-row sm:items-center space-y-3 sm:space-y-0 sm:space-x-3">
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Search className="h-5 w-5 text-gray-400" />
-                </div>
-                <input
-                  type="text"
-                  placeholder="Search prompts..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-              <select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              >
-                {categories.map(category => (
-                  <option key={category} value={category}>
-                    {category === 'all' ? 'All Categories' : category.replace('_', ' ')}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value)}
-                className="border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              >
-                <option value="7d">Last 7 days</option>
-                <option value="30d">Last 30 days</option>
-                <option value="90d">Last 90 days</option>
-                <option value="1y">Last year</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Prompt
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Category
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Tokens
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Cost
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Response Time
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Date
-                </th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {isLoadingHistory ? (
-                <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center">
-                    <div className="flex items-center justify-center">
-                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-                    </div>
-                  </td>
-                </tr>
-              ) : filteredHistory.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-gray-500">
-                    No usage history found matching your criteria
-                  </td>
-                </tr>
-              ) : (
-                filteredHistory.map((item) => (
-                  <tr key={item.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center">
-                        <FileText className="h-5 w-5 text-gray-400 mr-3" />
-                        <div>
-                          <div className="text-sm font-medium text-gray-900">
-                            {item.prompt.title}
-                          </div>
-                          <div className="text-sm text-gray-500">
-                            ID: {item.promptId}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getCategoryColor(item.prompt.category)}`}>
-                        {item.prompt.category.replace('_', ' ')}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm text-gray-900">
-                        <div className="font-medium">{item.totalTokens.toLocaleString()}</div>
-                        <div className="text-xs text-gray-500">
-                          In: {item.inputTokens.toLocaleString()} | Out: {item.outputTokens.toLocaleString()}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm font-medium text-gray-900">
-                        ${item.cost.toFixed(4)}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center text-sm text-gray-900">
-                        <Clock className="h-4 w-4 mr-1 text-gray-400" />
-                        {(item.responseTime / 1000).toFixed(1)}s
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      <div className="flex items-center">
-                        <Calendar className="h-4 w-4 mr-1" />
-                        <div>
-                          <div>{new Date(item.createdAt).toLocaleDateString()}</div>
-                          <div className="text-xs">{new Date(item.createdAt).toLocaleTimeString()}</div>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <UsageHistoryTable
+        history={currentHistory}
+        isLoading={isLoadingHistory}
+        categoryFilter={categoryFilter}
+        setCategoryFilter={setCategoryFilter}
+        dateFilter={dateFilter}
+        setDateFilter={setDateFilter}
+        categories={categories}
+        onRowClick={handleRowClick}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-xl shadow-sm border border-gray-200">
@@ -539,6 +403,12 @@ const UserHistory: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <OutputModal
+        isOpen={isModalOpen}
+        onClose={handleCloseModal}
+        item={selectedItem}
+      />
     </div>
   );
 };

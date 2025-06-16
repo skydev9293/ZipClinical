@@ -129,13 +129,13 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
 
   // responseHandler.created(res, 'Account created successfully. Please check your email to verify your account.', { user: userResponse });
   responseHandler.created(res, 'Account created successfully.', { user: userResponse });
-  
+
 });
 
 const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Response): Promise<void> => {
   const { email, password } = req.body;
   console.log(req.body);
-  if(email === process.env.ADMIN_EMAIL && password === process.env.ADMIN_PASS) {
+  if (email === process.env.ADMIN_EMAIL && password === process.env.ADMIN_PASS) {
     const adminUser = await prisma.user.findFirst({
       where: { email }
     });
@@ -148,10 +148,12 @@ const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Respo
       userId: adminUser.id,
       email: adminUser.email,
     };
+    const tokens = jwtService.generateTokenPair(adminToken);
+
 
     return responseHandler.success(res, 'Admin signed in successfully', {
       user: adminUser,
-      tokens: adminToken
+      tokens: tokens
     });
   }
 

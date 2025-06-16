@@ -4,6 +4,7 @@ import type {
   ChatCompletionMessageParam,
   ChatCompletionCreateParams
 } from 'openai/resources/chat/completions';
+import { PrismaClient } from '@prisma/client';
 
 interface ReportGenerationOptions {
   model?: string;
@@ -34,7 +35,39 @@ interface DeepAIConfig {
   };
 }
 
+interface UsageContext {
+  userId: string;
+  promptId: string;
+  promptTitle: string;
+}
+
+interface TokenPricing {
+  [model: string]: {
+    input: number;
+    output: number;
+  };
+}
+
 const DEEP_SEEKER_API_KEY = process.env.DEEP_SEEKER_API_KEY!;
+
+const DEEPSEEK_TOKEN_PRICING: TokenPricing = {
+  'deepseek-reasoner': {
+    input: 0.55 / 1000000,
+    output: 2.19 / 1000000
+  },
+  'deepseek-chat': {
+    input: 0.14 / 1000000,
+    output: 0.28 / 1000000
+  },
+  'deepseek-coder': {
+    input: 0.14 / 1000000,
+    output: 0.28 / 1000000
+  },
+  'gpt-4o-mini': {
+    input: 0.15 / 1000000,
+    output: 0.60 / 1000000
+  }
+};
 
 const openAIConfig: DeepAIConfig = {
   globalPrompts: {
@@ -59,6 +92,7 @@ const openAIConfig: DeepAIConfig = {
 class DeepAIService {
   private client: OpenAI;
   private config: DeepAIConfig;
+  private prisma: PrismaClient;
 
   constructor(config: DeepAIConfig = openAIConfig) {
     if (!DEEP_SEEKER_API_KEY) {
@@ -71,12 +105,63 @@ class DeepAIService {
     });
 
     this.config = config;
+    this.prisma = new PrismaClient();
+  }
+
+  private calculateCost(model: string, inputTokens: number, outputTokens: number): { inputCost: number; outputCost: number; totalCost: number } {
+    const pricing = DEEPSEEK_TOKEN_PRICING[model] || DEEPSEEK_TOKEN_PRICING['deepseek-reasoner'];
+    const inputCost = inputTokens * pricing.input;
+    const outputCost = outputTokens * pricing.output;
+    const totalCost = inputCost + outputCost;
+    
+    return { inputCost, outputCost, totalCost };
+  }
+
+  private async trackUsage(
+    usageContext: UsageContext,
+    model: string,
+    inputTokens: number,
+    outputTokens: number,
+    success: boolean,
+    errorMessage?: string,
+    responseTime?: number
+  ): Promise<void> {
+    try {
+      const { inputCost, outputCost, totalCost } = this.calculateCost(model, inputTokens, outputTokens);
+      
+      await this.prisma.apiUsage.create({
+        data: {
+          userId: usageContext.userId,
+          promptId: usageContext.promptId,
+          promptTitle: usageContext.promptTitle,
+          model,
+          inputTokens,
+          outputTokens,
+          totalTokens: inputTokens + outputTokens,
+          inputCost,
+          outputCost,
+          totalCost,
+          success,
+          errorMessage,
+          responseTime
+        }
+      });
+    } catch (error) {
+      console.error('Error tracking DeepSeek API usage:', error);
+    }
   }
 
   async generateReport(
     prompt: string,
+    usageContext: UsageContext,
     options: ReportGenerationOptions = {}
   ): Promise<string> {
+    const startTime = Date.now();
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let success = false;
+    let errorMessage: string | undefined;
+
     try {
       const messages: ChatCompletionMessageParam[] = [
         {
@@ -89,8 +174,12 @@ class DeepAIService {
         }
       ];
 
+      const model = this.config.defaultModels.text;
+      console.log("model", model);
+      inputTokens = this.estimateTokens(messages.map(m => typeof m.content === 'string' ? m.content : '').join(' '));
+      console.log('deepseek', messages);
       const params: ChatCompletionCreateParamsNonStreaming = {
-        model: this.config.defaultModels.text,
+        model,
         messages,
         max_tokens: options.maxTokens || this.config.defaultSettings.maxTokens,
         temperature: options.temperature ?? this.config.defaultSettings.temperature,
@@ -100,19 +189,36 @@ class DeepAIService {
 
       const content = completion.choices[0]?.message?.content;
       if (!content) {
-        throw new Error('No content generated from OpenAI');
+        throw new Error('No content generated from DeepSeek');
       }
+
+      outputTokens = completion.usage?.completion_tokens || this.estimateTokens(content);
+      inputTokens = completion.usage?.prompt_tokens || inputTokens;
+      success = true;
+
+      const responseTime = Date.now() - startTime;
+      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, undefined, responseTime);
 
       return content;
     } catch (error) {
-      throw new Error(`Report generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      const responseTime = Date.now() - startTime;
+      errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      await this.trackUsage(usageContext, options.model || this.config.defaultModels.text, inputTokens, outputTokens, success, errorMessage, responseTime);
+      throw new Error(`Report generation failed: ${errorMessage}`);
     }
   }
 
   async generateStreamingReport(
     prompt: string,
+    usageContext: UsageContext,
     options: ReportGenerationOptions = {}
   ): Promise<AsyncIterable<string>> {
+    const startTime = Date.now();
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let success = false;
+    let errorMessage: string | undefined;
+
     try {
       const messages: ChatCompletionMessageParam[] = [
         {
@@ -125,8 +231,11 @@ class DeepAIService {
         }
       ];
 
+      const model = options.model || this.config.defaultModels.text;
+      inputTokens = this.estimateTokens(messages.map(m => typeof m.content === 'string' ? m.content : '').join(' '));
+
       const params: ChatCompletionCreateParams = {
-        model: options.model || this.config.defaultModels.text,
+        model,
         messages,
         max_tokens: options.maxTokens || this.config.defaultSettings.maxTokens,
         temperature: options.temperature ?? this.config.defaultSettings.temperature,
@@ -135,29 +244,72 @@ class DeepAIService {
 
       const stream = await this.client.chat.completions.create(params);
 
-      return this.processStream(stream);
+      return this.processStreamWithTracking(stream, usageContext, model, inputTokens, startTime);
     } catch (error) {
-      throw new Error(`Streaming report generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      const responseTime = Date.now() - startTime;
+      errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      await this.trackUsage(usageContext, options.model || this.config.defaultModels.text, inputTokens, outputTokens, success, errorMessage, responseTime);
+      throw new Error(`Streaming report generation failed: ${errorMessage}`);
     }
   }
 
-  private async* processStream(stream: any): AsyncIterable<string> {
+  private async* processStreamWithTracking(
+    stream: any, 
+    usageContext: UsageContext, 
+    model: string, 
+    inputTokens: number, 
+    startTime: number
+  ): AsyncIterable<string> {
+    let outputTokens = 0;
+    let success = false;
+    let errorMessage: string | undefined;
+    let accumulatedContent = '';
+
     try {
       for await (const chunk of stream) {
         const content = chunk.choices[0]?.delta?.content;
         if (content) {
+          accumulatedContent += content;
           yield content;
         }
+
+        if (chunk.usage) {
+          inputTokens = chunk.usage.prompt_tokens || inputTokens;
+          outputTokens = chunk.usage.completion_tokens || outputTokens;
+        }
       }
+
+      if (outputTokens === 0) {
+        outputTokens = this.estimateTokens(accumulatedContent);
+      }
+
+      success = true;
+      const responseTime = Date.now() - startTime;
+      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, undefined, responseTime);
     } catch (error) {
-      throw new Error(`Stream processing failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      const responseTime = Date.now() - startTime;
+      errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      
+      if (outputTokens === 0) {
+        outputTokens = this.estimateTokens(accumulatedContent);
+      }
+
+      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, errorMessage, responseTime);
+      throw new Error(`Stream processing failed: ${errorMessage}`);
     }
   }
 
   async extractImageCaption(
     imageUrl: string,
+    usageContext: UsageContext,
     options: ImageCaptionOptions = {}
   ): Promise<string> {
+    const startTime = Date.now();
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let success = false;
+    let errorMessage: string | undefined;
+
     try {
       const messages: ChatCompletionMessageParam[] = [
         {
@@ -178,8 +330,11 @@ class DeepAIService {
         }
       ];
 
+      const model = options.model || this.config.defaultModels.vision;
+      inputTokens = this.estimateTokens(options.customPrompt || this.config.globalPrompts.imageCaption) + 85;
+
       const params: ChatCompletionCreateParamsNonStreaming = {
-        model: options.model || this.config.defaultModels.vision,
+        model,
         messages,
         max_tokens: options.maxTokens || 500,
       };
@@ -188,31 +343,52 @@ class DeepAIService {
 
       const content = completion.choices[0]?.message?.content;
       if (!content) {
-        throw new Error('No caption generated from OpenAI');
+        throw new Error('No caption generated from DeepSeek');
       }
+
+      outputTokens = completion.usage?.completion_tokens || this.estimateTokens(content);
+      inputTokens = completion.usage?.prompt_tokens || inputTokens;
+      success = true;
+
+      const responseTime = Date.now() - startTime;
+      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, undefined, responseTime);
 
       return content;
     } catch (error) {
-      throw new Error(`Image caption extraction failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      const responseTime = Date.now() - startTime;
+      errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      await this.trackUsage(usageContext, options.model || this.config.defaultModels.vision, inputTokens, outputTokens, success, errorMessage, responseTime);
+      throw new Error(`Image caption extraction failed: ${errorMessage}`);
     }
   }
 
   async extractImageCaptionFromBase64(
     base64Image: string,
+    usageContext: UsageContext,
     mimeType: string = 'image/jpeg',
     options: ImageCaptionOptions = {}
   ): Promise<string> {
     const dataUrl = `data:${mimeType};base64,${base64Image}`;
-    return this.extractImageCaption(dataUrl, options);
+    return this.extractImageCaption(dataUrl, usageContext, options);
   }
 
   async generateChatCompletion(
     messages: ChatCompletionMessageParam[],
+    usageContext: UsageContext,
     options: Partial<ChatCompletionCreateParamsNonStreaming> = {}
   ): Promise<string> {
+    const startTime = Date.now();
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let success = false;
+    let errorMessage: string | undefined;
+
     try {
+      const model = options.model || this.config.defaultModels.text;
+      inputTokens = this.estimateTokens(messages.map(m => typeof m.content === 'string' ? m.content : '').join(' '));
+
       const params: ChatCompletionCreateParamsNonStreaming = {
-        model: this.config.defaultModels.text,
+        model,
         messages,
         max_tokens: this.config.defaultSettings.maxTokens,
         temperature: this.config.defaultSettings.temperature,
@@ -223,12 +399,22 @@ class DeepAIService {
 
       const content = completion.choices[0]?.message?.content;
       if (!content) {
-        throw new Error('No content generated from OpenAI');
+        throw new Error('No content generated from DeepSeek');
       }
+
+      outputTokens = completion.usage?.completion_tokens || this.estimateTokens(content);
+      inputTokens = completion.usage?.prompt_tokens || inputTokens;
+      success = true;
+
+      const responseTime = Date.now() - startTime;
+      await this.trackUsage(usageContext, model, inputTokens, outputTokens, success, undefined, responseTime);
 
       return content;
     } catch (error) {
-      throw new Error(`Chat completion failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      const responseTime = Date.now() - startTime;
+      errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      await this.trackUsage(usageContext, options.model || this.config.defaultModels.text, inputTokens, outputTokens, success, errorMessage, responseTime);
+      throw new Error(`Chat completion failed: ${errorMessage}`);
     }
   }
 
@@ -268,7 +454,77 @@ class DeepAIService {
 
     return text.substring(0, targetLength) + '...';
   }
+
+  async getUserUsageStats(userId: string, startDate?: Date, endDate?: Date) {
+    const whereClause: any = { 
+      userId,
+      model: {
+        in: ['deepseek-reasoner', 'deepseek-chat', 'deepseek-coder']
+      }
+    };
+    
+    if (startDate || endDate) {
+      whereClause.createdAt = {};
+      if (startDate) whereClause.createdAt.gte = startDate;
+      if (endDate) whereClause.createdAt.lte = endDate;
+    }
+
+    const [totalUsage, usageByModel, usageByPrompt] = await Promise.all([
+      this.prisma.apiUsage.aggregate({
+        where: whereClause,
+        _sum: {
+          totalTokens: true,
+          totalCost: true
+        },
+        _count: {
+          id: true
+        }
+      }),
+      this.prisma.apiUsage.groupBy({
+        by: ['model'],
+        where: whereClause,
+        _sum: {
+          totalTokens: true,
+          totalCost: true
+        },
+        _count: {
+          id: true
+        }
+      }),
+      this.prisma.apiUsage.groupBy({
+        by: ['promptTitle'],
+        where: whereClause,
+        _sum: {
+          totalTokens: true,
+          totalCost: true
+        },
+        _count: {
+          id: true
+        }
+      })
+    ]);
+
+    return {
+      total: {
+        requests: totalUsage._count.id,
+        tokens: totalUsage._sum.totalTokens || 0,
+        cost: totalUsage._sum.totalCost || 0
+      },
+      byModel: usageByModel.map(item => ({
+        model: item.model,
+        requests: item._count.id,
+        tokens: item._sum.totalTokens || 0,
+        cost: item._sum.totalCost || 0
+      })),
+      byPrompt: usageByPrompt.map(item => ({
+        promptTitle: item.promptTitle,
+        requests: item._count.id,
+        tokens: item._sum.totalTokens || 0,
+        cost: item._sum.totalCost || 0
+      }))
+    };
+  }
 }
 
 export const deepAIService = new DeepAIService();
-export { DeepAIService, DeepAIConfig, ReportGenerationOptions, ImageCaptionOptions };
+export { DeepAIService, DeepAIConfig, ReportGenerationOptions, ImageCaptionOptions, UsageContext };

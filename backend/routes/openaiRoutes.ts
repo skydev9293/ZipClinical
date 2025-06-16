@@ -4,7 +4,9 @@ import {
   getPromptById, 
   generateReport, 
   generateNonStreamingReport,
-  extractImageCaption 
+  extractImageCaption,
+  getUserUsageStats,
+  getAllUsageStats
 } from '../controllers/openaiController';
 import { authenticate, authorize } from '../middlewares/Auth';
 import { 
@@ -18,10 +20,16 @@ const router = Router();
 
 router.use(authenticate);
 
-router.get('/prompts/tree', getPromptsTree);
+// Usage statistics routes
+router.get('/usage/stats', getUserUsageStats);
+router.get('/usage/all-stats', getAllUsageStats);
+router.get('/usage/user/:id', getUserUsageStats);
 
+// Prompt routes
+router.get('/prompts/tree', getPromptsTree);
 router.get('/prompts/:promptId', getPromptById);
 
+// Report generation routes
 router.post('/generate/stream', 
   uploadFiles,
   handleMulterError,

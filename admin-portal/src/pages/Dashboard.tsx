@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { useGetCallback } from '../hooks/useHttp';
+import { useNavigate } from 'react-router-dom';
 import { 
   Users, 
   Building, 
@@ -9,7 +10,11 @@ import {
   TrendingDown,
   ArrowRight,
   Calendar,
-  BarChart3
+  BarChart3,
+  DollarSign,
+  Zap,
+  Clock,
+  FileText
 } from 'lucide-react';
 
 interface DashboardStats {
@@ -20,9 +25,27 @@ interface DashboardStats {
   recentActivity: number;
 }
 
+interface UsageStats {
+  summary: {
+    totalRequests: number;
+    totalTokens: number;
+    totalCost: number;
+    inputTokens: number;
+    outputTokens: number;
+    averageResponseTime: number;
+  };
+  recentUsage: any[];
+}
+
 const Dashboard: React.FC = () => {
+  const navigate = useNavigate();
+  
   const [isLoading, fetchStats, stats] = useGetCallback('/dashboard/stats', {
     errorMessage: 'Failed to fetch dashboard statistics'
+  });
+
+  const [isLoadingUsage, fetchUsageStats, usageStats] = useGetCallback('/usage/all-stats', {
+    errorMessage: 'Failed to fetch usage statistics'
   });
 
   const [isLoadingActivity, fetchActivity, activities] = useGetCallback('/dashboard/recent-activity', {
@@ -30,8 +53,9 @@ const Dashboard: React.FC = () => {
   });
 
   useEffect(() => {
-    // fetchStats();
-    // fetchActivity();
+    fetchStats();
+    fetchUsageStats();
+    fetchActivity();
   }, []);
 
   const mockStats: DashboardStats = {
@@ -42,13 +66,19 @@ const Dashboard: React.FC = () => {
     recentActivity: 24
   };
 
-  const mockActivities = [
-    { id: 1, action: 'New user registered', user: 'john.doe@example.com', time: '2 minutes ago', type: 'user' },
-    { id: 2, action: 'Company updated profile', user: 'TechCorp Inc.', time: '15 minutes ago', type: 'company' },
-    { id: 3, action: 'User deactivated', user: 'jane.smith@example.com', time: '1 hour ago', type: 'user' },
-    { id: 4, action: 'New company registered', user: 'HealthTech Solutions', time: '2 hours ago', type: 'company' },
-    { id: 5, action: 'Role permissions updated', user: 'Admin Role', time: '3 hours ago', type: 'role' }
-  ];
+  const mockUsageStats: UsageStats = {
+    summary: {
+      totalRequests: 15847,
+      totalTokens: 2847593,
+      totalCost: 142.85,
+      inputTokens: 1423847,
+      outputTokens: 1423746,
+      averageResponseTime: 1.2
+    },
+    recentUsage: []
+  };
+
+  const currentUsageStats = usageStats || mockUsageStats;
 
   const statsCards = [
     {
@@ -60,29 +90,53 @@ const Dashboard: React.FC = () => {
       color: 'bg-blue-500'
     },
     {
-      title: 'Companies',
-      value: stats?.totalCompanies || mockStats.totalCompanies,
-      icon: Building,
-      change: '+5%',
+      title: 'API Requests',
+      value: currentUsageStats.summary.totalRequests,
+      icon: Zap,
+      change: '+25%',
       changeType: 'increase',
-      color: 'bg-green-500'
+      color: 'bg-green-500',
+      format: 'number'
     },
     {
-      title: 'Active Users',
-      value: stats?.activeUsers || mockStats.activeUsers,
-      icon: UserCheck,
-      change: '+8%',
+      title: 'Total Cost',
+      value: currentUsageStats.summary.totalCost,
+      icon: DollarSign,
+      change: '+18%',
       changeType: 'increase',
-      color: 'bg-purple-500'
+      color: 'bg-purple-500',
+      format: 'currency'
     },
     {
-      title: 'Recent Activity',
-      value: stats?.recentActivity || mockStats.recentActivity,
-      icon: Activity,
-      change: '-3%',
+      title: 'Avg Response Time',
+      value: currentUsageStats.summary.averageResponseTime,
+      icon: Clock,
+      change: '-5%',
       changeType: 'decrease',
-      color: 'bg-orange-500'
+      color: 'bg-orange-500',
+      format: 'time'
     }
+  ];
+
+  const formatValue = (value: number, format?: string) => {
+    switch (format) {
+      case 'currency':
+        return `${value.toFixed(2)}`;
+      case 'time':
+        return `${value.toFixed(1)}s`;
+      case 'number':
+        return value.toLocaleString();
+      default:
+        return value.toLocaleString();
+    }
+  };
+
+  const mockActivities = [
+    { id: 1, action: 'New API request processed', user: 'john.doe@example.com', time: '2 minutes ago', type: 'api' },
+    { id: 2, action: 'User registered', user: 'jane.smith@example.com', time: '15 minutes ago', type: 'user' },
+    { id: 3, action: 'High token usage detected', user: 'mike.johnson@example.com', time: '1 hour ago', type: 'warning' },
+    { id: 4, action: 'New prompt created', user: 'Admin', time: '2 hours ago', type: 'prompt' },
+    { id: 5, action: 'User deactivated', user: 'inactive.user@example.com', time: '3 hours ago', type: 'user' }
   ];
 
   return (
@@ -105,7 +159,6 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {statsCards.map((card, index) => (
           <div key={index} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow">
@@ -113,7 +166,7 @@ const Dashboard: React.FC = () => {
               <div>
                 <p className="text-sm font-medium text-gray-600 mb-1">{card.title}</p>
                 <p className="text-2xl font-bold text-gray-900">
-                  {card.value.toLocaleString()}
+                  {formatValue(card.value, card.format)}
                 </p>
                 <div className="flex items-center mt-2">
                   {card.changeType === 'increase' ? (
@@ -138,7 +191,49 @@ const Dashboard: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Activity */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200">
+          <div className="p-6 border-b border-gray-200">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-gray-900">Usage Overview</h2>
+              <button 
+                onClick={() => navigate('/usage')}
+                className="text-blue-600 hover:text-blue-700 text-sm font-medium flex items-center"
+              >
+                View details
+                <ArrowRight className="h-4 w-4 ml-1" />
+              </button>
+            </div>
+          </div>
+          <div className="p-6">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="text-center">
+                <div className="text-2xl font-bold text-blue-600 mb-1">
+                  {(currentUsageStats.summary.totalTokens / 1000000).toFixed(1)}M
+                </div>
+                <div className="text-sm text-gray-600">Total Tokens</div>
+              </div>
+              <div className="text-center">
+                <div className="text-2xl font-bold text-green-600 mb-1">
+                  {currentUsageStats.summary.totalRequests.toLocaleString()}
+                </div>
+                <div className="text-sm text-gray-600">API Calls</div>
+              </div>
+              <div className="text-center">
+                <div className="text-2xl font-bold text-purple-600 mb-1">
+                  ${currentUsageStats.summary.totalCost.toFixed(0)}
+                </div>
+                <div className="text-sm text-gray-600">Total Cost</div>
+              </div>
+              <div className="text-center">
+                <div className="text-2xl font-bold text-orange-600 mb-1">
+                  {currentUsageStats.summary.averageResponseTime.toFixed(1)}s
+                </div>
+                <div className="text-sm text-gray-600">Avg Response</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div className="bg-white rounded-xl shadow-sm border border-gray-200">
           <div className="p-6 border-b border-gray-200">
             <div className="flex items-center justify-between">
@@ -159,8 +254,10 @@ const Dashboard: React.FC = () => {
                 {(activities || mockActivities).map((activity: any) => (
                   <div key={activity.id} className="flex items-start space-x-3">
                     <div className={`flex-shrink-0 w-2 h-2 rounded-full mt-2 ${
+                      activity.type === 'api' ? 'bg-green-500' :
                       activity.type === 'user' ? 'bg-blue-500' :
-                      activity.type === 'company' ? 'bg-green-500' : 'bg-purple-500'
+                      activity.type === 'warning' ? 'bg-orange-500' :
+                      activity.type === 'prompt' ? 'bg-purple-500' : 'bg-gray-500'
                     }`} />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm text-gray-900">{activity.action}</p>
@@ -173,69 +270,42 @@ const Dashboard: React.FC = () => {
             )}
           </div>
         </div>
-
-        {/* Quick Actions */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-          <div className="p-6 border-b border-gray-200">
-            <h2 className="text-lg font-semibold text-gray-900">Quick Actions</h2>
-          </div>
-          <div className="p-6">
-            <div className="grid grid-cols-2 gap-4">
-              <button className="flex flex-col items-center p-4 border-2 border-dashed border-gray-300 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-colors group">
-                <Users className="h-8 w-8 text-gray-400 group-hover:text-blue-600 mb-2" />
-                <span className="text-sm font-medium text-gray-700 group-hover:text-blue-600">Add User</span>
-              </button>
-              <button className="flex flex-col items-center p-4 border-2 border-dashed border-gray-300 rounded-lg hover:border-green-500 hover:bg-green-50 transition-colors group">
-                <Building className="h-8 w-8 text-gray-400 group-hover:text-green-600 mb-2" />
-                <span className="text-sm font-medium text-gray-700 group-hover:text-green-600">Add Company</span>
-              </button>
-              <button className="flex flex-col items-center p-4 border-2 border-dashed border-gray-300 rounded-lg hover:border-purple-500 hover:bg-purple-50 transition-colors group">
-                <UserCheck className="h-8 w-8 text-gray-400 group-hover:text-purple-600 mb-2" />
-                <span className="text-sm font-medium text-gray-700 group-hover:text-purple-600">Manage Roles</span>
-              </button>
-              <button className="flex flex-col items-center p-4 border-2 border-dashed border-gray-300 rounded-lg hover:border-orange-500 hover:bg-orange-50 transition-colors group">
-                <BarChart3 className="h-8 w-8 text-gray-400 group-hover:text-orange-600 mb-2" />
-                <span className="text-sm font-medium text-gray-700 group-hover:text-orange-600">View Reports</span>
-              </button>
-            </div>
-          </div>
-        </div>
       </div>
 
-      {/* User Status Overview */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200">
         <div className="p-6 border-b border-gray-200">
-          <h2 className="text-lg font-semibold text-gray-900">User Status Overview</h2>
+          <h2 className="text-lg font-semibold text-gray-900">Quick Actions</h2>
         </div>
         <div className="p-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="text-center">
-              <div className="w-24 h-24 mx-auto bg-gradient-to-r from-green-400 to-green-600 rounded-full flex items-center justify-center mb-4">
-                <span className="text-2xl font-bold text-white">
-                  {Math.round((mockStats.activeUsers / mockStats.totalUsers) * 100)}%
-                </span>
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-1">Active Users</h3>
-              <p className="text-gray-600">{mockStats.activeUsers.toLocaleString()} users online</p>
-            </div>
-            <div className="text-center">
-              <div className="w-24 h-24 mx-auto bg-gradient-to-r from-red-400 to-red-600 rounded-full flex items-center justify-center mb-4">
-                <span className="text-2xl font-bold text-white">
-                  {Math.round((mockStats.inactiveUsers / mockStats.totalUsers) * 100)}%
-                </span>
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-1">Inactive Users</h3>
-              <p className="text-gray-600">{mockStats.inactiveUsers.toLocaleString()} users offline</p>
-            </div>
-            <div className="text-center">
-              <div className="w-24 h-24 mx-auto bg-gradient-to-r from-blue-400 to-blue-600 rounded-full flex items-center justify-center mb-4">
-                <span className="text-2xl font-bold text-white">
-                  {mockStats.totalCompanies}
-                </span>
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-1">Companies</h3>
-              <p className="text-gray-600">Total registered companies</p>
-            </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <button 
+              onClick={() => navigate('/users')}
+              className="flex flex-col items-center p-4 border-2 border-dashed border-gray-300 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-colors group"
+            >
+              <Users className="h-8 w-8 text-gray-400 group-hover:text-blue-600 mb-2" />
+              <span className="text-sm font-medium text-gray-700 group-hover:text-blue-600">Manage Users</span>
+            </button>
+            <button 
+              onClick={() => navigate('/prompts')}
+              className="flex flex-col items-center p-4 border-2 border-dashed border-gray-300 rounded-lg hover:border-green-500 hover:bg-green-50 transition-colors group"
+            >
+              <FileText className="h-8 w-8 text-gray-400 group-hover:text-green-600 mb-2" />
+              <span className="text-sm font-medium text-gray-700 group-hover:text-green-600">Manage Prompts</span>
+            </button>
+            <button 
+              onClick={() => navigate('/usage')}
+              className="flex flex-col items-center p-4 border-2 border-dashed border-gray-300 rounded-lg hover:border-purple-500 hover:bg-purple-50 transition-colors group"
+            >
+              <BarChart3 className="h-8 w-8 text-gray-400 group-hover:text-purple-600 mb-2" />
+              <span className="text-sm font-medium text-gray-700 group-hover:text-purple-600">View Usage</span>
+            </button>
+            <button 
+              onClick={() => navigate('/settings')}
+              className="flex flex-col items-center p-4 border-2 border-dashed border-gray-300 rounded-lg hover:border-orange-500 hover:bg-orange-50 transition-colors group"
+            >
+              <UserCheck className="h-8 w-8 text-gray-400 group-hover:text-orange-600 mb-2" />
+              <span className="text-sm font-medium text-gray-700 group-hover:text-orange-600">Settings</span>
+            </button>
           </div>
         </div>
       </div>

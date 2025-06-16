@@ -17,7 +17,6 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
       } as ApiResponse);
       return;
     }
-
     const decoded = jwtService.verifyAccessToken(token);
 
     const user = await prisma.user.findUnique({

@@ -25,6 +25,7 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
+      localStorage.removeItem('user');
       window.location.href = '/signin';
     }
     return Promise.reject(error);
@@ -48,7 +49,12 @@ export const useGetCallback = (url: string, options: CallbackOptions = {}) => {
     setError(null);
     
     try {
-      const response: AxiosResponse = await apiClient.get(url, { params });
+      const response: AxiosResponse = await apiClient.get(url, { 
+        params,
+        headers: {
+          authorization: `Bearer ${localStorage.getItem('accessToken')}`
+        }
+      });
       setData(response.data);
       
       if (options.successMessage) {
@@ -85,7 +91,12 @@ export const usePostCallback = (url: string, options: CallbackOptions = {}) => {
     setIsLoading(true);
     
     try {
-      const response: AxiosResponse = await apiClient.post(url, data);
+      const response: AxiosResponse = await apiClient.post(url, data, {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem('accessToken')}`,
+          'Content-Type': 'application/json'
+        }
+      });
       
       if (options.successMessage) {
         toast.success(options.successMessage);
@@ -122,7 +133,12 @@ export const usePutCallback = (url: string, options: CallbackOptions = {}) => {
     setIsLoading(true);
     
     try {
-      const response: AxiosResponse = await apiClient.put(url, data);
+      const response: AxiosResponse = await apiClient.put(url, data, {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem('accessToken')}`,
+          'Content-Type': 'application/json'
+        }
+      });
       
       if (options.successMessage) {
         toast.success(options.successMessage);
@@ -160,7 +176,11 @@ export const useDeleteCallback = (url: string, options: CallbackOptions = {}) =>
     
     try {
       const deleteUrl = id ? `${url}/${id}` : url;
-      const response: AxiosResponse = await apiClient.delete(deleteUrl);
+      const response: AxiosResponse = await apiClient.delete(deleteUrl, {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem('accessToken')}`
+        }
+      });
       
       if (options.successMessage) {
         toast.success(options.successMessage);

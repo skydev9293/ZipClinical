@@ -5,6 +5,9 @@ import 'react-toastify/dist/ReactToastify.css';
 
 import SignIn from './pages/SignIn';
 import Dashboard from './pages/Dashboard';
+import Prompts from './pages/Prompts';
+import Usage from './pages/Usage';
+import UserHistory from './pages/UserHistory';
 import Layout from './components/Layout';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -41,6 +44,36 @@ const App: React.FC = () => {
             } 
           />
           <Route 
+            path="/usage" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <Usage />
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/usage/user/:userId" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <UserHistory />
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/prompts" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <Prompts />
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
             path="/users" 
             element={
               <ProtectedRoute>
@@ -48,19 +81,6 @@ const App: React.FC = () => {
                   <div className="p-6">
                     <h1 className="text-2xl font-bold text-gray-900">Users Management</h1>
                     <p className="text-gray-600 mt-2">Manage users and their permissions</p>
-                  </div>
-                </Layout>
-              </ProtectedRoute>
-            } 
-          />
-          <Route 
-            path="/companies" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <div className="p-6">
-                    <h1 className="text-2xl font-bold text-gray-900">Companies Management</h1>
-                    <p className="text-gray-600 mt-2">Manage companies and their settings</p>
                   </div>
                 </Layout>
               </ProtectedRoute>
@@ -85,8 +105,8 @@ const App: React.FC = () => {
               <ProtectedRoute>
                 <Layout>
                   <div className="p-6">
-                    <h1 className="text-2xl font-bold text-gray-900">Reports</h1>
-                    <p className="text-gray-600 mt-2">View system reports and analytics</p>
+                    <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
+                    <p className="text-gray-600 mt-2">Manage system settings and configurations</p>
                   </div>
                 </Layout>
               </ProtectedRoute>

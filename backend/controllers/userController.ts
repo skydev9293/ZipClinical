@@ -23,6 +23,47 @@ interface UpdateEmailRequest {
   password: string;
 }
 
+const getOneUser = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const userId = req.params.id;
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      isActive: true,
+      createdAt: true,
+      updatedAt: true
+    }
+  });
+
+  if (!user) {
+    return responseHandler.notFound(res, MESSAGES.ERROR.USER_NOT_FOUND);
+  }
+
+  responseHandler.success(res, 'User retrieved successfully', { user });
+});
+
+
+const getUsers = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const users = await prisma.user.findMany({
+    where: { isActive: true, isAdmin: false },
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      isActive: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+    orderBy: { createdAt: 'desc' }
+  });
+  responseHandler.success(res, 'Users retrieved successfully', { users });
+});
+
+
 const getProfile = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const user = await prisma.user.findUnique({
   where: { id: req.user!.userId },
@@ -171,4 +212,6 @@ export {
   updateProfile,
   changePassword,
   deleteAccount,
+  getUsers,
+  getOneUser
 };

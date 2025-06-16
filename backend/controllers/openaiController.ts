@@ -4,6 +4,7 @@ import { responseHandler } from '../utils/response';
 import { catchAsync } from '../middlewares/errorHandler';
 import { openAIService } from '../utils/openai';
 import { deepAIService, DeepAIService } from '../utils/deekseep';
+import { AuthenticatedUser } from '../types/auth';
 
 declare global {
   namespace Express {
@@ -12,6 +13,7 @@ declare global {
         contents: string[];
         originalFiles: { originalname: string; mimetype: string }[];
       };
+      user?: AuthenticatedUser | undefined;
     }
   }
 }
@@ -21,7 +23,7 @@ const prisma = new PrismaClient();
 interface GenerateReportRequest {
   promptId: string;
   userPrompt: string;
-  type?: number; // 1 for OpenAI, 0 for DeepAI
+  type?: number;
 }
 
 interface PromptTreeNode {
@@ -110,8 +112,12 @@ const getPromptById = catchAsync(async (req: Request, res: Response): Promise<vo
 });
 
 const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequest>, res: Response): Promise<void> => {
-  const { promptId, userPrompt, type = 1 } = req.body;
-  console.log('body', req.body);
+  const { promptId, userPrompt, type = "1" } = req.body;
+  console.log(req.body);
+  if (!req.user?.userId) {
+    return responseHandler.unauthorized(res, 'User authentication required');
+  }
+
   const prompt = await prisma.prompt.findUnique({
     where: {
       id: promptId,
@@ -130,26 +136,31 @@ const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequ
       fullPrompt += `\n\nAttached Files:\n${req.processedFiles.contents.join('\n\n')}`;
     }
 
+    const usageContext = {
+      userId: req.user?.userId,
+      promptId: prompt.id,
+      promptTitle: prompt.title
+    };
+
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Transfer-Encoding', 'chunked');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Cache-Control');
-
     res.setHeader('X-Accel-Buffering', 'no');
 
     res.write('');
 
     let stream;
-    if (type) {
-      stream = await openAIService.generateStreamingReport(fullPrompt, {
-        temperature: 0.7,
+    if (String(type) === '0') {
+      stream = await deepAIService.generateStreamingReport(fullPrompt, usageContext, {
+        temperature: prompt.temperature || 0.7,
         maxTokens: 2000
       });
     } else {
-      stream = await deepAIService.generateStreamingReport(fullPrompt, {
-        temperature: 0.7,
+      stream = await openAIService.generateStreamingReport(fullPrompt, usageContext, {
+        temperature: prompt.temperature || 0.7,
         maxTokens: 2000
       });
     }
@@ -184,7 +195,10 @@ const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequ
 
 const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequest>, res: Response): Promise<void> => {
   const { promptId, userPrompt, type = 1 } = req.body;
-  console.log(req.body);
+
+  if (!req.user?.userId) {
+    return responseHandler.unauthorized(res, 'User authentication required');
+  }
 
   const prompt = await prisma.prompt.findUnique({
     where: {
@@ -204,18 +218,25 @@ const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, Genera
       fullPrompt += `\n\nAttached Files:\n${req.processedFiles.contents.join('\n\n')}`;
     }
 
+    const usageContext = {
+      userId: req.user.userId,
+      promptId: prompt.id,
+      promptTitle: prompt.title
+    };
+
     let report;
-    if(type) {
-      report = await openAIService.generateReport(fullPrompt, {
-        temperature: 0.7,
+    if (type) {
+      report = await openAIService.generateReport(fullPrompt, usageContext, {
+        temperature: prompt.temperature || 0.7,
         maxTokens: 2000
       });
     } else {
-      report = await deepAIService.generateReport(fullPrompt, {
-        temperature: 0.7,
+      report = await deepAIService.generateReport(fullPrompt, usageContext, {
+        temperature: prompt.temperature || 0.7,
         maxTokens: 2000
       });
     }
+
     await prisma.prompt.update({
       where: { id: promptId },
       data: { usageCount: { increment: 1 } }
@@ -230,6 +251,10 @@ const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, Genera
 });
 
 const extractImageCaption = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  if (!req.user?.userId) {
+    return responseHandler.unauthorized(res, 'User authentication required');
+  }
+
   if (!req.processedFiles || req.processedFiles.contents.length === 0) {
     return responseHandler.badRequest(res, 'No image file provided or file processing failed');
   }
@@ -247,10 +272,208 @@ const extractImageCaption = catchAsync(async (req: Request, res: Response): Prom
   });
 });
 
+const getUserUsageStats = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { id } = req.params;
+  const { startDate, endDate } = req.query;
+
+  let start: Date | undefined;
+  let end: Date | undefined;
+
+  if (startDate) {
+    start = new Date(startDate as string);
+  }
+
+  if (endDate) {
+    end = new Date(endDate as string);
+  }
+
+  try {
+    const whereClause: any = {};
+
+    if (id) {
+      whereClause.userId = id;
+    }
+
+    if (start || end) {
+      whereClause.createdAt = {};
+      if (start) whereClause.createdAt.gte = start;
+      if (end) whereClause.createdAt.lte = end;
+    }
+
+    const [totalStats, detailedUsage] = await Promise.all([
+      prisma.apiUsage.aggregate({
+        where: whereClause,
+        _sum: {
+          totalTokens: true,
+          totalCost: true,
+          inputTokens: true,
+          outputTokens: true
+        },
+        _count: {
+          id: true
+        },
+        _avg: {
+          responseTime: true
+        }
+      }),
+      prisma.apiUsage.findMany({
+        where: whereClause,
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              firstName: true,
+              lastName: true
+            }
+          },
+          prompt: {
+            select: {
+              id: true,
+              title: true,
+              category: true
+            }
+          }
+        },
+        orderBy: {
+          createdAt: 'desc'
+        },
+        take: 100
+      })
+    ]);
+
+    const stats = {
+      summary: {
+        totalRequests: totalStats._count.id,
+        totalTokens: totalStats._sum.totalTokens || 0,
+        totalCost: totalStats._sum.totalCost || 0,
+        inputTokens: totalStats._sum.inputTokens || 0,
+        outputTokens: totalStats._sum.outputTokens || 0,
+        averageResponseTime: totalStats._avg.responseTime || 0
+      },
+      usageStats: detailedUsage.map(usage => ({
+        id: usage.id,
+        promptId: usage.promptId,
+        promptTitle: usage.prompt.title,
+        category: usage.prompt.category,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        totalTokens: usage.totalTokens,
+        cost: usage.totalCost,
+        responseTime: usage.responseTime,
+        createdAt: usage.createdAt,
+        prompt: {
+          title: usage.prompt.title,
+          category: usage.prompt.category
+        }
+      }))
+    };
+
+    responseHandler.success(res, 'Usage statistics retrieved successfully', stats);
+  } catch (error) {
+    console.error('Error retrieving usage stats:', error);
+    responseHandler.error(res, 'Failed to retrieve usage statistics');
+  }
+});
+
+const getAllUsageStats = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  if (!req.user?.userId) {
+    return responseHandler.unauthorized(res, 'User authentication required');
+  }
+
+  const { startDate, endDate, userId } = req.query;
+
+  let start: Date | undefined;
+  let end: Date | undefined;
+
+  if (startDate) {
+    start = new Date(startDate as string);
+  }
+
+  if (endDate) {
+    end = new Date(endDate as string);
+  }
+
+  try {
+    const whereClause: any = {};
+
+    if (userId) {
+      whereClause.userId = userId as string;
+    }
+
+    if (start || end) {
+      whereClause.createdAt = {};
+      if (start) whereClause.createdAt.gte = start;
+      if (end) whereClause.createdAt.lte = end;
+    }
+
+    const [totalStats, detailedUsage] = await Promise.all([
+      prisma.apiUsage.aggregate({
+        where: whereClause,
+        _sum: {
+          totalTokens: true,
+          totalCost: true,
+          inputTokens: true,
+          outputTokens: true
+        },
+        _count: {
+          id: true
+        },
+        _avg: {
+          responseTime: true
+        }
+      }),
+      prisma.apiUsage.findMany({
+        where: whereClause,
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              firstName: true,
+              lastName: true
+            }
+          },
+          prompt: {
+            select: {
+              id: true,
+              title: true,
+              category: true
+            }
+          }
+        },
+        orderBy: {
+          createdAt: 'desc'
+        },
+        take: 100
+      })
+    ]);
+
+    const stats = {
+      summary: {
+        totalRequests: totalStats._count.id,
+        totalTokens: totalStats._sum.totalTokens || 0,
+        totalCost: totalStats._sum.totalCost || 0,
+        inputTokens: totalStats._sum.inputTokens || 0,
+        outputTokens: totalStats._sum.outputTokens || 0,
+        averageResponseTime: totalStats._avg.responseTime || 0
+      },
+      recentUsage: detailedUsage
+    };
+
+    responseHandler.success(res, 'All usage statistics retrieved successfully', { stats });
+  } catch (error) {
+    console.error('Error retrieving all usage stats:', error);
+    responseHandler.error(res, 'Failed to retrieve usage statistics');
+  }
+});
+
 export {
   getPromptsTree,
   getPromptById,
   generateReport,
   generateNonStreamingReport,
-  extractImageCaption
+  extractImageCaption,
+  getUserUsageStats,
+  getAllUsageStats
 };

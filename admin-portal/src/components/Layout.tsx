@@ -13,7 +13,8 @@ import {
   Shield,
   FileText,
   Building,
-  UserCheck
+  UserCheck,
+  BarChart3
 } from 'lucide-react';
 
 interface LayoutProps {
@@ -31,9 +32,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Users', href: '/users', icon: Users },
-    { name: 'Companies', href: '/companies', icon: Building },
+    { name: 'Usage', href: '/usage', icon: BarChart3 },
+    { name: 'Prompts', href: '/prompts', icon: FileText },
     { name: 'Roles', href: '/roles', icon: UserCheck },
-    { name: 'Reports', href: '/reports', icon: FileText },
     { name: 'Settings', href: '/settings', icon: Settings },
   ];
 
@@ -46,6 +47,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {/* Mobile sidebar */}
       <div className={`fixed inset-0 z-50 lg:hidden ${sidebarOpen ? 'block' : 'hidden'}`}>
         <div className="fixed inset-0 bg-gray-600 bg-opacity-75" onClick={() => setSidebarOpen(false)} />
         <div className="fixed inset-y-0 left-0 flex w-64 flex-col bg-white shadow-xl">

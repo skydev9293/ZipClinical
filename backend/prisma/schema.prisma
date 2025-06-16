@@ -37,6 +37,8 @@ model User {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   
+  apiUsage          ApiUsage[]
+  
   @@map("users")
 }
 
@@ -95,7 +97,8 @@ model Prompt {
   content     String
   category    PromptCategory
   description String?
-  
+  temperature Float      @default(0.7)
+
   isActive    Boolean     @default(true)
   isSystem    Boolean     @default(true)
   version     String      @default("1.0")
@@ -107,7 +110,32 @@ model Prompt {
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
   
+  apiUsage    ApiUsage[]
+  
   @@map("prompts")
+}
+
+model ApiUsage {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String   @db.ObjectId
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  promptId      String   @db.ObjectId
+  prompt        Prompt   @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  promptTitle   String
+  model         String
+  inputTokens   Int
+  outputTokens  Int
+  totalTokens   Int
+  inputCost     Float
+  outputCost    Float
+  totalCost     Float
+  success       Boolean  @default(true)
+  errorMessage  String?
+  responseTime  Int?
+  
+  createdAt     DateTime @default(now())
+  
+  @@map("api_usage")
 }
 
 enum TokenType {

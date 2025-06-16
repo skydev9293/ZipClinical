@@ -3,6 +3,7 @@ import authRoutes from './authRoutes';
 import userRoutes from './userRoutes';
 import companyRoutes from './companyRoutes';
 import openaiRoutes from './openaiRoutes';
+import promptRoutes from './promptRoutes';
 
 const router = Router();
 
@@ -37,5 +38,6 @@ router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
 router.use('/company', companyRoutes);
 router.use('/openai', openaiRoutes);
+router.use('/prompts', promptRoutes);
 
 export default router;

@@ -87,9 +87,9 @@ export enum TokenType {
 export interface JWTPayload {
   userId: string;
   email: string;
-  companyId: string;
-  roleId: string;
-  roleName: string;
+  companyId?: string;
+  roleId?: string;
+  roleName?: string;
 }
 
 declare global {

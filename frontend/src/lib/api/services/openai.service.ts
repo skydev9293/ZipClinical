@@ -31,6 +31,7 @@ export interface GenerateReportData {
   promptId: string
   userPrompt: string
   type?: number // 1 for OpenAI, 0 for DeepAI
+  conversationHistory?: { role: 'user' | 'assistant'; content: string }[]
 }
 
 export interface GenerateReportOptions {
@@ -52,6 +53,27 @@ export interface ImageCaptionResponse {
   filename: string
 }
 
+export interface MedicalCode {
+  type: 'ICD-10' | 'CPT' | 'E/M'
+  code: string
+  description: string
+}
+
+export interface ExtractedCodes {
+  icd10Codes: MedicalCode[]
+  cptCodes: MedicalCode[]
+  emCode: MedicalCode | null
+}
+
+export interface ExtractCodesResponse {
+  extractedCodes: ExtractedCodes
+}
+
+export interface EnhancedReportResponse {
+  report: string
+  extractedCodes: ExtractedCodes
+}
+
 export class OpenAIService {
   async getPromptsTree(): Promise<PromptTreeNode[]> {
     const response = await apiClient.get<{ promptTree: PromptTreeNode[] }>('/openai/prompts/tree')
@@ -63,10 +85,18 @@ export class OpenAIService {
     return response.data!.prompt
   }
 
-  async generateReport(data: GenerateReportData, files?: File[]): Promise<ReportResponse> {
+  async generateReport(data: GenerateReportData, files?: File[]): Promise<EnhancedReportResponse> {
     const formData = new FormData()
     formData.append('promptId', data.promptId)
     formData.append('userPrompt', data.userPrompt)
+    
+    if (data.type !== undefined) {
+      formData.append('type', data.type.toString())
+    }
+    
+    if (data.conversationHistory) {
+      formData.append('conversationHistory', JSON.stringify(data.conversationHistory))
+    }
     
     if (files && files.length > 0) {
       files.forEach(file => {
@@ -74,8 +104,15 @@ export class OpenAIService {
       })
     }
 
-    const response = await apiClient.post<ReportResponse>('/openai/generate', formData)
+    const response = await apiClient.post<EnhancedReportResponse>('/openai/generate', formData)
     return response.data!
+  }
+
+  async extractMedicalCodes(content: string): Promise<ExtractedCodes> {
+    const response = await apiClient.post<ExtractCodesResponse>('/openai/extract-codes', {
+      content
+    })
+    return response.data!.extractedCodes
   }
 
   async generateStreamingReport(
@@ -89,6 +126,10 @@ export class OpenAIService {
     formData.append('userPrompt', data.userPrompt)
     if (data.type !== undefined) {
       formData.append('type', data.type.toString())
+    }
+
+    if (data.conversationHistory) {
+      formData.append('conversationHistory', JSON.stringify(data.conversationHistory))
     }
 
     if (files && files.length > 0) {
@@ -131,7 +172,7 @@ export class OpenAIService {
     data: GenerateReportData,
     files?: File[],
     maxRetries: number = 3
-  ): Promise<ReportResponse> {
+  ): Promise<EnhancedReportResponse> {
     let lastError: Error | null = null
     
     for (let attempt = 1; attempt <= maxRetries; attempt++) {

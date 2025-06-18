@@ -4,6 +4,7 @@ import {
   getPromptById, 
   generateReport, 
   generateNonStreamingReport,
+  extractMedicalCodes,
   extractImageCaption,
   getUserUsageStats,
   getAllUsageStats
@@ -53,5 +54,7 @@ router.post('/extract-caption',
   cleanupFiles,
   extractImageCaption
 );
+
+router.post('/extract-codes', extractMedicalCodes);
 
 export default router;

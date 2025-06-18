@@ -64,9 +64,7 @@ const DEEPSEEK_TOKEN_PRICING: TokenPricing = {
 
 const openAIConfig: DeepAIConfig = {
   globalPrompts: {
-    reportGeneration: `You are a professional report writer. Generate comprehensive, well-structured reports based on the provided information. 
-    Structure your response with clear headings, bullet points where appropriate, and actionable insights. 
-    Maintain a professional tone and ensure accuracy in all statements.`,
+    reportGeneration: `You are a medical coding expert. Analyze the provided clinical text and extract all medical codes in JSON format.`,
 
     imageCaption: `Analyze the provided image and generate a detailed, accurate caption. 
     Focus on describing the main subjects, actions, setting, and any notable details. 

@@ -86,52 +86,15 @@ const UserHistory: React.FC = () => {
   };
 
   const mockStats: UserStats = {
-    totalRequests: 2,
-    totalTokens: 973,
-    totalCost: 0.00253917,
-    averageResponseTime: 11179.5,
-    inputTokens: 440,
-    outputTokens: 533
+    totalRequests: 0,
+    totalTokens: 0,
+    totalCost: 0,
+    averageResponseTime: 0,
+    inputTokens: 0,
+    outputTokens: 0
   };
 
-  const mockHistory: UserUsageHistory[] = [
-    {
-      id: '684fae0b21cfe780785c1379',
-      promptId: '684bd37cba23d4ed1f46677c',
-      promptTitle: 'ICD-10 and CPT Auto-Coder with E/M Billing Level Detection',
-      category: 'BILLING_CODING',
-      inputTokens: 201,
-      outputTokens: 448,
-      totalTokens: 649,
-      cost: 0.00109167,
-      responseTime: 20594,
-      createdAt: '2025-06-16T05:39:23.968Z',
-      model: 'deepseek-reasoner',
-      outputContet: 'Based on the provided input ("Hi"), there is insufficient clinical data to perform the requested analysis.\n\n**To generate the report, please provide the relevant clinical documentation (e.g., SOAP note, patient summary, procedure note) containing details of:**\n\n1.  **The patient\'s condition(s) and symptoms** (for diagnoses and ICD-10 codes).\n2.  **Specific procedures, services, or treatments actually performed** during the encounter (for CPT codes).\n3.  **Details of the medical decision-making, history, and examination** performed during the encounter (for E/M level determination).\n\n**Once this information is provided, I will generate the structured report including:**\n\n*   **Diagnosis:** List of conditions with corresponding ICD-10 codes.\n*   **Procedures (CPT):** List of performed procedures/services with corresponding CPT codes.\n*   **Billing Level:** Suggested E/M code based on the 2021 guidelines, specifying patient type (Office/Outpatient, Inpatient, etc.) and complexity level.',
-      prompt: {
-        title: 'ICD-10 and CPT Auto-Coder with E/M Billing Level Detection',
-        category: 'BILLING_CODING'
-      }
-    },
-    {
-      id: '684fadea21cfe780785c1376',
-      promptId: '684bd37cba23d4ed1f46677c',
-      promptTitle: 'ICD-10 and CPT Auto-Coder with E/M Billing Level Detection',
-      category: 'BILLING_CODING',
-      inputTokens: 239,
-      outputTokens: 85,
-      totalTokens: 324,
-      cost: 0.0014475,
-      responseTime: 1765,
-      createdAt: '2025-06-16T05:38:50.332Z',
-      model: 'gpt-4o',
-      outputContet: 'To provide an analysis based on clinical data, please provide the relevant information such as diagnosis, procedures performed, and any other details necessary for completing the report. Once the data is provided, I can proceed with identifying the diagnosis list, procedures with CPT codes, and suggest an appropriate E/M billing level.',
-      prompt: {
-        title: 'ICD-10 and CPT Auto-Coder with E/M Billing Level Detection',
-        category: 'BILLING_CODING'
-      }
-    }
-  ];
+  const mockHistory: UserUsageHistory[] = [];
 
   const getDateRange = (filter: string) => {
     const now = new Date();
@@ -161,14 +124,14 @@ const UserHistory: React.FC = () => {
   useEffect(() => {
     if (userId) {
       fetchUser();
-      
+
       const { startDate, endDate } = getDateRange(dateFilter);
       const params: any = { startDate, endDate };
-      
+
       if (categoryFilter !== 'all') {
         params.category = categoryFilter;
       }
-      
+
       fetchHistory(params);
     }
   }, [userId, dateFilter, categoryFilter]);
@@ -187,8 +150,13 @@ const UserHistory: React.FC = () => {
   const currentStats = stats || mockStats;
   const currentHistory = history.length > 0 ? history : mockHistory;
 
-  const categories = ['all', 'SOAP_NOTES', 'BILLING_CODING', 'DIAGNOSTIC_ASSISTANT', 'TELEMEDICINE', 'URGENT_CARE', 'PRIMARY_CARE', 'PREVENTIVE_CARE', 'CLINICAL_REASONING'];
 
+  const categories = [
+    'all',
+    'URGENT_CARE',
+    'PRIMARY_CARE',
+    'BILLING_CODING'
+  ];
   const statsCards = [
     {
       title: 'Total Requests',

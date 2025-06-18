@@ -8,8 +8,10 @@ import {
   Download,
   Brain
 } from 'lucide-react';
-import { openaiService, Prompt } from '../lib/api/services/openai.service';
+import { openaiService, Prompt, ExtractedCodes } from '../lib/api/services/openai.service';
 import { MarkdownRenderer } from './MarkDown';
+import MedicalCodesDisplay from './MedicalCodesDisplay';
+import CodeExtractionLoader from './CodeExtractionLoader';
 
 interface ChatFile {
   file: File;
@@ -24,6 +26,8 @@ interface Message {
   files?: ChatFile[];
   timestamp: Date;
   isStreaming?: boolean;
+  isExtractingCodes?: boolean;
+  extractedCodes?: ExtractedCodes;
 }
 
 interface ChatMessagesProps {
@@ -105,22 +109,21 @@ const ChatMessages: React.FC<ChatMessagesProps> = ({
               : 'bg-white border border-slate-200 text-slate-900'
               } rounded-2xl px-6 py-4 shadow-sm`}>
 
-              {/* Message Actions */}
               {message.type === 'ai' && message.content && !message.isStreaming && (
-                <div className="absolute -top-2 -right-2 flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="absolute -top-3 -right-3 flex space-x-1">
                   <button
                     onClick={() => onCopyMessage(message.content)}
-                    className="p-2 bg-white border border-slate-200 rounded-lg shadow-sm hover:bg-slate-50 transition-colors"
+                    className="p-2 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-200 transform hover:scale-105"
                     title="Copy message"
                   >
-                    <Copy className="w-3 h-3 text-slate-600" />
+                    <Copy className="w-3 h-3" />
                   </button>
                   <button
                     onClick={() => onDownloadMessage(message.content)}
-                    className="p-2 bg-white border border-slate-200 rounded-lg shadow-sm hover:bg-slate-50 transition-colors"
+                    className="p-2 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-200 transform hover:scale-105"
                     title="Download message"
                   >
-                    <Download className="w-3 h-3 text-slate-600" />
+                    <Download className="w-3 h-3" />
                   </button>
                 </div>
               )}
@@ -164,7 +167,15 @@ const ChatMessages: React.FC<ChatMessagesProps> = ({
               {message.content && (
                 <div className="leading-relaxed">
                   {message.type === 'ai' ? (
-                    <MarkdownRenderer content={message.content} />
+                                          <>
+                        <MarkdownRenderer content={message.content} />
+                        {!message.isStreaming && !message.isExtractingCodes && message.extractedCodes && (
+                          <MedicalCodesDisplay extractedCodes={message.extractedCodes} />
+                        )}
+                        {!message.isStreaming && message.isExtractingCodes && (
+                          <CodeExtractionLoader />
+                        )}
+                      </>
                   ) : (
                     <div className="whitespace-pre-wrap">
                       {message.content}

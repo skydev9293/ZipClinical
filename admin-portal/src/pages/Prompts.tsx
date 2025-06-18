@@ -46,15 +46,9 @@ interface PromptForm {
 }
 
 const categories = [
-  'MEDICAL_ANALYSIS',
-  'REPORT_GENERATION',
-  'DATA_EXTRACTION',
-  'CLINICAL_NOTES',
-  'DIAGNOSTIC_SUPPORT',
-  'RESEARCH_ANALYSIS',
-  'PATIENT_COMMUNICATION',
-  'ADMINISTRATIVE',
-  'GENERAL'
+  'URGENT_CARE',
+  'PRIMARY_CARE',
+  'BILLING_CODING'
 ];
 
 const Prompts: React.FC = () => {

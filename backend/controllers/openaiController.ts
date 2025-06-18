@@ -5,6 +5,7 @@ import { catchAsync } from '../middlewares/errorHandler';
 import { openAIService } from '../utils/openai';
 import { deepAIService, DeepAIService } from '../utils/deekseek';
 import { AuthenticatedUser } from '../types/auth';
+import { extractCodesWithAI } from '../utils/codeExtractor';
 
 declare global {
   namespace Express {
@@ -24,6 +25,11 @@ interface GenerateReportRequest {
   promptId: string;
   userPrompt: string;
   type?: number;
+  conversationHistory?: { role: 'user' | 'assistant'; content: string }[];
+}
+
+interface ExtractCodesRequest {
+  content: string;
 }
 
 interface PromptTreeNode {
@@ -113,6 +119,19 @@ const getPromptById = catchAsync(async (req: Request, res: Response): Promise<vo
 
 const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequest>, res: Response): Promise<void> => {
   const { promptId, userPrompt, type = "1" } = req.body;
+  let conversationHistory: { role: 'user' | 'assistant'; content: string }[] = [];
+  
+  // Parse conversationHistory from FormData if it exists
+  if (req.body.conversationHistory) {
+    try {
+      conversationHistory = typeof req.body.conversationHistory === 'string' 
+        ? JSON.parse(req.body.conversationHistory) 
+        : req.body.conversationHistory;
+    } catch (error) {
+      console.error('Error parsing conversation history:', error);
+      conversationHistory = [];
+    }
+  }
   if (!req.user?.userId) {
     return responseHandler.unauthorized(res, 'User authentication required');
   }
@@ -129,7 +148,17 @@ const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequ
   }
 
   try {
-    let fullPrompt = `${prompt.content}\n\nUser Input:\n${userPrompt}`;
+    let fullPrompt = `${prompt.content}`;
+
+    // Add conversation history if available
+    if (conversationHistory.length > 0) {
+      fullPrompt += `\n\nPrevious Conversation:\n`;
+      conversationHistory.forEach((message, index) => {
+        fullPrompt += `${message.role === 'user' ? 'Human' : 'Assistant'}: ${message.content}\n`;
+      });
+    }
+
+    fullPrompt += `\n\nUser Input:\n${userPrompt}`;
 
     if (req.processedFiles && req.processedFiles.contents.length > 0) {
       fullPrompt += `\n\nAttached Files:\n${req.processedFiles.contents.join('\n\n')}`;
@@ -194,6 +223,19 @@ const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequ
 
 const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequest>, res: Response): Promise<void> => {
   const { promptId, userPrompt, type = 1 } = req.body;
+  let conversationHistory: { role: 'user' | 'assistant'; content: string }[] = [];
+  
+  // Parse conversationHistory from FormData if it exists
+  if (req.body.conversationHistory) {
+    try {
+      conversationHistory = typeof req.body.conversationHistory === 'string' 
+        ? JSON.parse(req.body.conversationHistory) 
+        : req.body.conversationHistory;
+    } catch (error) {
+      console.error('Error parsing conversation history:', error);
+      conversationHistory = [];
+    }
+  }
 
   if (!req.user?.userId) {
     return responseHandler.unauthorized(res, 'User authentication required');
@@ -211,7 +253,17 @@ const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, Genera
   }
 
   try {
-    let fullPrompt = `${prompt.content}\n\nUser Input:\n${userPrompt}`;
+    let fullPrompt = `${prompt.content}`;
+
+    // Add conversation history if available
+    if (conversationHistory.length > 0) {
+      fullPrompt += `\n\nPrevious Conversation:\n`;
+      conversationHistory.forEach((message, index) => {
+        fullPrompt += `${message.role === 'user' ? 'Human' : 'Assistant'}: ${message.content}\n`;
+      });
+    }
+
+    fullPrompt += `\n\nUser Input:\n${userPrompt}`;
 
     if (req.processedFiles && req.processedFiles.contents.length > 0) {
       fullPrompt += `\n\nAttached Files:\n${req.processedFiles.contents.join('\n\n')}`;
@@ -241,11 +293,37 @@ const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, Genera
       data: { usageCount: { increment: 1 } }
     });
 
-    responseHandler.success(res, 'Report generated successfully', { report });
+    // Extract medical codes from the generated report
+    const extractedCodes = await extractCodesWithAI(report, req.user.userId);
+
+    responseHandler.success(res, 'Report generated successfully', { 
+      report,
+      extractedCodes 
+    });
 
   } catch (error) {
     console.error('Error generating report:', error);
     responseHandler.error(res, 'Failed to generate report');
+  }
+});
+
+const extractMedicalCodes = catchAsync(async (req: Request<{}, {}, ExtractCodesRequest>, res: Response): Promise<void> => {
+  const { content } = req.body;
+  
+  if (!req.user?.userId) {
+    return responseHandler.unauthorized(res, 'User authentication required');
+  }
+
+  if (!content || !content.trim()) {
+    return responseHandler.badRequest(res, 'Content is required for code extraction');
+  }
+
+  try {
+    const extractedCodes = await extractCodesWithAI(content, req.user.userId);
+    responseHandler.success(res, 'Medical codes extracted successfully', { extractedCodes });
+  } catch (error) {
+    console.error('Error extracting medical codes:', error);
+    responseHandler.error(res, 'Failed to extract medical codes');
   }
 });
 
@@ -474,6 +552,7 @@ export {
   getPromptById,
   generateReport,
   generateNonStreamingReport,
+  extractMedicalCodes,
   extractImageCaption,
   getUserUsageStats,
   getAllUsageStats

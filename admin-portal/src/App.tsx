@@ -17,7 +17,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 
 const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const token = localStorage.getItem('accessToken');
-  return !token ? <>{children}</> : <Navigate to="/dashboard" replace />;
+  return !token ? <>{children}</> : <Navigate to="/usage" replace />;
 };
 
 const App: React.FC = () => {
@@ -125,7 +125,7 @@ const App: React.FC = () => {
               </ProtectedRoute>
             } 
           />
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/" element={<Navigate to="/usage" replace />} />
         </Routes>
         
         <ToastContainer

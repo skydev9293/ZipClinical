@@ -235,8 +235,8 @@ class OpenAIService {
       ];
 
       const model = options.model || this.config.defaultModels.text;
+      
       inputTokens = this.estimateTokens(messages.map(m => typeof m.content === 'string' ? m.content : '').join(' '));
-
       const params: ChatCompletionCreateParams = {
         model,
         messages,
@@ -244,7 +244,7 @@ class OpenAIService {
         temperature: options.temperature ?? this.config.defaultSettings.temperature,
         stream: true,
       };
-
+      
       const stream = await this.client.chat.completions.create(params);
       
       return this.processStreamWithTracking(stream, usageContext, model, inputTokens, startTime);

@@ -2,7 +2,8 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { X, AlertCircle } from 'lucide-react';
-import { openaiService, Prompt, PromptTreeNode } from '../../lib/api/services/openai.service';
+import { openaiService, Prompt, PromptTreeNode, ExtractedCodes } from '../../lib/api/services/openai.service';
+import { ConversationHistoryManager } from '../../lib/utils/conversationHistory';
 import Sidebar from '../../components/SideBar';
 import ChatHeader from '../../components/ChatHeader';
 import ChatMessages from '../../components/ChatMessages';
@@ -21,6 +22,8 @@ interface Message {
   files?: ChatFile[];
   timestamp: Date;
   isStreaming?: boolean;
+  isExtractingCodes?: boolean;
+  extractedCodes?: ExtractedCodes;
 }
 
 const AIAssistantPlatform: React.FC = () => {
@@ -65,10 +68,25 @@ const AIAssistantPlatform: React.FC = () => {
   const handlePromptSelection = async (promptId: string): Promise<void> => {
     try {
       setError(null);
+      
+      // Save current conversation before switching if there are messages
+      if (selectedPrompt && messages.length > 0) {
+        ConversationHistoryManager.saveConversation(selectedPrompt.id, messages);
+      }
+      
       const promptData = await openaiService.getPromptById(promptId);
       setSelectedPrompt(promptData);
 
-      await openaiService.incrementPromptUsage(promptId);
+      // Load conversation history for the new prompt
+      const conversationHistory = ConversationHistoryManager.loadConversation(promptId);
+      setMessages(conversationHistory);
+      
+      // Clear current input and files when switching prompts
+      setInputValue('');
+      setAttachedFiles([]);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
 
       setPromptCategories(prev =>
         prev.map(category => ({
@@ -187,11 +205,15 @@ const AIAssistantPlatform: React.FC = () => {
 
       let accumulatedContent = '';
 
+      // Prepare conversation history for API
+      const conversationHistory = ConversationHistoryManager.formatConversationForAPI(messages);
+
       await openaiService.generateStreamingReport(
         {
           promptId: selectedPrompt.id,
           userPrompt: currentInput,
-          type: type
+          type: type,
+          conversationHistory: conversationHistory
         },
         currentFiles.map(chatFile => chatFile.file),
         (chunk: string) => {
@@ -206,11 +228,41 @@ const AIAssistantPlatform: React.FC = () => {
         abortControllerRef.current.signal
       );
 
-      setMessages(prev => prev.map(msg =>
-        msg.id === aiMessageId
-          ? { ...msg, isStreaming: false }
-          : msg
-      ));
+      // Check if prompt title contains "copilot" - if so, skip code extraction
+      console.log('selectedPrompt', selectedPrompt.title);
+      const shouldExtractCodes = !selectedPrompt.title.toLowerCase().includes('copilot');
+
+      if (shouldExtractCodes) {
+        // Mark as extracting codes and extract them
+        setMessages(prev => prev.map(msg =>
+          msg.id === aiMessageId
+            ? { ...msg, isStreaming: false, isExtractingCodes: true }
+            : msg
+        ));
+
+        try {
+          const extractedCodes = await openaiService.extractMedicalCodes(accumulatedContent);
+          setMessages(prev => prev.map(msg =>
+            msg.id === aiMessageId
+              ? { ...msg, isExtractingCodes: false, extractedCodes }
+              : msg
+          ));
+        } catch (codeError) {
+          console.error('Error extracting medical codes:', codeError);
+          setMessages(prev => prev.map(msg =>
+            msg.id === aiMessageId
+              ? { ...msg, isExtractingCodes: false }
+              : msg
+          ));
+        }
+      } else {
+        // Just mark as finished without extracting codes
+        setMessages(prev => prev.map(msg =>
+          msg.id === aiMessageId
+            ? { ...msg, isStreaming: false }
+            : msg
+        ));
+      }
 
     } catch (error: any) {
       console.error('Error generating report:', error);
@@ -235,18 +287,31 @@ const AIAssistantPlatform: React.FC = () => {
 
       if (error.name !== 'AbortError') {
         try {
+          // Prepare conversation history for retry
+          const retryConversationHistory = ConversationHistoryManager.formatConversationForAPI(messages);
+          
           const retryResponse = await openaiService.generateReportWithRetry(
             {
               promptId: selectedPrompt.id,
               userPrompt: currentInput,
-              type: type
+              type: type,
+              conversationHistory: retryConversationHistory
             },
             currentFiles.map(chatFile => chatFile.file),
           );
 
+          // For retry, codes are extracted by backend, but check if we should use them
+          const shouldUseExtractedCodes = !selectedPrompt.title.toLowerCase().includes('copilot');
+          const extractedCodes = shouldUseExtractedCodes ? retryResponse.extractedCodes : undefined;
           setMessages(prev => prev.map(msg =>
             msg.id === aiMessageId
-              ? { ...msg, content: retryResponse.report, isStreaming: false }
+              ? { 
+                  ...msg, 
+                  content: retryResponse.report, 
+                  isStreaming: false, 
+                  isExtractingCodes: false,
+                  extractedCodes 
+                }
               : msg
           ));
         } catch (retryError) {
@@ -256,6 +321,17 @@ const AIAssistantPlatform: React.FC = () => {
     } finally {
       setIsGenerating(false);
       abortControllerRef.current = null;
+      
+      // Save conversation after generating response
+      if (selectedPrompt) {
+        // Use a timeout to ensure all state updates are complete
+        setTimeout(() => {
+          setMessages(currentMessages => {
+            ConversationHistoryManager.saveConversation(selectedPrompt.id, currentMessages);
+            return currentMessages;
+          });
+        }, 100);
+      }
     }
   };
 
@@ -292,15 +368,61 @@ const AIAssistantPlatform: React.FC = () => {
     }
   };
 
+  const clearChatHistory = (): void => {
+    setMessages([]);
+    setAttachedFiles([]);
+    setInputValue('');
+    
+    // Clean up any existing thumbnails
+    attachedFiles.forEach(file => {
+      if (file.thumbnail) {
+        URL.revokeObjectURL(file.thumbnail);
+      }
+    });
+    
+    // Clear file input
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    
+    // Stop any ongoing generation
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      setIsGenerating(false);
+    }
+    
+    // Clear conversation from localStorage
+    if (selectedPrompt) {
+      ConversationHistoryManager.clearConversation(selectedPrompt.id);
+    }
+  };
+
   useEffect(() => {
     return () => {
+      // Save current conversation before unmounting
+      if (selectedPrompt && messages.length > 0) {
+        ConversationHistoryManager.saveConversation(selectedPrompt.id, messages);
+      }
+      
+      // Clean up thumbnails
       attachedFiles.forEach(file => {
         if (file.thumbnail) {
           URL.revokeObjectURL(file.thumbnail);
         }
       });
     };
-  }, []);
+  }, [selectedPrompt, messages, attachedFiles]);
+
+  // Auto-save conversation periodically when messages change
+  useEffect(() => {
+    if (selectedPrompt && messages.length > 0) {
+      const timeoutId = setTimeout(() => {
+        ConversationHistoryManager.saveConversation(selectedPrompt.id, messages);
+      }, 1000); // Save after 1 second of inactivity
+
+      return () => clearTimeout(timeoutId);
+    }
+  }, [selectedPrompt, messages]);
 
   return (
     <div className="flex h-screen bg-gradient-to-br from-slate-50 to-blue-50">
@@ -334,6 +456,7 @@ const AIAssistantPlatform: React.FC = () => {
           onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
           aiServiceType={type}
           onAIServiceChange={setType}
+          onClearChat={clearChatHistory}
         />
 
         <ChatMessages

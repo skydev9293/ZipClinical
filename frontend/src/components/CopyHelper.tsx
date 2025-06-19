@@ -14,9 +14,13 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
   const [lastCopiedText, setLastCopiedText] = useState<string>('');
   const [showCopyFeedback, setShowCopyFeedback] = useState(false);
   const [copyFeedbackText, setCopyFeedbackText] = useState('');
+  const [isPopupFocused, setIsPopupFocused] = useState(true);
+  const [buttonJustClicked, setButtonJustClicked] = useState(false);
+  const [buttonPulse, setButtonPulse] = useState(false);
   
   const codeListRef = useRef<HTMLDivElement>(null);
   const activeCodeRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
 
   // Reset states when codes change or component opens
   useEffect(() => {
@@ -26,6 +30,9 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
       setLastCopiedText('');
       setShowCopyFeedback(false);
       setCopyFeedbackText('');
+      setButtonJustClicked(false);
+      setButtonPulse(false);
+      setIsPopupFocused(true);
     }
   }, [codes.length, isOpen]);
 
@@ -40,13 +47,34 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
     }
   }, [currentIndex]);
 
-  // Focus detection for better user feedback
+  // Focus/blur detection for popup
   useEffect(() => {
     if (!isOpen) return;
 
+    const handleFocus = () => {
+      setIsPopupFocused(true);
+      // Reset button state when popup regains focus
+      if (buttonJustClicked) {
+        setButtonJustClicked(false);
+      }
+    };
+
+    const handleBlur = (e: FocusEvent) => {
+      // Only set as unfocused if focus is moving outside the popup
+      if (popupRef.current && !popupRef.current.contains(e.relatedTarget as Node)) {
+        setIsPopupFocused(false);
+      }
+    };
+
     const handleVisibilityChange = () => {
       if (!document.hidden && codes.length > 0) {
-        // Window became visible again - show helpful hint
+        setIsPopupFocused(true);
+        // Reset button state when returning to page
+        if (buttonJustClicked) {
+          setButtonJustClicked(false);
+        }
+        
+        // Show helpful hint
         const currentCode = codes[currentIndex];
         if (currentCode && !copiedStates[currentIndex]) {
           setCopyFeedbackText(`Ready to copy: ${currentCode.code}`);
@@ -58,9 +86,24 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
       }
     };
 
+    // Add event listeners to the popup container
+    if (popupRef.current) {
+      popupRef.current.addEventListener('focusin', handleFocus);
+      popupRef.current.addEventListener('focusout', handleBlur);
+    }
+    
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [isOpen, currentIndex, codes, copiedStates]);
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      if (popupRef.current) {
+        popupRef.current.removeEventListener('focusin', handleFocus);
+        popupRef.current.removeEventListener('focusout', handleBlur);
+      }
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [isOpen, currentIndex, codes, copiedStates, buttonJustClicked]);
 
   // Show immediate copy feedback
   const showImmediateFeedback = (text: string) => {
@@ -93,7 +136,7 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
       if (!isLastCode) {
         setTimeout(() => {
           setCurrentIndex(prev => Math.min(prev + 1, codes.length - 1));
-        }, 500); // Slightly longer delay for better UX
+        }, 500);
       }
 
       showImmediateFeedback(currentCode.code);
@@ -103,6 +146,15 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
   };
 
   const copyNext = async () => {
+    // Trigger button visual feedback
+    setButtonJustClicked(true);
+    setButtonPulse(true);
+    
+    // Reset pulse animation after duration
+    setTimeout(() => {
+      setButtonPulse(false);
+    }, 600);
+
     // Find the next uncoped code
     let nextIndex = currentIndex;
     
@@ -168,6 +220,8 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
     setLastCopiedText('');
     setShowCopyFeedback(false);
     setCopyFeedbackText('');
+    setButtonJustClicked(false);
+    setButtonPulse(false);
   };
 
   const goToCode = (index: number) => {
@@ -189,8 +243,19 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[80vh] flex flex-col">
-        {/* Header */}
+      <div 
+        ref={popupRef}
+        className={`bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[95vh] flex flex-col transition-all duration-200 ${
+          isPopupFocused 
+            ? 'ring-2 ring-blue-400 ring-opacity-50 shadow-blue-100' 
+            : 'shadow-gray-300'
+        }`}
+        tabIndex={-1}
+        style={{
+          pointerEvents: 'auto'
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between p-4 border-b border-gray-200">
           <div className="flex items-center space-x-2">
             <ClipboardList className="w-5 h-5 text-blue-600" />
@@ -246,15 +311,26 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
               onClick={copyNext}
               disabled={allCopied}
               className={`w-full flex items-center justify-center space-x-2 py-3 px-4 rounded-xl font-medium transition-all active:scale-95 ${
+                buttonPulse ? 'animate-pulse' : ''
+              } ${
                 allCopied
                   ? 'bg-green-100 text-green-800 cursor-not-allowed'
-                  : 'bg-blue-600 text-white hover:bg-blue-700 transform hover:scale-[1.02] active:bg-blue-800'
+                  : buttonJustClicked
+                  ? 'bg-green-500 text-white hover:bg-green-600'
+                  : isPopupFocused
+                  ? 'bg-blue-600 text-white hover:bg-blue-700 transform hover:scale-[1.02] active:bg-blue-800'
+                  : 'bg-blue-500 text-white hover:bg-blue-600'
               }`}
             >
               {allCopied ? (
                 <>
                   <CheckCircle className="w-5 h-5" />
                   <span>All Copied!</span>
+                </>
+              ) : buttonJustClicked ? (
+                <>
+                  <CheckCircle className="w-5 h-5" />
+                  <span>Copied ✓</span>
                 </>
               ) : (
                 <>
@@ -307,7 +383,7 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
         <div className="px-4 pb-4">
           <div 
             ref={codeListRef}
-            className="max-h-40 overflow-y-auto space-y-1 scroll-smooth"
+            className="max-h-48 overflow-y-auto space-y-1 scroll-smooth"
           >
             {codes.map((code, index) => (
               <button
@@ -316,6 +392,8 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
                 className={`w-full flex items-center justify-between p-2 rounded-lg text-left transition-all duration-200 ${
                   index === currentIndex
                     ? 'bg-blue-100 border border-blue-300 shadow-sm'
+                    : copiedStates[index]
+                    ? 'bg-green-50 hover:bg-green-100 border border-green-200'
                     : 'bg-gray-50 hover:bg-gray-100 border border-transparent'
                 }`}
                 ref={index === currentIndex ? activeCodeRef : null}
@@ -329,7 +407,7 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
                   </span>
                 </div>
                 {copiedStates[index] && (
-                  <CheckCircle className="w-4 h-4 text-green-600 flex-shrink-0" />
+                  <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 font-bold" />
                 )}
               </button>
             ))}
@@ -340,4 +418,4 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
   );
 };
 
-export default CopyHelper; 
+export default CopyHelper;

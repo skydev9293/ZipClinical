@@ -71,7 +71,7 @@ export async function extractCodesWithAI(content: string, userId?: string): Prom
     const prompt = `${CODE_EXTRACTION_PROMPT}\n\n${content}`;
     
     const response = await openAIService.generateReport(prompt, usageContext, {
-      model: 'gpt-4o',
+      model: 'gpt-4o-mini',
       temperature: 0.5,
       maxTokens: 1000
     });

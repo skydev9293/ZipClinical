@@ -7,7 +7,6 @@ interface MedicalCodesDisplayProps {
   extractedCodes: ExtractedCodes;
 }
 
-// Helper functions moved from codeExtractor
 function getCodesForCopyHelper(extractedCodes: ExtractedCodes): MedicalCode[] {
   const allCodes: MedicalCode[] = [
     ...extractedCodes.icd10Codes,

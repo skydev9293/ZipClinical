@@ -205,7 +205,6 @@ const AIAssistantPlatform: React.FC = () => {
 
       let accumulatedContent = '';
 
-      // Prepare conversation history for API
       const conversationHistory = ConversationHistoryManager.formatConversationForAPI(messages);
 
       await openaiService.generateStreamingReport(

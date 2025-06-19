@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import {
   Sparkles,
   FileText,
@@ -6,7 +6,8 @@ import {
   File,
   Copy,
   Download,
-  Brain
+  Brain,
+  FileCheck
 } from 'lucide-react';
 import { openaiService, Prompt, ExtractedCodes } from '../lib/api/services/openai.service';
 import { MarkdownRenderer } from './MarkDown';
@@ -35,6 +36,7 @@ interface ChatMessagesProps {
   selectedPrompt: Prompt | null;
   onCopyMessage: (content: string) => Promise<void>;
   onDownloadMessage: (content: string, filename?: string) => void;
+  onCopyNote?: (content: string) => Promise<void>; // New prop for copy note functionality
 }
 
 const ThinkingAnimation = () => {
@@ -55,9 +57,49 @@ const ChatMessages: React.FC<ChatMessagesProps> = ({
   messages,
   selectedPrompt,
   onCopyMessage,
-  onDownloadMessage
+  onDownloadMessage,
+  onCopyNote
 }) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [copiedMessageIds, setCopiedMessageIds] = useState<Set<string>>(new Set());
+
+  // Global click handler to reset copied state
+  useEffect(() => {
+    const handleGlobalClick = (event: MouseEvent) => {
+      // Check if the click is on a "Copy Entire SOAP Note" button
+      const target = event.target as HTMLElement;
+      const isClickOnCopyButton = target.closest('button')?.querySelector('span')?.textContent?.includes('Copy Entire SOAP Note') || 
+                                  target.closest('button')?.querySelector('span')?.textContent?.includes('Note Copied');
+      
+      // If not clicking on the copy button, reset all copied states
+      if (!isClickOnCopyButton) {
+        setCopiedMessageIds(new Set());
+      }
+    };
+
+    // Add event listener to document
+    document.addEventListener('click', handleGlobalClick);
+
+    // Cleanup
+    return () => {
+      document.removeEventListener('click', handleGlobalClick);
+    };
+  }, []);
+
+  const handleCopyNote = async (messageId: string, content: string) => {
+    try {
+      if (onCopyNote) {
+        await onCopyNote(content);
+      } else {
+        await onCopyMessage(content);
+      }
+      
+      // Add this message ID to copied set
+      setCopiedMessageIds(prev => new Set(prev).add(messageId));
+    } catch (error) {
+      console.error('Failed to copy note:', error);
+    }
+  };
 
   const scrollToBottom = (): void => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -167,15 +209,34 @@ const ChatMessages: React.FC<ChatMessagesProps> = ({
               {message.content && (
                 <div className="leading-relaxed">
                   {message.type === 'ai' ? (
-                                          <>
-                        <MarkdownRenderer content={message.content} />
-                        {!message.isStreaming && !message.isExtractingCodes && message.extractedCodes && (
-                          <MedicalCodesDisplay extractedCodes={message.extractedCodes} />
-                        )}
-                        {!message.isStreaming && message.isExtractingCodes && (
-                          <CodeExtractionLoader />
-                        )}
-                      </>
+                    <>
+                      <MarkdownRenderer content={message.content} />
+                      {/* Copy Note Button - positioned above codes section */}
+                      {!message.isStreaming && (
+                        <div className="flex justify-end mt-4 mb-4">
+                          <button
+                            onClick={() => handleCopyNote(message.id, message.content)}
+                            className={`flex items-center space-x-2 px-4 py-2 rounded-lg shadow-md hover:shadow-lg transition-all duration-200 transform hover:scale-105 text-sm font-medium ${
+                              copiedMessageIds.has(message.id)
+                                ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white'
+                                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                            }`}
+                            title={copiedMessageIds.has(message.id) ? "Note copied!" : "Copy entire SOAP note"}
+                          >
+                            <FileCheck className="w-4 h-4" />
+                            <span>
+                              {copiedMessageIds.has(message.id) ? 'Note Copied' : 'Copy Entire SOAP Note'}
+                            </span>
+                          </button>
+                        </div>
+                      )}
+                      {!message.isStreaming && !message.isExtractingCodes && message.extractedCodes && (
+                        <MedicalCodesDisplay extractedCodes={message.extractedCodes} />
+                      )}
+                      {!message.isStreaming && message.isExtractingCodes && (
+                        <CodeExtractionLoader />
+                      )}
+                    </>
                   ) : (
                     <div className="whitespace-pre-wrap">
                       {message.content}
@@ -186,6 +247,8 @@ const ChatMessages: React.FC<ChatMessagesProps> = ({
                   )}
                 </div>
               )}
+
+
 
               <p className={`text-xs mt-3 ${message.type === 'user' ? 'text-blue-100' : 'text-slate-400'
                 }`}>

@@ -225,7 +225,6 @@ const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, Genera
   const { promptId, userPrompt, type = 1 } = req.body;
   let conversationHistory: { role: 'user' | 'assistant'; content: string }[] = [];
   
-  // Parse conversationHistory from FormData if it exists
   if (req.body.conversationHistory) {
     try {
       conversationHistory = typeof req.body.conversationHistory === 'string' 
@@ -255,7 +254,6 @@ const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, Genera
   try {
     let fullPrompt = `${prompt.content}`;
 
-    // Add conversation history if available
     if (conversationHistory.length > 0) {
       fullPrompt += `\n\nPrevious Conversation:\n`;
       conversationHistory.forEach((message, index) => {

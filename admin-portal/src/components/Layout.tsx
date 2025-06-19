@@ -31,9 +31,10 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   const navigation = [
     // { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-    // { name: 'Users', href: '/users', icon: Users },
+    { name: 'Users', href: '/users', icon: Users },
     { name: 'Usage', href: '/usage', icon: BarChart3 },
     { name: 'Prompts', href: '/prompts', icon: FileText },
+    { name: 'Organizations', href: '/organizations', icon: Building },
     { name: 'Roles', href: '/roles', icon: UserCheck },
     { name: 'Settings', href: '/settings', icon: Settings },
   ];

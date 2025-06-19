@@ -21,8 +21,8 @@ interface AIServiceSelectProps {
 const aiServices: AIService[] = [
   {
     id: 1,
-    name: 'OpenAI',
-    description: 'GPT-powered conversations',
+    name: 'Advanced AI',
+    description: 'High-performance AI conversations',
     icon: <Brain className="w-4 h-4" />,
     color: 'text-emerald-600',
     bgColor: 'bg-emerald-50',
@@ -30,8 +30,8 @@ const aiServices: AIService[] = [
   },
   {
     id: 0,
-    name: 'DeepSeek',
-    description: 'DeepSeek-Powered conversations',
+    name: 'Smart AI',
+    description: 'Intelligent AI-powered conversations',
     icon: <Zap className="w-4 h-4" />,
     color: 'text-purple-600',
     bgColor: 'bg-purple-50',

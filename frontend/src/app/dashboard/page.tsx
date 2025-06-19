@@ -1,10 +1,11 @@
 "use client"
 
 import React, { useState, useRef, useEffect } from 'react';
-import { X, AlertCircle } from 'lucide-react';
+import { X, AlertCircle, Menu } from 'lucide-react';
 import { openaiService, Prompt, PromptTreeNode, ExtractedCodes } from '../../lib/api/services/openai.service';
 import { ConversationHistoryManager } from '../../lib/utils/conversationHistory';
-import Sidebar from '../../components/SideBar';
+import CategorySidebar from '../../components/CategorySidebar';
+import ModuleGrid from '../../components/ModuleGrid';
 import ChatHeader from '../../components/ChatHeader';
 import ChatMessages from '../../components/ChatMessages';
 import ChatInput from '../../components/ChatInput';
@@ -32,11 +33,13 @@ const AIAssistantPlatform: React.FC = () => {
   const [attachedFiles, setAttachedFiles] = useState<ChatFile[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [selectedPrompt, setSelectedPrompt] = useState<Prompt | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [promptCategories, setPromptCategories] = useState<PromptTreeNode[]>([]);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [type, setType] = useState<number>(1); // 1 for OpenAI, 0 for Deepgram
+  const [type, setType] = useState<number>(1); // 1 for Advanced AI, 0 for Smart AI
+  const [showChat, setShowChat] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -53,10 +56,7 @@ const AIAssistantPlatform: React.FC = () => {
       const promptTree = await openaiService.getPromptsTree();
       setPromptCategories(promptTree);
 
-      if (promptTree.length > 0 && promptTree[0].prompts.length > 0) {
-        const firstPromptData = await openaiService.getPromptById(promptTree[0].prompts[0].id);
-        setSelectedPrompt(firstPromptData);
-      }
+      // Don't auto-select anything - let user choose
     } catch (error) {
       console.error('Error fetching prompt categories:', error);
       setError('Failed to load modules. Please try refreshing the page.');
@@ -65,7 +65,19 @@ const AIAssistantPlatform: React.FC = () => {
     }
   };
 
-  const handlePromptSelection = async (promptId: string): Promise<void> => {
+  const handleCategorySelect = (category: string): void => {
+    setSelectedCategory(category);
+    setSelectedPrompt(null);
+    setShowChat(false);
+    setMessages([]);
+    setInputValue('');
+    setAttachedFiles([]);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleModuleSelect = async (promptId: string): Promise<void> => {
     try {
       setError(null);
       
@@ -76,6 +88,7 @@ const AIAssistantPlatform: React.FC = () => {
       
       const promptData = await openaiService.getPromptById(promptId);
       setSelectedPrompt(promptData);
+      setShowChat(true);
 
       // Load conversation history for the new prompt
       const conversationHistory = ConversationHistoryManager.loadConversation(promptId);
@@ -88,6 +101,7 @@ const AIAssistantPlatform: React.FC = () => {
         fileInputRef.current.value = '';
       }
 
+      // Update usage count
       setPromptCategories(prev =>
         prev.map(category => ({
           ...category,
@@ -441,44 +455,62 @@ const AIAssistantPlatform: React.FC = () => {
         </div>
       )}
 
-      <Sidebar
+      {/* Mobile menu button */}
+      <button
+        onClick={() => setSidebarOpen(!sidebarOpen)}
+        className="fixed top-4 left-4 z-50 lg:hidden bg-white rounded-xl p-3 shadow-lg border border-slate-200 hover:bg-slate-50 transition-colors"
+      >
+        <Menu className="w-5 h-5 text-slate-600" />
+      </button>
+
+      <CategorySidebar
         sidebarOpen={sidebarOpen}
-        selectedPrompt={selectedPrompt}
         promptCategories={promptCategories}
+        selectedCategory={selectedCategory}
         isLoading={isLoading}
-        onPromptSelection={handlePromptSelection}
+        onCategorySelect={handleCategorySelect}
       />
 
-      <div className="flex-1 flex flex-col">
-        <ChatHeader
+      {!showChat ? (
+        <ModuleGrid
+          selectedCategory={selectedCategory}
+          promptCategories={promptCategories}
           selectedPrompt={selectedPrompt}
-          onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
-          aiServiceType={type}
-          onAIServiceChange={setType}
-          onClearChat={clearChatHistory}
+          onModuleSelect={handleModuleSelect}
         />
+      ) : (
+        <div className="flex-1 flex flex-col">
+          <ChatHeader
+            selectedPrompt={selectedPrompt}
+            onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+            aiServiceType={type}
+            onAIServiceChange={setType}
+            onClearChat={clearChatHistory}
+            onBackToModules={() => setShowChat(false)}
+          />
 
-        <ChatMessages
-          messages={messages}
-          selectedPrompt={selectedPrompt}
-          onCopyMessage={copyMessage}
-          onDownloadMessage={downloadMessage}
-        />
+          <ChatMessages
+            messages={messages}
+            selectedPrompt={selectedPrompt}
+            onCopyMessage={copyMessage}
+            onDownloadMessage={downloadMessage}
+          />
 
-        <ChatInput
-          inputValue={inputValue}
-          setInputValue={setInputValue}
-          attachedFiles={attachedFiles}
-          setAttachedFiles={setAttachedFiles}
-          selectedPrompt={selectedPrompt}
-          isGenerating={isGenerating}
-          onSendMessage={handleSendMessage}
-          onStopGeneration={stopGeneration}
-          onFileUpload={handleFileUpload}
-          onRemoveFile={removeFile}
-          setError={setError}
-        />
-      </div>
+          <ChatInput
+            inputValue={inputValue}
+            setInputValue={setInputValue}
+            attachedFiles={attachedFiles}
+            setAttachedFiles={setAttachedFiles}
+            selectedPrompt={selectedPrompt}
+            isGenerating={isGenerating}
+            onSendMessage={handleSendMessage}
+            onStopGeneration={stopGeneration}
+            onFileUpload={handleFileUpload}
+            onRemoveFile={removeFile}
+            setError={setError}
+          />
+        </div>
+      )}
     </div>
   );
 };

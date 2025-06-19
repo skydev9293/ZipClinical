@@ -28,6 +28,9 @@ model User {
   companyId         String   @db.ObjectId
   company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   
+  organizationId    String?  @db.ObjectId
+  organization      Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  
   roleId            String   @db.ObjectId
   role              Role     @relation(fields: [roleId], references: [id])
   
@@ -103,6 +106,8 @@ model Prompt {
   isSystem    Boolean     @default(true)
   version     String      @default("1.0")
   
+  isGlobal    Boolean     @default(false)
+  
   usageCount  Int         @default(0)
   
   tags        String[]    @default([])
@@ -111,6 +116,8 @@ model Prompt {
   updatedAt   DateTime    @updatedAt
   
   apiUsage    ApiUsage[]
+  
+  promptOrganizations PromptOrganization[]
   
   @@map("prompts")
 }
@@ -139,6 +146,37 @@ model ApiUsage {
   @@map("api_usage")
 }
 
+model Organization {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  description String?
+  
+  isActive    Boolean  @default(true)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  users       User[]
+  promptOrganizations PromptOrganization[]
+  
+  @@map("organizations")
+}
+
+model PromptOrganization {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  
+  promptId       String   @db.ObjectId
+  prompt         Prompt   @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  
+  organizationId String   @db.ObjectId
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  createdAt      DateTime @default(now())
+  
+  @@unique([promptId, organizationId])
+  @@map("prompt_organizations")
+}
+
 enum TokenType {
   EMAIL_VERIFICATION
   PASSWORD_RESET
@@ -150,3 +188,4 @@ enum PromptCategory {
   PRIMARY_CARE
   BILLING_CODING
 }
+

@@ -51,8 +51,12 @@ const Sidebar: React.FC<SidebarProps> = ({
     <div className={`${sidebarOpen ? 'w-80' : 'w-0'} transition-all duration-300 bg-white shadow-xl border-r border-slate-200 flex flex-col overflow-hidden`}>
       <div className="p-6 border-b border-slate-200 bg-gradient-to-r from-blue-600 to-purple-600">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center">
-            <Sparkles className="w-6 h-6 text-white" />
+          <div className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center bg-white">
+            <img 
+              src="/logo.jpeg" 
+              alt="Company Logo" 
+              className="w-full h-full object-contain"
+            />
           </div>
           <div>
             <h1 className="text-xl font-bold text-white">AI Assistant</h1>

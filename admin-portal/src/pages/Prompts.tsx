@@ -17,6 +17,12 @@ import {
   Save
 } from 'lucide-react';
 
+interface Organization {
+  id: string;
+  name: string;
+  description?: string;
+}
+
 interface Prompt {
   id: string;
   title: string;
@@ -29,6 +35,10 @@ interface Prompt {
   version: string;
   usageCount: number;
   tags: string[];
+  isGlobal: boolean;
+  promptOrganizations?: {
+    organization: Organization;
+  }[];
   createdAt: string;
   updatedAt: string;
 }
@@ -43,6 +53,8 @@ interface PromptForm {
   isSystem: boolean;
   version: string;
   tags: string[];
+  isGlobal: boolean;
+  organizationIds: string[];
 }
 
 const categories = [
@@ -68,12 +80,20 @@ const Prompts: React.FC = () => {
     isActive: true,
     isSystem: false,
     version: '1.0',
-    tags: []
+    tags: [],
+    isGlobal: false,
+    organizationIds: []
   });
   const [tagInput, setTagInput] = useState('');
   const [prompts, setPrompts] = useState<Prompt[]>([]);
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+
   const [isLoading, fetchPromptList] = useGetCallback('/prompts', {
     errorMessage: 'Failed to fetch prompts'
+  });
+
+  const [, fetchOrganizationList] = useGetCallback('/organizations', {
+    errorMessage: 'Failed to fetch organizations'
   });
 
   const [isCreating, createPrompt] = usePostCallback('/prompts', {
@@ -120,6 +140,8 @@ const Prompts: React.FC = () => {
       version: '2.1',
       usageCount: 245,
       tags: ['medical', 'analysis', 'report'],
+      isGlobal: false,
+      promptOrganizations: [],
       createdAt: '2024-01-15T10:30:00Z',
       updatedAt: '2024-01-20T14:45:00Z'
     }
@@ -129,8 +151,16 @@ const Prompts: React.FC = () => {
       setPrompts(data.prompts);
     })
   }
+
+  const fetchOrganizations = () => {
+    fetchOrganizationList().then(({data}) => {
+      setOrganizations(data.organizations);
+    })
+  }
+
   useEffect(() => {
     fetchPrompts();
+    fetchOrganizations();
   }, []);
 
   const resetForm = () => {
@@ -143,7 +173,9 @@ const Prompts: React.FC = () => {
       isActive: true,
       isSystem: false,
       version: '1.0',
-      tags: []
+      tags: [],
+      isGlobal: false,
+      organizationIds: []
     });
     setTagInput('');
   };
@@ -168,7 +200,9 @@ const Prompts: React.FC = () => {
       isActive: prompt.isActive,
       isSystem: prompt.isSystem,
       version: prompt.version,
-      tags: prompt.tags
+      tags: prompt.tags,
+      isGlobal: prompt.isGlobal || false,
+      organizationIds: prompt.promptOrganizations?.map(po => po.organization.id) || []
     });
     setShowEditModal(true);
   };
@@ -314,6 +348,9 @@ const Prompts: React.FC = () => {
                     Category
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Organizations
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Usage
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -330,7 +367,7 @@ const Prompts: React.FC = () => {
               <tbody className="bg-white divide-y divide-gray-200">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center">
+                    <td colSpan={7} className="px-6 py-12 text-center">
                       <div className="flex items-center justify-center">
                         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
                       </div>
@@ -338,7 +375,7 @@ const Prompts: React.FC = () => {
                   </tr>
                 ) : filteredPrompts.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-gray-500">
+                    <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
                       No prompts found matching your criteria
                     </td>
                   </tr>
@@ -371,6 +408,28 @@ const Prompts: React.FC = () => {
                           {getCategoryIcon(prompt.category)}
                           <span className="ml-1">{prompt.category.replace('_', ' ')}</span>
                         </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="text-sm text-gray-900">
+                          {prompt.isGlobal ? (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                              Global
+                            </span>
+                          ) : prompt.promptOrganizations && prompt.promptOrganizations.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {prompt.promptOrganizations.slice(0, 2).map((po, index) => (
+                                <span key={index} className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                                  {po.organization.name}
+                                </span>
+                              ))}
+                              {prompt.promptOrganizations.length > 2 && (
+                                <span className="text-xs text-gray-500">+{prompt.promptOrganizations.length - 2}</span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-gray-500 italic">No organizations</span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center text-sm text-gray-900">
@@ -610,6 +669,65 @@ const Prompts: React.FC = () => {
                     </span>
                   ))}
                 </div>
+              </div>
+
+              {/* Organization Assignment */}
+              <div>
+                <div className="flex items-center space-x-4 mb-4">
+                  <div className="flex items-center">
+                    <input
+                      type="checkbox"
+                      id="isGlobal"
+                      checked={formData.isGlobal}
+                      onChange={(e) => setFormData(prev => ({ 
+                        ...prev, 
+                        isGlobal: e.target.checked,
+                        organizationIds: e.target.checked ? [] : prev.organizationIds 
+                      }))}
+                      className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                    />
+                    <label htmlFor="isGlobal" className="ml-2 text-sm font-medium text-gray-700">
+                      Global Prompt (Available to all organizations)
+                    </label>
+                  </div>
+                </div>
+
+                {!formData.isGlobal && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Assign to Organizations
+                    </label>
+                    <div className="max-h-48 overflow-y-auto border border-gray-300 rounded-lg">
+                      {organizations.map((org) => (
+                        <div key={org.id} className="flex items-center p-3 hover:bg-gray-50 border-b border-gray-100 last:border-b-0">
+                          <input
+                            type="checkbox"
+                            id={`org-${org.id}`}
+                            checked={formData.organizationIds.includes(org.id)}
+                            onChange={(e) => {
+                              const isChecked = e.target.checked;
+                              setFormData(prev => ({
+                                ...prev,
+                                organizationIds: isChecked
+                                  ? [...prev.organizationIds, org.id]
+                                  : prev.organizationIds.filter(id => id !== org.id)
+                              }));
+                            }}
+                            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                          />
+                          <label htmlFor={`org-${org.id}`} className="ml-3 text-sm text-gray-900 flex-1">
+                            {org.name}
+                          </label>
+                        </div>
+                      ))}
+                    </div>
+                    {organizations.length === 0 && (
+                      <p className="text-sm text-gray-500 italic mt-2">
+                        No organizations available. Create organizations first.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end space-x-3 pt-6 border-t border-gray-200">

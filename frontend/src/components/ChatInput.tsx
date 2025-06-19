@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   Send,
   Paperclip,
@@ -6,7 +6,9 @@ import {
   FileText,
   Image,
   File,
-  Square
+  Square,
+  Mic,
+  MicOff
 } from 'lucide-react';
 import { openaiService, Prompt } from '../lib/api/services/openai.service';
 
@@ -44,6 +46,96 @@ const ChatInput: React.FC<ChatInputProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recognition, setRecognition] = useState<any>(null);
+  const [interimTranscript, setInterimTranscript] = useState('');
+
+  // Initialize speech recognition
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        const recognitionInstance = new SpeechRecognition();
+        recognitionInstance.continuous = true;
+        recognitionInstance.interimResults = true;
+        recognitionInstance.lang = 'en-US';
+
+        recognitionInstance.onstart = () => {
+          setIsRecording(true);
+          setInterimTranscript('');
+        };
+
+        recognitionInstance.onresult = (event: any) => {
+          let finalTranscript = '';
+          let interim = '';
+
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+              finalTranscript += transcript;
+            } else {
+              interim += transcript;
+            }
+          }
+
+          if (finalTranscript) {
+            setInputValue(inputValue + finalTranscript + ' ');
+            setInterimTranscript('');
+          } else {
+            setInterimTranscript(interim);
+          }
+        };
+
+        recognitionInstance.onerror = (event: any) => {
+          console.error('Speech recognition error:', event.error);
+          setIsRecording(false);
+          setInterimTranscript('');
+          
+          let errorMessage = 'Voice input error occurred.';
+          switch (event.error) {
+            case 'no-speech':
+              errorMessage = 'No speech detected. Please try again.';
+              break;
+            case 'audio-capture':
+              errorMessage = 'Microphone not accessible. Please check permissions.';
+              break;
+            case 'not-allowed':
+              errorMessage = 'Microphone access denied. Please enable microphone permissions.';
+              break;
+            case 'network':
+              errorMessage = 'Network error occurred during voice input.';
+              break;
+          }
+          setError(errorMessage);
+        };
+
+        recognitionInstance.onend = () => {
+          setIsRecording(false);
+          setInterimTranscript('');
+        };
+
+        setRecognition(recognitionInstance);
+      }
+    }
+  }, [setInputValue, setError]);
+
+  const toggleVoiceInput = () => {
+    if (!recognition) {
+      setError('Voice input is not supported in this browser. Please use Chrome, Safari, or Edge.');
+      return;
+    }
+
+    if (isRecording) {
+      recognition.stop();
+    } else {
+      try {
+        recognition.start();
+      } catch (error) {
+        console.error('Failed to start voice recognition:', error);
+        setError('Failed to start voice input. Please try again.');
+      }
+    }
+  };
 
   const getFileIcon = (file: File): JSX.Element => {
     return React.createElement(openaiService.getFileIcon(file) === '🖼️' ? Image :
@@ -73,6 +165,23 @@ const ChatInput: React.FC<ChatInputProps> = ({
 
   return (
     <>
+      {/* Recording Status Banner */}
+      {isRecording && (
+        <div className="border-t border-slate-200 bg-gradient-to-r from-blue-50 to-purple-50 p-3">
+          <div className="flex items-center justify-center space-x-3">
+            <div className="flex items-center space-x-2">
+              <div className="w-3 h-3 bg-red-500 rounded-full animate-pulse"></div>
+              <span className="text-sm font-medium text-gray-700">Listening...</span>
+            </div>
+            {interimTranscript && (
+              <div className="text-sm text-gray-500 italic max-w-md truncate">
+                "{interimTranscript}"
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* File Attachments Preview */}
       {attachedFiles.length > 0 && (
         <div className="border-t border-slate-200 bg-white p-4">
@@ -120,12 +229,16 @@ const ChatInput: React.FC<ChatInputProps> = ({
             <div className="relative">
               <textarea
                 ref={textareaRef}
-                value={inputValue}
+                value={inputValue + (interimTranscript ? ` ${interimTranscript}` : '')}
                 onChange={handleInputChange}
                 onKeyDown={handleKeyDown}
                 placeholder={selectedPrompt ? `Ask ${selectedPrompt.title}...` : "Select a module to get started..."}
                 disabled={!selectedPrompt || isGenerating}
-                className="w-full resize-none rounded-2xl border border-slate-300 px-6 py-4 pr-20 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent max-h-32 disabled:bg-slate-50 disabled:text-slate-400 transition-colors"
+                className={`w-full resize-none rounded-2xl border px-6 py-4 pr-28 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent max-h-32 disabled:bg-slate-50 disabled:text-slate-400 transition-all duration-200 ${
+                  isRecording 
+                    ? 'border-blue-300 bg-blue-50 shadow-lg ring-2 ring-blue-200' 
+                    : 'border-slate-300'
+                }`}
                 rows={1}
                 style={{
                   minHeight: '56px',
@@ -135,11 +248,36 @@ const ChatInput: React.FC<ChatInputProps> = ({
               />
 
               <div className="absolute right-3 bottom-3 flex items-center space-x-2">
+                <div className="relative">
+                  {/* Pulsing rings when recording */}
+                  {isRecording && (
+                    <>
+                      <div className="absolute inset-0 rounded-full bg-red-400 animate-ping opacity-75 scale-150"></div>
+                      <div className="absolute inset-0 rounded-full bg-red-300 animate-ping opacity-50 scale-125 animation-delay-200"></div>
+                    </>
+                  )}
+                  
+                  <button
+                    onClick={toggleVoiceInput}
+                    disabled={!selectedPrompt || isGenerating}
+                    className={`relative p-2 rounded-full transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed ${
+                      isRecording 
+                        ? 'text-white bg-red-500 shadow-lg scale-110' 
+                        : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50'
+                    }`}
+                    type="button"
+                    title={isRecording ? 'Stop voice input' : 'Start voice input'}
+                  >
+                    {isRecording ? <Square className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+                  </button>
+                </div>
+                
                 <button
                   onClick={handleFileButtonClick}
                   disabled={!selectedPrompt || isGenerating}
                   className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   type="button"
+                  title="Attach file"
                 >
                   <Paperclip className="w-5 h-5" />
                 </button>
@@ -179,6 +317,20 @@ const ChatInput: React.FC<ChatInputProps> = ({
         className="hidden"
         accept="image/*,.pdf,.doc,.docx,.txt,.csv,.json,.xlsx,.xls"
       />
+
+      <style jsx>{`
+        .animation-delay-200 {
+          animation-delay: 200ms;
+        }
+        @keyframes pulse {
+          0%, 100% {
+            opacity: 1;
+          }
+          50% {
+            opacity: 0.5;
+          }
+        }
+      `}</style>
     </>
   );
 };

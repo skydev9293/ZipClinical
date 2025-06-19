@@ -11,6 +11,7 @@ interface UpdateProfileRequest {
   firstName?: string;
   lastName?: string;
   avatar?: string;
+  organizationId?: string;
 }
 
 interface ChangePasswordRequest {
@@ -45,77 +46,18 @@ const getOneUser = catchAsync(async (req: Request, res: Response): Promise<void>
   responseHandler.success(res, 'User retrieved successfully', { user });
 });
 
-
-const getUsers = catchAsync(async (req: Request, res: Response): Promise<void> => {
-  const users = await prisma.user.findMany({
-    where: { isActive: true, isAdmin: false },
-    select: {
-      id: true,
-      email: true,
-      firstName: true,
-      lastName: true,
-      isActive: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-    orderBy: { createdAt: 'desc' }
-  });
-  responseHandler.success(res, 'Users retrieved successfully', { users });
-});
-
-
-const getProfile = catchAsync(async (req: Request, res: Response): Promise<void> => {
-  const user = await prisma.user.findUnique({
-  where: { id: req.user!.userId },
-  select: {
-    id: true,
-    email: true,
-    firstName: true,
-    lastName: true,
-    avatar: true,
-    isActive: true,
-    isAdmin: true,
-    createdAt: true,
-    updatedAt: true,
-    company: {
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        website: true,
-        logo: true,
-        plan: true
-      }
-    },
-    role: {
-      select: {
-        id: true,
-        name: true,
-        displayName: true,
-        description: true,
-        permissions: true
-      }
-    }
-  }
-});
-
-  if (!user) {
-    return responseHandler.notFound(res, MESSAGES.ERROR.USER_NOT_FOUND);
-  }
-
-  responseHandler.success(res, 'Profile retrieved successfully', { user });
-});
-
-const updateProfile = catchAsync(async (req: Request<{}, {}, UpdateProfileRequest>, res: Response): Promise<void> => {
-  const { firstName, lastName, avatar } = req.body;
-  const userId = req.user!.userId;
+const updateUser = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { firstName, lastName, avatar, organizationId } = req.body;
+  console.log(organizationId);
+  const userId = req.body.id;
 
   const updatedUser = await prisma.user.update({
     where: { id: userId },
     data: {
       ...(firstName && { firstName }),
       ...(lastName && { lastName }),
-      ...(avatar && { avatar })
+      ...(avatar && { avatar }),
+      ...({ organizationId: organizationId ? organizationId : null })
     },
     select: {
       id: true,
@@ -126,10 +68,94 @@ const updateProfile = catchAsync(async (req: Request<{}, {}, UpdateProfileReques
       emailVerified: true,
       isActive: true,
       isAdmin: true,
-      updatedAt: true
+      updatedAt: true,
+      organization: true
+    }
+  });
+  console.log('updated User', updatedUser);
+  responseHandler.success(res, MESSAGES.SUCCESS.PROFILE_UPDATED, { user: updatedUser });
+});
+
+const getUsers = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const users = await prisma.user.findMany({
+    where: { isActive: true, isAdmin: false },
+    include: {
+      organization: true
+    },
+    orderBy: { createdAt: 'desc' }
+  });
+  responseHandler.success(res, 'Users retrieved successfully', { users });
+});
+
+
+const getProfile = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.user!.userId },
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      avatar: true,
+      isActive: true,
+      isAdmin: true,
+      createdAt: true,
+      updatedAt: true,
+      company: {
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          website: true,
+          logo: true,
+          plan: true
+        }
+      },
+      role: {
+        select: {
+          id: true,
+          name: true,
+          displayName: true,
+          description: true,
+          permissions: true
+        }
+      }
     }
   });
 
+  if (!user) {
+    return responseHandler.notFound(res, MESSAGES.ERROR.USER_NOT_FOUND);
+  }
+
+  responseHandler.success(res, 'Profile retrieved successfully', { user });
+});
+
+const updateProfile = catchAsync(async (req: Request<{}, {}, UpdateProfileRequest>, res: Response): Promise<void> => {
+  const { firstName, lastName, avatar, organizationId } = req.body;
+  const userId = req.user!.userId;
+
+  const updatedUser = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      ...(firstName && { firstName }),
+      ...(lastName && { lastName }),
+      ...(avatar && { avatar }),
+      ...(organizationId && { organizationId })
+    },
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      avatar: true,
+      emailVerified: true,
+      isActive: true,
+      isAdmin: true,
+      updatedAt: true,
+      organization: true
+    }
+  });
+  console.log('updated User', updatedUser);
   responseHandler.success(res, MESSAGES.SUCCESS.PROFILE_UPDATED, { user: updatedUser });
 });
 
@@ -213,5 +239,6 @@ export {
   changePassword,
   deleteAccount,
   getUsers,
-  getOneUser
+  getOneUser,
+  updateUser
 };

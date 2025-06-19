@@ -45,10 +45,36 @@ interface PromptTreeNode {
 }
 
 const getPromptsTree = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const userId = req.user?.userId;
+
+  if (!userId) {
+    return responseHandler.unauthorized(res, 'User not authenticated');
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId }
+  });
+
+  if (!user) {
+    return responseHandler.notFound(res, 'User not found');
+  }
+
+  const whereClause: any = {
+    isActive: true,
+    OR: [
+      { isGlobal: true },
+      ...((user as any).organizationId ? [{
+        promptOrganizations: {
+          some: {
+            organizationId: (user as any).organizationId
+          }
+        }
+      }] : [])
+    ]
+  };
+
   const prompts = await prisma.prompt.findMany({
-    where: {
-      isActive: true
-    },
+    where: whereClause,
     select: {
       id: true,
       title: true,
@@ -92,26 +118,42 @@ const getPromptsTree = catchAsync(async (req: Request, res: Response): Promise<v
 
 const getPromptById = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { promptId } = req.params;
+  const userId = req.user?.userId;
 
-  const prompt = await prisma.prompt.findUnique({
-    where: {
-      id: promptId,
-      isActive: true
-    },
-    select: {
-      id: true,
-      title: true,
-      content: true,
-      description: true,
-      category: true,
-      tags: true,
-      version: true,
-      usageCount: true
-    }
+  if (!userId) {
+    return responseHandler.unauthorized(res, 'User not authenticated');
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId }
+  });
+
+  if (!user) {
+    return responseHandler.notFound(res, 'User not found');
+  }
+
+  // Build where clause to check if user can access this prompt
+  const whereClause: any = {
+    id: promptId,
+    isActive: true,
+    OR: [
+      { isGlobal: true },
+      ...((user as any).organizationId ? [{
+        promptOrganizations: {
+          some: {
+            organizationId: (user as any).organizationId
+          }
+        }
+      }] : [])
+    ]
+  };
+
+  const prompt = await prisma.prompt.findFirst({
+    where: whereClause
   });
 
   if (!prompt) {
-    return responseHandler.notFound(res, 'Prompt not found');
+    return responseHandler.notFound(res, 'Prompt not found or access denied');
   }
 
   responseHandler.success(res, 'Prompt retrieved successfully', { prompt });
@@ -120,7 +162,7 @@ const getPromptById = catchAsync(async (req: Request, res: Response): Promise<vo
 const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequest>, res: Response): Promise<void> => {
   const { promptId, userPrompt, type = "1" } = req.body;
   let conversationHistory: { role: 'user' | 'assistant'; content: string }[] = [];
-  
+  console.log('conversationHistory', req.body.conversationHistory);
   // Parse conversationHistory from FormData if it exists
   if (req.body.conversationHistory) {
     try {
@@ -134,6 +176,14 @@ const generateReport = catchAsync(async (req: Request<{}, {}, GenerateReportRequ
   }
   if (!req.user?.userId) {
     return responseHandler.unauthorized(res, 'User authentication required');
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: req.user.userId }
+  });
+
+  if (!user) {
+    return responseHandler.notFound(res, 'User not found');
   }
 
   const prompt = await prisma.prompt.findUnique({
@@ -238,6 +288,14 @@ const generateNonStreamingReport = catchAsync(async (req: Request<{}, {}, Genera
 
   if (!req.user?.userId) {
     return responseHandler.unauthorized(res, 'User authentication required');
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: req.user.userId }
+  });
+
+  if (!user) {
+    return responseHandler.notFound(res, 'User not found');
   }
 
   const prompt = await prisma.prompt.findUnique({

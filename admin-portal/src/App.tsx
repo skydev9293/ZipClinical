@@ -8,6 +8,8 @@ import Dashboard from './pages/Dashboard';
 import Prompts from './pages/Prompts';
 import Usage from './pages/Usage';
 import UserHistory from './pages/UserHistory';
+import Organizations from './pages/Organizations';
+import Users from './pages/Users';
 import Layout from './components/Layout';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -74,14 +76,21 @@ const App: React.FC = () => {
             } 
           />
           <Route 
+            path="/organizations" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <Organizations />
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
             path="/users" 
             element={
               <ProtectedRoute>
                 <Layout>
-                  <div className="p-6">
-                    <h1 className="text-2xl font-bold text-gray-900">Users Management</h1>
-                    <p className="text-gray-600 mt-2">Manage users and their permissions</p>
-                  </div>
+                  <Users />
                 </Layout>
               </ProtectedRoute>
             } 

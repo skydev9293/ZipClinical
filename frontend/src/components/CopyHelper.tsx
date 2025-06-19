@@ -53,6 +53,31 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
       if (buttonJustClicked) {
         setButtonJustClicked(false);
       }
+      
+      // If current code is already copied, advance to next uncopied code
+      if (copiedStates[currentIndex] && !allCopied) {
+        let nextIndex = currentIndex;
+        
+        // Look for next uncopied code after current
+        for (let i = currentIndex + 1; i < codes.length; i++) {
+          if (!copiedStates[i]) {
+            nextIndex = i;
+            break;
+          }
+        }
+        
+        // If no uncopied code found after current, look from beginning
+        if (nextIndex === currentIndex) {
+          for (let i = 0; i < currentIndex; i++) {
+            if (!copiedStates[i]) {
+              nextIndex = i;
+              break;
+            }
+          }
+        }
+        
+        setCurrentIndex(nextIndex);
+      }
     };
 
     const handleBlur = (e: FocusEvent) => {
@@ -66,6 +91,31 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
         setIsPopupFocused(true);
         if (buttonJustClicked) {
           setButtonJustClicked(false);
+        }
+        
+        // If current code is already copied, advance to next uncopied code
+        if (copiedStates[currentIndex] && !allCopied) {
+          let nextIndex = currentIndex;
+          
+          // Look for next uncopied code after current
+          for (let i = currentIndex + 1; i < codes.length; i++) {
+            if (!copiedStates[i]) {
+              nextIndex = i;
+              break;
+            }
+          }
+          
+          // If no uncopied code found after current, look from beginning
+          if (nextIndex === currentIndex) {
+            for (let i = 0; i < currentIndex; i++) {
+              if (!copiedStates[i]) {
+                nextIndex = i;
+                break;
+              }
+            }
+          }
+          
+          setCurrentIndex(nextIndex);
         }
         
         const currentCode = codes[currentIndex];
@@ -123,11 +173,7 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
       newCopiedStates[currentIndex] = true;
       setCopiedStates(newCopiedStates);
 
-      if (!isLastCode) {
-        setTimeout(() => {
-          setCurrentIndex(prev => Math.min(prev + 1, codes.length - 1));
-        }, 500);
-      }
+      // Don't auto-advance - stay on current code until user returns
 
       showImmediateFeedback(currentCode.code);
     } catch (error) {
@@ -143,12 +189,13 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
       setButtonPulse(false);
     }, 600);
 
-    let nextIndex = currentIndex;
-    
     if (!copiedStates[currentIndex]) {
       await copyCurrentCode();
       return;
     }
+    
+    // If current code is already copied, find next uncopied code and copy it
+    let nextIndex = currentIndex;
     
     for (let i = currentIndex + 1; i < codes.length; i++) {
       if (!copiedStates[i]) {
@@ -225,18 +272,17 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+    <div className="fixed inset-0 z-50 p-4 pointer-events-none flex items-center justify-center">
+      {/* Subtle backdrop that doesn't block scrolling */}
+      <div className="absolute inset-0 bg-blue-900 bg-opacity-10 pointer-events-none" />
       <div 
         ref={popupRef}
-        className={`bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[95vh] flex flex-col transition-all duration-200 ${
+        className={`bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[95vh] flex flex-col transition-all duration-200 pointer-events-auto relative ${
           isPopupFocused 
-            ? 'ring-2 ring-blue-400 ring-opacity-50 shadow-blue-100' 
+            ? 'shadow-blue-100' 
             : 'shadow-gray-300'
         }`}
         tabIndex={-1}
-        style={{
-          pointerEvents: 'auto'
-        }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between p-4 border-b border-gray-200">

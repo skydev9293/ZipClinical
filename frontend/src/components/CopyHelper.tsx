@@ -22,7 +22,6 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
   const activeCodeRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
 
-  // Reset states when codes change or component opens
   useEffect(() => {
     if (isOpen) {
       setCurrentIndex(0);
@@ -36,7 +35,6 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
     }
   }, [codes.length, isOpen]);
 
-  // Auto-scroll to active code when currentIndex changes
   useEffect(() => {
     if (activeCodeRef.current && codeListRef.current) {
       activeCodeRef.current.scrollIntoView({
@@ -47,20 +45,17 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
     }
   }, [currentIndex]);
 
-  // Focus/blur detection for popup
   useEffect(() => {
     if (!isOpen) return;
 
     const handleFocus = () => {
       setIsPopupFocused(true);
-      // Reset button state when popup regains focus
       if (buttonJustClicked) {
         setButtonJustClicked(false);
       }
     };
 
     const handleBlur = (e: FocusEvent) => {
-      // Only set as unfocused if focus is moving outside the popup
       if (popupRef.current && !popupRef.current.contains(e.relatedTarget as Node)) {
         setIsPopupFocused(false);
       }
@@ -69,12 +64,10 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
     const handleVisibilityChange = () => {
       if (!document.hidden && codes.length > 0) {
         setIsPopupFocused(true);
-        // Reset button state when returning to page
         if (buttonJustClicked) {
           setButtonJustClicked(false);
         }
         
-        // Show helpful hint
         const currentCode = codes[currentIndex];
         if (currentCode && !copiedStates[currentIndex]) {
           setCopyFeedbackText(`Ready to copy: ${currentCode.code}`);
@@ -86,7 +79,6 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
       }
     };
 
-    // Add event listeners to the popup container
     if (popupRef.current) {
       popupRef.current.addEventListener('focusin', handleFocus);
       popupRef.current.addEventListener('focusout', handleBlur);
@@ -127,12 +119,10 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
       await navigator.clipboard.writeText(currentCode.code);
       setLastCopiedText(currentCode.code);
       
-      // Mark current code as copied
       const newCopiedStates = [...copiedStates];
       newCopiedStates[currentIndex] = true;
       setCopiedStates(newCopiedStates);
 
-      // Auto-advance to next code if not the last one
       if (!isLastCode) {
         setTimeout(() => {
           setCurrentIndex(prev => Math.min(prev + 1, codes.length - 1));
@@ -146,25 +136,20 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
   };
 
   const copyNext = async () => {
-    // Trigger button visual feedback
     setButtonJustClicked(true);
     setButtonPulse(true);
     
-    // Reset pulse animation after duration
     setTimeout(() => {
       setButtonPulse(false);
     }, 600);
 
-    // Find the next uncoped code
     let nextIndex = currentIndex;
     
-    // If current code is not copied, copy it
     if (!copiedStates[currentIndex]) {
       await copyCurrentCode();
       return;
     }
     
-    // Find next uncopied code
     for (let i = currentIndex + 1; i < codes.length; i++) {
       if (!copiedStates[i]) {
         nextIndex = i;
@@ -172,7 +157,6 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
       }
     }
     
-    // If no uncopied codes found after current, wrap around to beginning
     if (nextIndex === currentIndex && !allCopied) {
       for (let i = 0; i < currentIndex; i++) {
         if (!copiedStates[i]) {
@@ -205,7 +189,6 @@ const CopyHelper: React.FC<CopyHelperProps> = ({ codes, isOpen, onClose }) => {
     try {
       await navigator.clipboard.writeText(allCodesText);
       setLastCopiedText('All codes');
-      // Mark all as copied
       setCopiedStates(new Array(codes.length).fill(true));
 
       showImmediateFeedback('All codes');

@@ -35,14 +35,14 @@ const ModuleGrid: React.FC<ModuleGridProps> = ({
             <BarChart3 className="w-10 h-10 text-white" />
           </div>
           <h2 className="text-2xl font-bold text-slate-800 mb-3">
-            Welcome to ZipClinical AI
+            Welcome to ZipClinical
           </h2>
           <p className="text-slate-600 text-lg leading-relaxed">
-            Select a category from the sidebar to explore AI modules designed for healthcare professionals.
+            Clinically engineered tools that combine AI, evidence-based medicine, and real-world healthcare insight.
           </p>
           <div className="mt-6 p-4 bg-white rounded-lg shadow-sm border border-slate-200">
             <p className="text-sm text-slate-500">
-              💡 <strong>Tip:</strong> Each module is optimized for specific healthcare workflows
+              💡 <strong>Tip:</strong> Use the sidebar to explore modules tailored to specific healthcare workflows.
             </p>
           </div>
         </div>
@@ -124,10 +124,10 @@ const ModuleGrid: React.FC<ModuleGridProps> = ({
   return (
     <div className="flex-1 bg-gradient-to-br from-slate-50 to-blue-50 overflow-hidden">
       {/* Header */}
-      <div className="bg-white border-b border-slate-200 px-8 py-6 shadow-sm">
+      <div className="bg-white border-b border-slate-200 px-8 py-4 shadow-sm">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800 mb-1">
+            <h1 className="text-xl font-bold text-slate-800 mb-1">
               {selectedCategory?.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())} Modules
             </h1>
             <p className="text-slate-600 text-sm">

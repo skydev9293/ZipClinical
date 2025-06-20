@@ -56,7 +56,10 @@ const AIAssistantPlatform: React.FC = () => {
       const promptTree = await openaiService.getPromptsTree();
       setPromptCategories(promptTree);
 
-      // Don't auto-select anything - let user choose
+      // Auto-select first category by default
+      if (promptTree.length > 0 && !selectedCategory) {
+        setSelectedCategory(promptTree[0].category);
+      }
     } catch (error) {
       console.error('Error fetching prompt categories:', error);
       setError('Failed to load modules. Please try refreshing the page.');
@@ -487,6 +490,8 @@ const AIAssistantPlatform: React.FC = () => {
             onAIServiceChange={setType}
             onClearChat={clearChatHistory}
             onBackToModules={() => setShowChat(false)}
+            promptCategories={promptCategories}
+            selectedCategory={selectedCategory}
           />
 
           <ChatMessages

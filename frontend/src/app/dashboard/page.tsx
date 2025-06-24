@@ -27,6 +27,10 @@ interface Message {
   extractedCodes?: ExtractedCodes;
 }
 
+interface CategoryVisibility {
+  [key: string]: boolean;
+}
+
 const AIAssistantPlatform: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState<string>('');
@@ -40,6 +44,7 @@ const AIAssistantPlatform: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [type, setType] = useState<number>(1); // 1 for Advanced AI, 0 for Smart AI
   const [showChat, setShowChat] = useState<boolean>(false);
+  const [categoryVisibility, setCategoryVisibility] = useState<CategoryVisibility>({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -47,6 +52,37 @@ const AIAssistantPlatform: React.FC = () => {
   useEffect(() => {
     fetchPromptCategories();
   }, []);
+
+  // Initialize category visibility when promptCategories change
+  useEffect(() => {
+    if (promptCategories.length > 0) {
+      const savedVisibility = localStorage.getItem('categoryVisibility');
+      if (savedVisibility) {
+        setCategoryVisibility(JSON.parse(savedVisibility));
+      } else {
+        // Default all categories to visible
+        const defaultVisibility: CategoryVisibility = {};
+        promptCategories.forEach(category => {
+          defaultVisibility[category.category] = true;
+        });
+        setCategoryVisibility(defaultVisibility);
+        localStorage.setItem('categoryVisibility', JSON.stringify(defaultVisibility));
+      }
+    }
+  }, [promptCategories]);
+
+  const saveCategoryVisibility = (newVisibility: CategoryVisibility) => {
+    setCategoryVisibility(newVisibility);
+    localStorage.setItem('categoryVisibility', JSON.stringify(newVisibility));
+  };
+
+  const toggleCategoryVisibility = (categoryName: string) => {
+    const newVisibility = {
+      ...categoryVisibility,
+      [categoryName]: !categoryVisibility[categoryName]
+    };
+    saveCategoryVisibility(newVisibility);
+  };
 
   const fetchPromptCategories = async (): Promise<void> => {
     try {
@@ -472,6 +508,8 @@ const AIAssistantPlatform: React.FC = () => {
         selectedCategory={selectedCategory}
         isLoading={isLoading}
         onCategorySelect={handleCategorySelect}
+        categoryVisibility={categoryVisibility}
+        toggleCategoryVisibility={toggleCategoryVisibility}
       />
 
       {!showChat ? (
@@ -480,6 +518,8 @@ const AIAssistantPlatform: React.FC = () => {
           promptCategories={promptCategories}
           selectedPrompt={selectedPrompt}
           onModuleSelect={handleModuleSelect}
+          categoryVisibility={categoryVisibility}
+          toggleCategoryVisibility={toggleCategoryVisibility}
         />
       ) : (
         <div className="flex-1 flex flex-col">
@@ -492,6 +532,8 @@ const AIAssistantPlatform: React.FC = () => {
             onBackToModules={() => setShowChat(false)}
             promptCategories={promptCategories}
             selectedCategory={selectedCategory}
+            categoryVisibility={categoryVisibility}
+            toggleCategoryVisibility={toggleCategoryVisibility}
           />
 
           <ChatMessages

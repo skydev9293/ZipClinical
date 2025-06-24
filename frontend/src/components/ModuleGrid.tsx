@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Play,
   Star,
@@ -9,24 +9,38 @@ import {
   ChevronRight,
   Zap,
   Users,
-  BarChart3
+  BarChart3,
+  Settings,
+  Eye,
+  EyeOff,
+  X
 } from 'lucide-react';
 import { PromptTreeNode, Prompt } from '../lib/api/services/openai.service';
 import { ConversationHistoryManager } from '../lib/utils/conversationHistory';
+
+interface CategoryVisibility {
+  [key: string]: boolean;
+}
 
 interface ModuleGridProps {
   selectedCategory: string | null;
   promptCategories: PromptTreeNode[];
   selectedPrompt: Prompt | null;
   onModuleSelect: (promptId: string) => void;
+  categoryVisibility: CategoryVisibility;
+  toggleCategoryVisibility: (categoryName: string) => void;
 }
 
 const ModuleGrid: React.FC<ModuleGridProps> = ({
   selectedCategory,
   promptCategories,
   selectedPrompt,
-  onModuleSelect
+  onModuleSelect,
+  categoryVisibility,
+  toggleCategoryVisibility
 }) => {
+  const [showCategorySettings, setShowCategorySettings] = useState(false);
+
   if (!selectedCategory) {
     return (
       <div className="flex-1 bg-gradient-to-br from-slate-50 to-blue-50 flex items-center justify-center">
@@ -134,15 +148,24 @@ const ModuleGrid: React.FC<ModuleGridProps> = ({
               Choose a module to start your AI-powered healthcare workflow
             </p>
           </div>
-          <div className="flex items-center space-x-4 text-sm text-slate-500">
-            <div className="flex items-center space-x-2">
-              <Users className="w-4 h-4" />
-              <span>{sortedModules.length} modules</span>
+          <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-4 text-sm text-slate-500">
+              <div className="flex items-center space-x-2">
+                <Users className="w-4 h-4" />
+                <span>{sortedModules.length} modules</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <TrendingUp className="w-4 h-4" />
+                <span>Sorted by popularity</span>
+              </div>
             </div>
-            <div className="flex items-center space-x-2">
-              <TrendingUp className="w-4 h-4" />
-              <span>Sorted by popularity</span>
-            </div>
+            <button 
+              onClick={() => setShowCategorySettings(true)}
+              className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors"
+              title="Category Settings"
+            >
+              <Settings className="w-5 h-5" />
+            </button>
           </div>
         </div>
       </div>
@@ -282,6 +305,71 @@ const ModuleGrid: React.FC<ModuleGridProps> = ({
           </div>
         )}
       </div>
+
+      {/* Category Settings Modal */}
+      {showCategorySettings && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full mx-4 shadow-2xl">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-bold text-slate-900">Category Settings</h2>
+              <button 
+                onClick={() => setShowCategorySettings(false)}
+                className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            
+            <div className="space-y-4">
+              <p className="text-sm text-slate-600 mb-4">
+                Choose which categories to show in your sidebar (sorted by popularity):
+              </p>
+              
+              {promptCategories.map((category) => (
+                <div key={category.category} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-8 h-8 rounded-lg bg-slate-200 flex items-center justify-center">
+                      <TrendingUp className="w-4 h-4 text-slate-600" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-sm text-slate-900">
+                        {category.category.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {category.prompts.length} modules • {category.prompts.reduce((sum, p) => sum + p.usageCount, 0)} total uses
+                      </p>
+                    </div>
+                  </div>
+                  
+                  <button
+                    onClick={() => toggleCategoryVisibility(category.category)}
+                    className={`p-2 rounded-lg transition-colors ${
+                      categoryVisibility[category.category] !== false
+                        ? 'text-green-600 hover:bg-green-50'
+                        : 'text-slate-400 hover:bg-slate-100'
+                    }`}
+                  >
+                    {categoryVisibility[category.category] !== false ? (
+                      <Eye className="w-5 h-5" />
+                    ) : (
+                      <EyeOff className="w-5 h-5" />
+                    )}
+                  </button>
+                </div>
+              ))}
+            </div>
+            
+            <div className="mt-6 flex justify-end">
+              <button 
+                onClick={() => setShowCategorySettings(false)}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -16,16 +16,18 @@ import {
 import { PromptTreeNode } from '../lib/api/services/openai.service';
 import { authService } from '../lib/api/services/auth.service';
 
+interface CategoryVisibility {
+  [key: string]: boolean;
+}
+
 interface CategorySidebarProps {
   sidebarOpen: boolean;
   promptCategories: PromptTreeNode[];
   selectedCategory: string | null;
   isLoading: boolean;
   onCategorySelect: (category: string) => void;
-}
-
-interface CategoryVisibility {
-  [key: string]: boolean;
+  categoryVisibility: CategoryVisibility;
+  toggleCategoryVisibility: (categoryName: string) => void;
 }
 
 const CategorySidebar: React.FC<CategorySidebarProps> = ({
@@ -33,10 +35,11 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
   promptCategories,
   selectedCategory,
   isLoading,
-  onCategorySelect
+  onCategorySelect,
+  categoryVisibility,
+  toggleCategoryVisibility
 }) => {
   const [showSettings, setShowSettings] = useState(false);
-  const [categoryVisibility, setCategoryVisibility] = useState<CategoryVisibility>({});
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isClient, setIsClient] = useState(false);
 
@@ -44,33 +47,7 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
   useEffect(() => {
     setIsClient(true);
     setCurrentUser(authService.getCurrentUserFromStorage());
-    
-    const savedVisibility = localStorage.getItem('categoryVisibility');
-    if (savedVisibility) {
-      setCategoryVisibility(JSON.parse(savedVisibility));
-    } else {
-      // Default all categories to visible
-      const defaultVisibility: CategoryVisibility = {};
-      promptCategories.forEach(category => {
-        defaultVisibility[category.category] = true;
-      });
-      setCategoryVisibility(defaultVisibility);
-    }
-  }, [promptCategories]);
-
-  // Save visibility settings to localStorage
-  const saveCategoryVisibility = (newVisibility: CategoryVisibility) => {
-    setCategoryVisibility(newVisibility);
-    localStorage.setItem('categoryVisibility', JSON.stringify(newVisibility));
-  };
-
-  const toggleCategoryVisibility = (categoryName: string) => {
-    const newVisibility = {
-      ...categoryVisibility,
-      [categoryName]: !categoryVisibility[categoryName]
-    };
-    saveCategoryVisibility(newVisibility);
-  };
+  }, []);
 
   const handleLogout = async () => {
     try {
@@ -154,13 +131,18 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
             }}
           ></div>
           
-          {/* Live indicator */}
+          {/* Live indicator and Settings button */}
           <div className="absolute bottom-4 right-4 flex items-center space-x-2">
+            <button
+              onClick={() => setShowSettings(true)}
+              className="p-2 text-white/80 hover:text-white bg-black/20 hover:bg-black/30 rounded-lg transition-colors"
+              title="Category Settings"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
             <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse drop-shadow-sm"></div>
             <span className="text-green-600 text-xs font-medium drop-shadow-sm">Live</span>
           </div>
-          
-
         </div>
 
         {/* Categories List */}

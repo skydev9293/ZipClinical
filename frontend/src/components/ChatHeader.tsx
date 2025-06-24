@@ -32,6 +32,8 @@ interface ChatHeaderProps {
   onBackToModules?: () => void;
   promptCategories?: PromptTreeNode[];
   selectedCategory?: string | null;
+  categoryVisibility: CategoryVisibility;
+  toggleCategoryVisibility: (categoryName: string) => void;
 }
 
 const ChatHeader: React.FC<ChatHeaderProps> = ({
@@ -42,31 +44,20 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
   onClearChat,
   onBackToModules,
   promptCategories = [],
-  selectedCategory
+  selectedCategory,
+  categoryVisibility,
+  toggleCategoryVisibility
 }) => {
   const [showSettingsDropdown, setShowSettingsDropdown] = useState(false);
   const [showCategorySettings, setShowCategorySettings] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isClient, setIsClient] = useState(false);
-  const [categoryVisibility, setCategoryVisibility] = useState<CategoryVisibility>({});
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Initialize client-side data and close dropdown when clicking outside
   useEffect(() => {
     setIsClient(true);
     setCurrentUser(authService.getCurrentUserFromStorage());
-
-    // Load category visibility settings
-    const savedVisibility = localStorage.getItem('categoryVisibility');
-    if (savedVisibility) {
-      setCategoryVisibility(JSON.parse(savedVisibility));
-    } else {
-      const defaultVisibility: CategoryVisibility = {};
-      promptCategories.forEach(category => {
-        defaultVisibility[category.category] = true;
-      });
-      setCategoryVisibility(defaultVisibility);
-    }
 
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -78,7 +69,7 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [promptCategories]);
+  }, []);
 
   const handleLogout = async () => {
     try {
@@ -88,19 +79,6 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
     } catch (error) {
       console.error('Logout failed:', error);
     }
-  };
-
-  const saveCategoryVisibility = (newVisibility: CategoryVisibility) => {
-    setCategoryVisibility(newVisibility);
-    localStorage.setItem('categoryVisibility', JSON.stringify(newVisibility));
-  };
-
-  const toggleCategoryVisibility = (categoryName: string) => {
-    const newVisibility = {
-      ...categoryVisibility,
-      [categoryName]: !categoryVisibility[categoryName]
-    };
-    saveCategoryVisibility(newVisibility);
   };
 
   const formatCategoryName = (category: string) => {
@@ -194,6 +172,13 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
             <button className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors">
               <Clock className="w-5 h-5" />
             </button>
+            <button 
+              onClick={() => setShowCategorySettings(true)}
+              className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors"
+              title="Category Settings"
+            >
+              <Settings className="w-5 h-5" />
+            </button>
             
             {/* Settings Dropdown */}
             <div className="relative" ref={dropdownRef}>
@@ -201,7 +186,7 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
                 onClick={() => setShowSettingsDropdown(!showSettingsDropdown)}
                 className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors flex items-center space-x-1"
               >
-                <Settings className="w-5 h-5" />
+                <User className="w-5 h-5" />
                 <ChevronDown className={`w-3 h-3 transition-transform ${showSettingsDropdown ? 'rotate-180' : ''}`} />
               </button>
 
@@ -227,16 +212,6 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
 
                   {/* Menu Items */}
                   <div className="py-1">
-                    <button
-                      onClick={() => {
-                        setShowCategorySettings(true);
-                        setShowSettingsDropdown(false);
-                      }}
-                      className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 transition-colors flex items-center space-x-3"
-                    >
-                      <Eye className="w-4 h-4" />
-                      <span>Category Settings</span>
-                    </button>
                     <button
                       onClick={handleLogout}
                       className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-red-50 hover:text-red-600 transition-colors flex items-center space-x-3"

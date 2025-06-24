@@ -37,7 +37,6 @@ const getAllPrompts = catchAsync(async (req: Request, res: Response): Promise<vo
             select: {
               id: true,
               name: true,
-              type: true
             }
           }
         }
@@ -54,7 +53,7 @@ const getAllPrompts = catchAsync(async (req: Request, res: Response): Promise<vo
 
 // Get prompts for a specific user based on their organization
 const getPromptsForUser = catchAsync(async (req: Request, res: Response): Promise<void> => {
-  const userId = req.user?.id;
+  const userId = req.user?.userId;
 
   if (!userId) {
     return responseHandler.unauthorized(res, 'User not authenticated');
@@ -69,7 +68,6 @@ const getPromptsForUser = catchAsync(async (req: Request, res: Response): Promis
     return responseHandler.notFound(res, 'User not found');
   }
 
-  // Get global prompts and organization-specific prompts
   const whereClause = {
     isActive: true,
     OR: [
@@ -93,7 +91,6 @@ const getPromptsForUser = catchAsync(async (req: Request, res: Response): Promis
             select: {
               id: true,
               name: true,
-              type: true
             }
           }
         }
@@ -120,7 +117,6 @@ const getPromptById = catchAsync(async (req: Request, res: Response): Promise<vo
             select: {
               id: true,
               name: true,
-              type: true,
               isActive: true
             }
           }
@@ -187,7 +183,6 @@ const createPrompt = catchAsync(async (req: Request<{}, {}, CreatePromptRequest>
             select: {
               id: true,
               name: true,
-              type: true
             }
           }
         }
@@ -242,8 +237,7 @@ const updatePrompt = catchAsync(async (req: Request<{}, {}, UpdatePromptRequest>
           organization: {
             select: {
               id: true,
-              name: true,
-              type: true
+              name: true
             }
           }
         }

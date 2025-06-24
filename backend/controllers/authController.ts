@@ -76,7 +76,7 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
   const verificationExpiry = jwtService.getTokenExpiry('24h');
 
   const result = await prisma.$transaction(async (tx) => {
-    const company = await tx.company.create({
+    const organization = await tx.organization.create({
       data: {
         name: companyName,
         description: companyDescription
@@ -89,33 +89,17 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
         password: hashedPassword,
         firstName,
         lastName,
-        companyId: company.id,
+        organizationId: organization.id,
         roleId: ownerRole.id
-        // verificationToken,
-        // verificationTokenExpiry: verificationExpiry
       },
       include: {
-        company: true,
+        organization: true,
         role: true
       }
     });
 
-    // await tx.token.create({
-    //   data: {
-    //     email,
-    //     token: verificationToken,
-    //     type: 'EMAIL_VERIFICATION'
-    //   }
-    // });
-
-    return { user, company };
+    return { user, organization };
   });
-
-  // await sendVerificationEmail(
-  //   email,
-  //   firstName,
-  //   verificationToken
-  // );
 
   const userResponse = {
     id: result.user.id,
@@ -123,18 +107,16 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
     firstName: result.user.firstName,
     lastName: result.user.lastName,
     emailVerified: result.user.emailVerified,
-    company: result.user.company,
+    organization: result.organization,
     role: result.user.role
   };
 
-  // responseHandler.created(res, 'Account created successfully. Please check your email to verify your account.', { user: userResponse });
   responseHandler.created(res, 'Account created successfully.', { user: userResponse });
 
 });
 
 const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Response): Promise<void> => {
   const { email, password } = req.body;
-  console.log(req.body);
   if (email === process.env.ADMIN_EMAIL && password === process.env.ADMIN_PASS) {
     const adminUser = await prisma.user.findFirst({
       where: { email }
@@ -178,14 +160,10 @@ const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Respo
     return responseHandler.unauthorized(res, 'Invalid email or password');
   }
 
-  // if (!user.emailVerified) {
-  //   return responseHandler.unauthorized(res, 'Please verify your email before signing in');
-  // }
-
   const tokenPayload = {
     userId: user.id,
     email: user.email,
-    companyId: user.companyId,
+    organizationId: user.organizationId || undefined,
     roleId: user.roleId,
     roleName: user.role.name
   };
@@ -220,7 +198,7 @@ const verifyEmail = catchAsync(async (req: Request<{}, {}, VerifyEmailRequest>, 
       }
     },
     include: {
-      company: true
+      organization: true
     }
   });
 
@@ -247,7 +225,7 @@ const verifyEmail = catchAsync(async (req: Request<{}, {}, VerifyEmailRequest>, 
   await emailService.sendWelcomeEmail(
     user.email,
     user.firstName,
-    user.company.name
+    user.organization?.name || ''
   );
 
   responseHandler.success(res, 'Email verified successfully');
@@ -397,7 +375,7 @@ const refreshToken = catchAsync(async (req: Request<{}, {}, RefreshTokenRequest>
   const user = await prisma.user.findUnique({
     where: { id: decoded.userId },
     include: {
-      company: true,
+      organization: true,
       role: true
     }
   });
@@ -409,7 +387,7 @@ const refreshToken = catchAsync(async (req: Request<{}, {}, RefreshTokenRequest>
   const tokenPayload = {
     userId: user.id,
     email: user.email,
-    companyId: user.companyId,
+    organizationId: user.organizationId || undefined,
     roleId: user.roleId,
     roleName: user.role.name
   };

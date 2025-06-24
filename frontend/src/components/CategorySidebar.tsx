@@ -130,19 +130,7 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
               backgroundPosition: 'center center'
             }}
           ></div>
-          
-          {/* Live indicator and Settings button */}
-          <div className="absolute bottom-4 right-4 flex items-center space-x-2">
-            <button
-              onClick={() => setShowSettings(true)}
-              className="p-2 text-white/80 hover:text-white bg-black/20 hover:bg-black/30 rounded-lg transition-colors"
-              title="Category Settings"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-            <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse drop-shadow-sm"></div>
-            <span className="text-green-600 text-xs font-medium drop-shadow-sm">Live</span>
-          </div>
+
         </div>
 
         {/* Categories List */}

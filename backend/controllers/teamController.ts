@@ -149,12 +149,12 @@ const acceptInvitation = catchAsync(async (req: Request<{}, {}, AcceptInvitation
         password: hashedPassword,
         firstName,
         lastName,
-        companyId: inviterUser.companyId,
+        organizationId: inviterUser.organizationId,
         roleId: developerRole.id,
         emailVerified: true
       },
       include: {
-        company: true,
+        organization: true,
         role: true
       }
     });
@@ -170,13 +170,13 @@ const acceptInvitation = catchAsync(async (req: Request<{}, {}, AcceptInvitation
   await emailService.sendWelcomeEmail(
     email,
     firstName,
-    user.company.name
+    user.organization?.name || ''
   );
 
   const tokenPayload: JWTPayload = {
     userId: user.id,
     email: user.email,
-    companyId: user.companyId,
+    organizationId: user.organizationId || undefined,
     roleId: user.roleId,
     roleName: user.role.name
   };

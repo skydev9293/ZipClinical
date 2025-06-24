@@ -6,7 +6,6 @@ import {
   updateOrganization,
   deleteOrganization,
   toggleOrganizationStatus,
-  getOrganizationStats,
   assignUsersToOrganization
 } from '../controllers/organizationController';
 import { authenticate, authorize } from '../middlewares/Auth';
@@ -16,8 +15,6 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/', getAllOrganizations);
-
-router.get('/stats', getOrganizationStats);
 
 router.get('/:id', getOrganizationById);
 

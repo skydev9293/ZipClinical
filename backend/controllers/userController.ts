@@ -197,7 +197,7 @@ const deleteAccount = catchAsync(async (req: Request, res: Response): Promise<vo
     where: { id: userId },
     include: {
       role: true,
-      company: {
+      organization: {
         include: {
           users: {
             where: { isActive: true },
@@ -213,8 +213,8 @@ const deleteAccount = catchAsync(async (req: Request, res: Response): Promise<vo
   }
 
   if (user.role.name === 'owner') {
-    const activeOwners = user.company.users.filter(u => u.role.name === 'owner');
-    if (activeOwners.length === 1) {
+    const activeOwners = user.organization?.users.filter(u => u.role.name === 'owner');
+    if (activeOwners?.length === 1) {
       return responseHandler.badRequest(
         res,
         'Cannot delete account. You are the only owner of the company. Please transfer ownership or delete the company first.'

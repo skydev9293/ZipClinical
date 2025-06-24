@@ -18,8 +18,6 @@ interface UpdateOrganizationRequest extends CreateOrganizationRequest {
 const getAllOrganizations = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const organizations = await prisma.organization.findMany({
     include: {
-      parent: true,
-      children: true,
       users: {
         select: {
           id: true,
@@ -50,8 +48,6 @@ const getOrganizationById = catchAsync(async (req: Request, res: Response): Prom
   const organization = await prisma.organization.findUnique({
     where: { id },
     include: {
-      parent: true,
-      children: true,
       users: {
         select: {
           id: true,
@@ -98,7 +94,6 @@ const createOrganization = catchAsync(async (req: Request<{}, {}, CreateOrganiza
       isActive
     },
     include: {
-      parent: true,
       _count: {
         select: {
           users: true,
@@ -129,8 +124,6 @@ const updateOrganization = catchAsync(async (req: Request<{}, {}, UpdateOrganiza
       ...updateData
     },
     include: {
-      parent: true,
-      children: true,
       _count: {
         select: {
           users: true,
@@ -150,7 +143,6 @@ const deleteOrganization = catchAsync(async (req: Request, res: Response): Promi
     where: { id },
     include: {
       users: true,
-      children: true
     }
   });
 
@@ -158,14 +150,8 @@ const deleteOrganization = catchAsync(async (req: Request, res: Response): Promi
     return responseHandler.notFound(res, 'Organization not found');
   }
 
-  // Check if organization has users
   if (existingOrganization.users.length > 0) {
     return responseHandler.badRequest(res, 'Cannot delete organization with assigned users. Please reassign users first.');
-  }
-
-  // Check if organization has child organizations
-  if (existingOrganization.children.length > 0) {
-    return responseHandler.badRequest(res, 'Cannot delete organization with child organizations. Please delete or reassign child organizations first.');
   }
 
   await prisma.organization.delete({
@@ -196,42 +182,6 @@ const toggleOrganizationStatus = catchAsync(async (req: Request, res: Response):
 });
 
 
-const getOrganizationStats = catchAsync(async (req: Request, res: Response): Promise<void> => {
-  const totalOrganizations = await prisma.organization.count();
-  const activeOrganizations = await prisma.organization.count({ where: { isActive: true } });
-  
-  const typeStats = await prisma.organization.groupBy({
-    by: ['type'],
-    _count: { type: true }
-  });
-
-  const organizationsWithUsers = await prisma.organization.count({
-    where: {
-      users: {
-        some: {}
-      }
-    }
-  });
-
-  const organizationsWithPrompts = await prisma.organization.count({
-    where: {
-      promptOrganizations: {
-        some: {}
-      }
-    }
-  });
-
-  const stats = {
-    totalOrganizations,
-    activeOrganizations,
-    inactiveOrganizations: totalOrganizations - activeOrganizations,
-    organizationsWithUsers,
-    organizationsWithPrompts,
-    typeStats
-  };
-
-  responseHandler.success(res, 'Organization statistics retrieved successfully', { stats });
-});
 
 const assignUsersToOrganization = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { organizationId, userIds } = req.body;
@@ -264,6 +214,5 @@ export {
   updateOrganization,
   deleteOrganization,
   toggleOrganizationStatus,
-  getOrganizationStats,
   assignUsersToOrganization
 }; 

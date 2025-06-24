@@ -6,6 +6,7 @@ import { authService, SignUpData, SignInData } from '@/lib/api/services'
 
 export default function Home() {
   const [isLogin, setIsLogin] = useState(false)
+  const [accountType, setAccountType] = useState<'organization' | 'personal'>('organization')
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
@@ -26,6 +27,7 @@ export default function Home() {
     setCompanyDescription('')
     setPassword('')
     setConfirmPassword('')
+    setAccountType('organization')
   }
 
   const clearMessages = () => {
@@ -65,8 +67,8 @@ export default function Home() {
           lastName,
           email,
           password,
-          companyName,
-          companyDescription
+          companyName: accountType === 'organization' ? companyName : `${firstName} ${lastName}`,
+          companyDescription: accountType === 'organization' ? companyDescription : undefined
         }
 
         await authService.signUp(signUpData)
@@ -219,6 +221,50 @@ export default function Home() {
 
                 {!isLogin && (
                   <>
+                    <div>
+                      <label className="block text-white/80 text-sm font-medium mb-3">Account Type</label>
+                      <div className="flex bg-white/5 rounded-lg p-1">
+                        <button
+                          type="button"
+                          onClick={() => setAccountType('organization')}
+                          className={`flex-1 py-3 px-4 rounded-md text-sm font-medium transition-all duration-200 ${
+                            accountType === 'organization'
+                              ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg'
+                              : 'text-white/70 hover:text-white hover:bg-white/5'
+                          }`}
+                        >
+                          <div className="flex items-center justify-center">
+                            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                            </svg>
+                            Organization Owner
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAccountType('personal')}
+                          className={`flex-1 py-3 px-4 rounded-md text-sm font-medium transition-all duration-200 ${
+                            accountType === 'personal'
+                              ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg'
+                              : 'text-white/70 hover:text-white hover:bg-white/5'
+                          }`}
+                        >
+                          <div className="flex items-center justify-center">
+                            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                            </svg>
+                            Personal Account
+                          </div>
+                        </button>
+                      </div>
+                      <p className="text-white/50 text-xs mt-2">
+                        {accountType === 'organization' 
+                          ? 'Create an organization and manage team members' 
+                          : 'Create a personal account for individual use'
+                        }
+                      </p>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <input
@@ -242,16 +288,30 @@ export default function Home() {
                       </div>
                     </div>
 
-                    <div>
-                      <input
-                        type="text"
-                        required
-                        value={companyName}
-                        onChange={(e) => setCompanyName(e.target.value)}
-                        className="w-full px-5 py-4 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-lg"
-                        placeholder="Company Name"
-                      />
-                    </div>
+                    {accountType === 'organization' && (
+                      <div>
+                        <input
+                          type="text"
+                          required
+                          value={companyName}
+                          onChange={(e) => setCompanyName(e.target.value)}
+                          className="w-full px-5 py-4 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-lg"
+                          placeholder="Organization Name"
+                        />
+                      </div>
+                    )}
+
+                    {accountType === 'organization' && (
+                      <div>
+                        <input
+                          type="text"
+                          value={companyDescription}
+                          onChange={(e) => setCompanyDescription(e.target.value)}
+                          className="w-full px-5 py-4 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-lg"
+                          placeholder="Organization Description (optional)"
+                        />
+                      </div>
+                    )}
                   </>
                 )}
 

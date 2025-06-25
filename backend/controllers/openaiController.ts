@@ -517,7 +517,7 @@ const getAllUsageStats = catchAsync(async (req: Request, res: Response): Promise
   }
 
   const { startDate, endDate, userId } = req.query;
-
+  console.log('query', req.query);
   let start: Date | undefined;
   let end: Date | undefined;
 
@@ -542,7 +542,7 @@ const getAllUsageStats = catchAsync(async (req: Request, res: Response): Promise
       if (end) whereClause.createdAt.lte = end;
     }
 
-    const [totalStats, detailedUsage] = await Promise.all([
+    const [totalStats] = await Promise.all([
       prisma.apiUsage.aggregate({
         where: whereClause,
         _sum: {
@@ -557,30 +557,6 @@ const getAllUsageStats = catchAsync(async (req: Request, res: Response): Promise
         _avg: {
           responseTime: true
         }
-      }),
-      prisma.apiUsage.findMany({
-        where: whereClause,
-        include: {
-          user: {
-            select: {
-              id: true,
-              email: true,
-              firstName: true,
-              lastName: true
-            }
-          },
-          prompt: {
-            select: {
-              id: true,
-              title: true,
-              category: true
-            }
-          }
-        },
-        orderBy: {
-          createdAt: 'desc'
-        },
-        take: 10
       })
     ]);
 
@@ -592,8 +568,7 @@ const getAllUsageStats = catchAsync(async (req: Request, res: Response): Promise
         inputTokens: totalStats._sum.inputTokens || 0,
         outputTokens: totalStats._sum.outputTokens || 0,
         averageResponseTime: totalStats._avg.responseTime || 0
-      },
-      recentUsage: detailedUsage
+      }
     };
 
     responseHandler.success(res, 'All usage statistics retrieved successfully', { stats });

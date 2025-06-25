@@ -10,6 +10,7 @@ import Usage from './pages/Usage';
 import UserHistory from './pages/UserHistory';
 import Organizations from './pages/Organizations';
 import Users from './pages/Users';
+import CompanyManagement from './pages/CompanyManagement';
 import Layout from './components/Layout';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -91,6 +92,16 @@ const App: React.FC = () => {
               <ProtectedRoute>
                 <Layout>
                   <Users />
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/company-management" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <CompanyManagement />
                 </Layout>
               </ProtectedRoute>
             } 

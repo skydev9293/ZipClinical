@@ -14,7 +14,8 @@ import {
   FileText,
   Building,
   UserCheck,
-  BarChart3
+  BarChart3,
+  Building2
 } from 'lucide-react';
 
 interface LayoutProps {
@@ -28,6 +29,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const navigate = useNavigate();
 
   const user = JSON.parse(localStorage.getItem('user') || '{}');
+  const isOwner = user.role?.name === 'owner';
 
   const navigation = [
     // { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -35,6 +37,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     { name: 'Usage', href: '/usage', icon: BarChart3 },
     { name: 'Prompts', href: '/prompts', icon: FileText },
     { name: 'Organizations', href: '/organizations', icon: Building },
+    ...(isOwner ? [{ name: 'Company Management', href: '/company-management', icon: Building2 }] : []),
     { name: 'Roles', href: '/roles', icon: UserCheck },
     { name: 'Settings', href: '/settings', icon: Settings },
   ];

@@ -333,12 +333,254 @@ const getSettings = catchAsync(async (req: Request, res: Response): Promise<void
   responseHandler.success(res, 'Company settings retrieved successfully', { settings });
 });
 
+const getCompanyMembers = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { companyId, roleName } = req.user!;
+
+  // Only company owners can access member management
+  if (roleName !== ROLES.OWNER) {
+    return responseHandler.forbidden(res, 'Only company owners can manage members');
+  }
+
+  const members = await prisma.user.findMany({
+    where: { 
+      companyId,
+      isActive: true 
+    },
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      avatar: true,
+      isActive: true,
+      isAdmin: true,
+      createdAt: true,
+      organizationId: true,
+      organization: {
+        select: {
+          id: true,
+          name: true
+        }
+      },
+      role: {
+        select: {
+          id: true,
+          name: true,
+          displayName: true,
+          description: true
+        }
+      }
+    },
+    orderBy: [
+      { role: { name: 'asc' } },
+      { firstName: 'asc' }
+    ]
+  });
+
+  responseHandler.success(res, 'Company members retrieved successfully', { members });
+});
+
+const updateMemberRole = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { memberId, roleId } = req.body;
+  const { companyId, roleName, userId } = req.user!;
+
+  // Only company owners can update member roles
+  if (roleName !== ROLES.OWNER) {
+    return responseHandler.forbidden(res, 'Only company owners can update member roles');
+  }
+
+  // Can't update own role
+  if (memberId === userId) {
+    return responseHandler.badRequest(res, 'Cannot update your own role');
+  }
+
+  const member = await prisma.user.findFirst({
+    where: {
+      id: memberId,
+      companyId,
+      isActive: true
+    },
+    include: { role: true }
+  });
+
+  if (!member) {
+    return responseHandler.notFound(res, 'Member not found in your company');
+  }
+
+  const newRole = await prisma.role.findUnique({
+    where: { id: roleId }
+  });
+
+  if (!newRole) {
+    return responseHandler.badRequest(res, 'Invalid role specified');
+  }
+
+  const updatedMember = await prisma.user.update({
+    where: { id: memberId },
+    data: { roleId },
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      role: {
+        select: {
+          id: true,
+          name: true,
+          displayName: true
+        }
+      }
+    }
+  });
+
+  responseHandler.success(res, 'Member role updated successfully', { member: updatedMember });
+});
+
+const updateMemberOrganization = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { memberId, organizationId } = req.body;
+  const { companyId, roleName } = req.user!;
+
+  // Only company owners can update member organizations
+  if (roleName !== ROLES.OWNER) {
+    return responseHandler.forbidden(res, 'Only company owners can update member organizations');
+  }
+
+  const member = await prisma.user.findFirst({
+    where: {
+      id: memberId,
+      companyId,
+      isActive: true
+    }
+  });
+
+  if (!member) {
+    return responseHandler.notFound(res, 'Member not found in your company');
+  }
+
+  // Verify organization exists if provided
+  if (organizationId) {
+    const organization = await prisma.organization.findUnique({
+      where: { id: organizationId }
+    });
+
+    if (!organization) {
+      return responseHandler.badRequest(res, 'Invalid organization specified');
+    }
+  }
+
+  const updatedMember = await prisma.user.update({
+    where: { id: memberId },
+    data: { organizationId: organizationId || null },
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      organization: {
+        select: {
+          id: true,
+          name: true
+        }
+      }
+    }
+  });
+
+  responseHandler.success(res, 'Member organization updated successfully', { member: updatedMember });
+});
+
+const removeMember = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { memberId } = req.params;
+  const { companyId, roleName, userId } = req.user!;
+
+  // Only company owners can remove members
+  if (roleName !== ROLES.OWNER) {
+    return responseHandler.forbidden(res, 'Only company owners can remove members');
+  }
+
+  // Can't remove yourself
+  if (memberId === userId) {
+    return responseHandler.badRequest(res, 'Cannot remove yourself from the company');
+  }
+
+  const member = await prisma.user.findFirst({
+    where: {
+      id: memberId,
+      companyId,
+      isActive: true
+    },
+    include: { role: true }
+  });
+
+  if (!member) {
+    return responseHandler.notFound(res, 'Member not found in your company');
+  }
+
+  // Check if this is the last owner
+  if (member.role.name === ROLES.OWNER) {
+    const ownerCount = await prisma.user.count({
+      where: {
+        companyId,
+        isActive: true,
+        role: { name: ROLES.OWNER }
+      }
+    });
+
+    if (ownerCount <= 1) {
+      return responseHandler.badRequest(res, 'Cannot remove the last owner of the company');
+    }
+  }
+
+  await prisma.user.update({
+    where: { id: memberId },
+    data: { 
+      isActive: false,
+      email: `removed_${Date.now()}_${member.email}` // Prevent email conflicts
+    }
+  });
+
+  responseHandler.success(res, 'Member removed successfully');
+});
+
+const getCompanyRoles = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { roleName } = req.user!;
+
+  // Only company owners can view roles
+  if (roleName !== ROLES.OWNER) {
+    return responseHandler.forbidden(res, 'Only company owners can view roles');
+  }
+
+  const roles = await prisma.role.findMany({
+    select: {
+      id: true,
+      name: true,
+      displayName: true,
+      description: true,
+      permissions: true,
+      isSystem: true,
+      _count: {
+        select: {
+          users: {
+            where: { isActive: true }
+          }
+        }
+      }
+    },
+    orderBy: { name: 'asc' }
+  });
+
+  responseHandler.success(res, 'Roles retrieved successfully', { roles });
+});
+
 export {
   getCompany,
   updateCompany,
   getCompanyStats,
   updatePlan,
   deleteCompany,
-  getMembers,
-  getSettings
+  getSettings,
+  getCompanyMembers,
+  updateMemberRole,
+  updateMemberOrganization,
+  removeMember,
+  getCompanyRoles
 };

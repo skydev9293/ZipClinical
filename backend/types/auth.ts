@@ -2,6 +2,7 @@ export interface AuthenticatedUser {
   userId: string;
   email: string;
   companyId: string;
+  organizationId?: string;
   roleId: string;
   roleName: string;
   isAdmin: boolean;

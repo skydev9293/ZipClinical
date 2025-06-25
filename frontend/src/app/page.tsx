@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { authService, SignUpData, SignInData } from '@/lib/api/services'
 import GoogleSignInButton from '@/components/GoogleSignInButton'
@@ -20,6 +20,16 @@ export default function Home() {
   const [success, setSuccess] = useState('')
   const [showVerificationReminder, setShowVerificationReminder] = useState(false)
   const router = useRouter()
+
+  useEffect(() => {
+    const checkUser = async () => {
+      const currentUser = await authService.getCurrentUser()
+      if (currentUser) {  
+        router.push('/dashboard')
+      }
+    }
+    checkUser()
+  }, [])
 
   const resetForm = () => {
     setFirstName('')

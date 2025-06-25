@@ -13,7 +13,8 @@ import {
   Eye,
   EyeOff,
   X,
-  TrendingUp
+  TrendingUp,
+  Building
 } from 'lucide-react';
 import { Prompt, PromptTreeNode } from '../lib/api/services/openai.service';
 import { authService } from '../lib/api/services/auth.service';
@@ -180,49 +181,6 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
               <Settings className="w-5 h-5" />
             </button>
             
-            {/* Settings Dropdown */}
-            <div className="relative" ref={dropdownRef}>
-              <button 
-                onClick={() => setShowSettingsDropdown(!showSettingsDropdown)}
-                className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors flex items-center space-x-1"
-              >
-                <User className="w-5 h-5" />
-                <ChevronDown className={`w-3 h-3 transition-transform ${showSettingsDropdown ? 'rotate-180' : ''}`} />
-              </button>
-
-              {/* Dropdown Menu */}
-              {showSettingsDropdown && (
-                <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-2 z-50">
-                  {/* User Info */}
-                  <div className="px-4 py-3 border-b border-slate-100">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-                        <User className="w-4 h-4 text-white" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-slate-900">
-                          {isClient && currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : 'Healthcare Professional'}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {currentUser?.email || 'Premium Access'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Menu Items */}
-                  <div className="py-1">
-                    <button
-                      onClick={handleLogout}
-                      className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-red-50 hover:text-red-600 transition-colors flex items-center space-x-3"
-                    >
-                      <LogOut className="w-4 h-4" />
-                      <span>Sign Out</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
           </div>
         </div>
       </div>

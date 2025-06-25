@@ -36,28 +36,12 @@ function GoogleOAuthCallbackContent() {
           return
         }
         console.log('code', code);
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/auth/google-oauth-callback`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            code: code,
-            state: state
-          }),
-        })
+        const result = await authService.googleOAuthCallback(code, state)
 
-        if (!response.ok) {
-          const errorData = await response.json()
-          throw new Error(errorData.message || 'Failed to authenticate with Google')
-        }
-
-        const result = await response.json()
-
-        if (result.data?.tokens) {
-          localStorage.setItem('accessToken', result.data.tokens.accessToken)
-          localStorage.setItem('refreshToken', result.data.tokens.refreshToken)
-          localStorage.setItem('user', JSON.stringify(result.data.user))
+        if (result?.tokens) {
+          // Tokens are automatically stored by the auth service
+          // Just update user in localStorage
+          localStorage.setItem('user', JSON.stringify(result.user))
         }
 
         sessionStorage.removeItem('google_oauth_state')

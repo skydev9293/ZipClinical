@@ -4,10 +4,11 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { authService, SignUpData, SignInData } from '@/lib/api/services'
 import GoogleSignInButton from '@/components/GoogleSignInButton'
+import EmailVerificationReminder from '@/components/EmailVerificationReminder'
 
 export default function Home() {
   const [isLogin, setIsLogin] = useState(false)
-  const [accountType, setAccountType] = useState<'organization' | 'personal'>('organization')
+  const [accountType, setAccountType] = useState<'organization' | 'personal'>('personal')
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
@@ -17,6 +18,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [showVerificationReminder, setShowVerificationReminder] = useState(false)
   const router = useRouter()
 
   const resetForm = () => {
@@ -26,12 +28,13 @@ export default function Home() {
     setCompanyName('')
     setCompanyDescription('')
     setPassword('')
-    setAccountType('organization')
+    setAccountType('personal')
   }
 
   const clearMessages = () => {
     setError('')
     setSuccess('')
+    setShowVerificationReminder(false)
   }
 
   const formatErrorMessage = (error: unknown): string => {
@@ -68,14 +71,35 @@ export default function Home() {
 
         await authService.signUp(signUpData)
         
-        setSuccess('Account created successfully!')
-
-        resetForm()
-        
-        setTimeout(() => {
-          setIsLogin(true)
-          setSuccess('')
-        }, 1000)
+        if (accountType === 'personal') {
+          setSuccess('Account created successfully! Please check your email to verify your account. Redirecting to dashboard...')
+          try {
+            await authService.signIn({
+              email,
+              password
+            })
+            
+            setTimeout(() => {
+              router.push('/dashboard')
+            }, 1500)
+          } catch (autoSignInError) {
+            setSuccess('Account created successfully! Please check your email to verify your account and then sign in.')
+            setTimeout(() => {
+              setIsLogin(true)
+              setSuccess('')
+            }, 3000)
+          }
+        } else {
+          // For organization accounts, require email verification first
+          setSuccess('Account created successfully! Please check your email to verify your account before signing in.')
+          
+          resetForm()
+          
+          setTimeout(() => {
+            setIsLogin(true)
+            setSuccess('')
+          }, 3000)
+        }
 
       } else {
         const signInData: SignInData = {
@@ -93,7 +117,15 @@ export default function Home() {
       }
     } catch (err) {
       console.error('Authentication error:', err)
-      setError(formatErrorMessage(err))
+      const errorMessage = formatErrorMessage(err)
+      
+      // Check if the error is about email verification
+      if (errorMessage.includes('verify your email') || errorMessage.includes('email address before signing in')) {
+        setShowVerificationReminder(true)
+        setError('')
+      } else {
+        setError(errorMessage)
+      }
     } finally {
       setLoading(false)
     }
@@ -220,6 +252,13 @@ export default function Home() {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
+                {showVerificationReminder && (
+                  <EmailVerificationReminder
+                    email={email}
+                    onClose={() => setShowVerificationReminder(false)}
+                  />
+                )}
+
                 {error && (
                   <div className="bg-red-500/20 border border-red-400/50 text-red-100 px-3 sm:px-4 py-2 sm:py-3 rounded-lg text-sm backdrop-blur-sm">
                     {error}
@@ -237,23 +276,7 @@ export default function Home() {
                     <div>
                       <label className="block text-white/80 text-sm font-medium mb-2 sm:mb-3">Account Type</label>
                       <div className="flex bg-white/5 rounded-lg p-1">
-                        <button
-                          type="button"
-                          onClick={() => setAccountType('organization')}
-                          className={`flex-1 py-2 sm:py-3 px-2 sm:px-4 rounded-md text-xs sm:text-sm font-medium transition-all duration-200 ${
-                            accountType === 'organization'
-                              ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg'
-                              : 'text-white/70 hover:text-white hover:bg-white/5'
-                          }`}
-                        >
-                          <div className="flex items-center justify-center">
-                            <svg className="w-3 h-3 sm:w-4 sm:h-4 mr-1 sm:mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                            </svg>
-                            <span className="hidden sm:inline">Organization Owner</span>
-                            <span className="sm:hidden">Organization</span>
-                          </div>
-                        </button>
+                        
                         <button
                           type="button"
                           onClick={() => setAccountType('personal')}
@@ -269,6 +292,23 @@ export default function Home() {
                             </svg>
                             <span className="hidden sm:inline">Personal Account</span>
                             <span className="sm:hidden">Personal</span>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAccountType('organization')}
+                          className={`flex-1 py-2 sm:py-3 px-2 sm:px-4 rounded-md text-xs sm:text-sm font-medium transition-all duration-200 ${
+                            accountType === 'organization'
+                              ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg'
+                              : 'text-white/70 hover:text-white hover:bg-white/5'
+                          }`}
+                        >
+                          <div className="flex items-center justify-center">
+                            <svg className="w-3 h-3 sm:w-4 sm:h-4 mr-1 sm:mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                            </svg>
+                            <span className="hidden sm:inline">Organization Owner</span>
+                            <span className="sm:hidden">Organization</span>
                           </div>
                         </button>
                       </div>
@@ -365,9 +405,13 @@ export default function Home() {
                         Remember me
                       </label>
                     </div>
-                    <a href="#" className="font-medium text-blue-400 hover:text-blue-300 transition-colors">
+                    <button
+                      type="button"
+                      onClick={() => router.push('/forgot-password')}
+                      className="font-medium text-blue-400 hover:text-blue-300 transition-colors"
+                    >
                       Forgot password?
-                    </a>
+                    </button>
                   </div>
                 )}
 
@@ -389,14 +433,17 @@ export default function Home() {
                   )}
                 </button>
 
-                {isLogin && (
+                {/* Google OAuth for signin and personal signup */}
+                {(isLogin || (!isLogin && accountType === 'personal')) && (
                   <>
                     <div className="relative my-4 sm:my-6">
                       <div className="absolute inset-0 flex items-center">
                         <div className="w-full border-t border-white/20"></div>
                       </div>
                       <div className="relative flex justify-center text-sm">
-                        <span className="px-2 bg-transparent text-white/70">or continue with</span>
+                        <span className="px-2 bg-transparent text-white/70">
+                          {isLogin ? 'or continue with' : 'or sign up with'}
+                        </span>
                       </div>
                     </div>
 
@@ -404,6 +451,7 @@ export default function Home() {
                       onSuccess={handleGoogleSignInSuccess}
                       onError={handleGoogleSignInError}
                       disabled={loading}
+                      isSignUp={!isLogin}
                     />
                   </>
                 )}

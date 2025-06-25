@@ -42,12 +42,12 @@ export interface User {
   isActive: boolean
   isAdmin: boolean
   createdAt: string
-  updatedAt: string
-  company: Company
+  updatedAt?: string
+  organization: Organization
   role: Role
 }
 
-export interface Company {
+export interface Organization {
   id: string
   name: string
   description?: string
@@ -178,7 +178,7 @@ export interface ServerStatus extends HealthStatus {
 export interface RequestUser {
   userId: string
   email: string
-  companyId: string
+  organizationId: string
   roleId: string
   roleName: string
   isAdmin: boolean

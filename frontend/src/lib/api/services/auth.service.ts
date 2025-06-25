@@ -56,8 +56,9 @@ export class AuthService {
     }
   }
 
-  async verifyEmail(data: VerifyEmailData): Promise<void> {
-    await apiClient.post('/auth/verify-email', data)
+  async verifyEmail(data: VerifyEmailData): Promise<any> {
+    const response = await apiClient.post('/auth/verify-email', data)
+    return response.data
   }
 
   async resendVerification(data: ResendVerificationData): Promise<void> {

@@ -120,7 +120,9 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
         firstName,
         lastName,
         organizationId: organization.id,
-        roleId: role.id
+        roleId: role.id,
+        verificationToken,
+        verificationTokenExpiry: verificationExpiry
       },
       include: {
         organization: true,
@@ -128,8 +130,22 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
       }
     });
 
+    await tx.token.create({
+      data: {
+        email,
+        token: verificationToken,
+        type: 'EMAIL_VERIFICATION'
+      }
+    });
+
     return { user, organization };
   });
+
+  await sendVerificationEmail(
+    email,
+    firstName,
+    verificationToken
+  );
 
   const userResponse = {
     id: result.user.id,
@@ -142,7 +158,7 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
     accountType
   };
 
-  responseHandler.created(res, 'Account created successfully.', { user: userResponse });
+  responseHandler.created(res, 'Account created successfully. Please check your email to verify your account.', { user: userResponse });
 
 });
 
@@ -173,7 +189,7 @@ const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Respo
   const user = await prisma.user.findUnique({
     where: { email },
     include: {
-      company: true,
+      organization: true,
       role: true
     }
   });
@@ -184,6 +200,11 @@ const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Respo
 
   if (!user.isActive) {
     return responseHandler.unauthorized(res, 'Account has been deactivated');
+  }
+
+  // For organization accounts, require email verification. Personal accounts can signin without verification
+  if (!user.emailVerified && user.organization?.name && !user.organization.name.includes('(Personal)')) {
+    return responseHandler.unauthorized(res, 'Please verify your email address before signing in');
   }
 
   const isValidPassword = await bcrypt.compare(password, user.password!);
@@ -229,7 +250,8 @@ const verifyEmail = catchAsync(async (req: Request<{}, {}, VerifyEmailRequest>, 
       }
     },
     include: {
-      organization: true
+      organization: true,
+      role: true
     }
   });
 
@@ -259,7 +281,24 @@ const verifyEmail = catchAsync(async (req: Request<{}, {}, VerifyEmailRequest>, 
     user.organization?.name || ''
   );
 
-  responseHandler.success(res, 'Email verified successfully');
+  // Generate tokens for auto-signin after verification
+  const tokenPayload = {
+    userId: user.id,
+    email: user.email,
+    organizationId: user.organizationId || undefined,
+    roleId: user.roleId,
+    roleName: user.role.name
+  };
+
+  const tokens = jwtService.generateTokenPair(tokenPayload);
+
+  const { password: _, verificationToken: __, resetToken: ___, ...userResponse } = user;
+
+  responseHandler.success(res, 'Email verified successfully', {
+    user: userResponse,
+    tokens,
+    autoSignIn: true
+  });
 });
 
 const resendVerification = catchAsync(async (req: Request<{}, {}, ResendVerificationRequest>, res: Response): Promise<void> => {
@@ -438,7 +477,7 @@ const getCurrentUser = catchAsync(async (req: Request, res: Response): Promise<v
       isActive: true,
       isAdmin: true,
       createdAt: true,
-      company: true,
+      organization: true,
       role: true
     }
   });
@@ -464,12 +503,9 @@ const googleSignin = catchAsync(async (req: Request<{}, {}, GoogleSigninRequest>
   try {
     let payload: any;
     
-    // Check if it's a JWT token or JSON string
     if (googleToken.startsWith('{')) {
-      // It's a JSON string with user data
       payload = JSON.parse(googleToken);
     } else {
-      // It's a Google ID token, verify it
       const ticket = await googleClient.verifyIdToken({
         idToken: googleToken,
         audience: process.env.GOOGLE_CLIENT_ID,
@@ -587,7 +623,7 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
     const { email, given_name: firstName, family_name: lastName, picture: avatar } = userData;
 
     // Check if user exists
-    const existingUser = await prisma.user.findUnique({
+    let existingUser = await prisma.user.findUnique({
       where: { email },
       include: {
         organization: true,
@@ -596,7 +632,64 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
     });
 
     if (!existingUser) {
-      return responseHandler.unauthorized(res, 'No account found with this email. Please signup first.');
+      // Create new user with Google signup
+      const userRole = await prisma.role.findUnique({
+        where: { name: ROLES.USER }
+      });
+
+      if (!userRole) {
+        return responseHandler.error(res, `${ROLES.USER} role not found. Please seed the database.`);
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        // Create personal organization
+        const organization = await tx.organization.create({
+          data: {
+            name: `${firstName} ${lastName} (Personal)`,
+            description: 'Personal account'
+          }
+        });
+
+        const user = await tx.user.create({
+          data: {
+            email,
+            firstName,
+            lastName,
+            avatar,
+            emailVerified: true, // Google accounts are pre-verified
+            organizationId: organization.id,
+            roleId: userRole.id
+          },
+          include: {
+            organization: true,
+            role: true
+          }
+        });
+
+        return { user, organization };
+      });
+
+      existingUser = result.user;
+
+      // Send welcome email
+      await emailService.sendWelcomeEmail(
+        email,
+        firstName,
+        result.organization.name
+      );
+
+      responseHandler.success(res, 'Account created and signed in successfully with Google', {
+        user: existingUser,
+        tokens: jwtService.generateTokenPair({
+          userId: existingUser.id,
+          email: existingUser.email,
+          organizationId: existingUser.organizationId || undefined,
+          roleId: existingUser.roleId,
+          roleName: existingUser.role.name
+        })
+      });
+      
+      return;
     }
 
     if (!existingUser.isActive) {

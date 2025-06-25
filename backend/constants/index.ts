@@ -2,6 +2,7 @@ export const ROLES = {
   OWNER: 'owner',
   ADMIN: 'admin',
   DEVELOPER: 'developer',
+  USER: 'user',
   VIEWER: 'viewer'
 } as const;
 

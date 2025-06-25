@@ -7,7 +7,9 @@ import {
     resetPassword, 
     refreshToken, 
     signup, 
-    signin, 
+    signin,
+    googleSignin,
+    googleOAuthCallback,
     getCurrentUser 
 } from '../controllers/authController';
 import { getTeamMembers,inviteTeamMember,updateMemberRole,removeMember } from '../controllers/teamController';
@@ -21,6 +23,8 @@ const router = Router();
 
 router.post('/signup', signup);
 router.post('/signin', signin);
+router.post('/google-signin', googleSignin);
+router.post('/google-oauth-callback', googleOAuthCallback);
 router.post('/verify-email', verifyEmail);
 router.post('/resend-verification', resendVerification);
 router.post('/forgot-password', forgotPassword);

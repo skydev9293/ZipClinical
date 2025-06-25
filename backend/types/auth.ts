@@ -15,6 +15,7 @@ export interface SignupRequest {
   lastName: string;
   companyName: string;
   companyDescription?: string;
+  accountType: 'organization' | 'personal';
 }
 
 export interface SigninRequest {

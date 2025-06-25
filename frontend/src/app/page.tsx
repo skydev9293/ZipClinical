@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { authService, SignUpData, SignInData } from '@/lib/api/services'
+import GoogleSignInButton from '@/components/GoogleSignInButton'
 
 export default function Home() {
   const [isLogin, setIsLogin] = useState(false)
@@ -68,7 +69,8 @@ export default function Home() {
           email,
           password,
           companyName: accountType === 'organization' ? companyName : `${firstName} ${lastName}`,
-          companyDescription: accountType === 'organization' ? companyDescription : undefined
+          companyDescription: accountType === 'organization' ? companyDescription : undefined,
+          accountType
         }
 
         await authService.signUp(signUpData)
@@ -108,6 +110,17 @@ export default function Home() {
     setIsLogin(!isLogin)
     resetForm()
     clearMessages()
+  }
+
+  const handleGoogleSignInSuccess = (response: any) => {
+    setSuccess('Signed in successfully with Google! Redirecting...')
+    setTimeout(() => {
+      router.push('/dashboard')
+    }, 500)
+  }
+
+  const handleGoogleSignInError = (error: string) => {
+    setError(error)
   }
 
   return (
@@ -386,6 +399,25 @@ export default function Home() {
                     isLogin ? 'Sign In' : 'Get Started Now'
                   )}
                 </button>
+
+                {isLogin && (
+                  <>
+                    <div className="relative my-6">
+                      <div className="absolute inset-0 flex items-center">
+                        <div className="w-full border-t border-white/20"></div>
+                      </div>
+                      <div className="relative flex justify-center text-sm">
+                        <span className="px-2 bg-transparent text-white/70">or continue with</span>
+                      </div>
+                    </div>
+
+                    <GoogleSignInButton
+                      onSuccess={handleGoogleSignInSuccess}
+                      onError={handleGoogleSignInError}
+                      disabled={loading}
+                    />
+                  </>
+                )}
               </form>
             </div>
           </div>

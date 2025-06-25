@@ -3,6 +3,7 @@ import {
   AuthResponse,
   SignUpData,
   SignInData,
+  GoogleSignInData,
   VerifyEmailData,
   ResendVerificationData,
   ForgotPasswordData,
@@ -18,6 +19,21 @@ export class AuthService {
 
   async signIn(data: SignInData): Promise<AuthResponse> {
     const response = await apiClient.post<AuthResponse>('/auth/signin', data)
+    
+    if (response.data?.tokens) {
+      apiClient.setToken(response.data.tokens.accessToken)
+      apiClient.setRefreshToken(response.data.tokens.refreshToken)
+      
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('user', JSON.stringify(response.data.user))
+      }
+    }
+    
+    return response.data!
+  }
+
+  async googleSignIn(data: GoogleSignInData): Promise<AuthResponse> {
+    const response = await apiClient.post<AuthResponse>('/auth/google-signin', data)
     
     if (response.data?.tokens) {
       apiClient.setToken(response.data.tokens.accessToken)
@@ -80,6 +96,24 @@ export class AuthService {
   async getCurrentUser(): Promise<User> {
     const response = await apiClient.get<{ user: User }>('/auth/me')
     return response.data!.user
+  }
+
+  async googleOAuthCallback(code: string, state: string): Promise<AuthResponse> {
+    const response = await apiClient.post<AuthResponse>('/auth/google-oauth-callback', { 
+      code, 
+      state 
+    })
+    
+    if (response.data?.tokens) {
+      apiClient.setToken(response.data.tokens.accessToken)
+      apiClient.setRefreshToken(response.data.tokens.refreshToken)
+      
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('user', JSON.stringify(response.data.user))
+      }
+    }
+    
+    return response.data!
   }
 
   // Utility methods

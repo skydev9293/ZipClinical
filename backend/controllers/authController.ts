@@ -1,13 +1,15 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
+import { OAuth2Client } from 'google-auth-library';
 import { responseHandler } from '../utils/response';
 import { catchAsync } from '../middlewares/errorHandler';
 import { jwtService } from '../utils/jwt';
 import { emailService, sendPasswordResetEmail, sendVerificationEmail } from '../utils/email';
-import { MESSAGES, BCRYPT_SALT_ROUNDS } from '../constants';
+import { MESSAGES, BCRYPT_SALT_ROUNDS, ROLES } from '../constants';
 
 const prisma = new PrismaClient();
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 interface SignupRequest {
   email: string;
@@ -16,6 +18,7 @@ interface SignupRequest {
   lastName: string;
   companyName: string;
   companyDescription?: string;
+  accountType: 'organization' | 'personal';
 }
 
 interface SigninRequest {
@@ -44,6 +47,20 @@ interface RefreshTokenRequest {
   refreshToken: string;
 }
 
+interface GoogleSigninRequest {
+  googleToken: string;
+}
+
+interface GoogleOAuthCodeRequest {
+  code: string;
+  state: string;
+}
+
+interface GoogleCallbackRequest {
+  code: string;
+  state: string;
+}
+
 const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Response): Promise<void> => {
   const {
     email,
@@ -51,7 +68,8 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
     firstName,
     lastName,
     companyName,
-    companyDescription
+    companyDescription,
+    accountType
   } = req.body;
 
   const existingUser = await prisma.user.findUnique({
@@ -64,24 +82,36 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
 
   const hashedPassword = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
 
-  const ownerRole = await prisma.role.findUnique({
-    where: { name: 'owner' }
+  const roleName = accountType === 'personal' ? ROLES.USER : ROLES.OWNER;
+  const role = await prisma.role.findUnique({
+    where: { name: roleName }
   });
 
-  if (!ownerRole) {
-    return responseHandler.error(res, 'Owner role not found. Please seed the database.');
+  if (!role) {
+    return responseHandler.error(res, `${roleName} role not found. Please seed the database.`);
   }
 
   const verificationToken = jwtService.generateVerificationToken();
   const verificationExpiry = jwtService.getTokenExpiry('24h');
 
   const result = await prisma.$transaction(async (tx) => {
-    const organization = await tx.organization.create({
-      data: {
-        name: companyName,
-        description: companyDescription
-      }
-    });
+    let organization;
+    
+    if (accountType === 'organization') {
+      organization = await tx.organization.create({
+        data: {
+          name: companyName,
+          description: companyDescription
+        }
+      });
+    } else {
+      organization = await tx.organization.create({
+        data: {
+          name: `${firstName} ${lastName} (Personal)`,
+          description: 'Personal account'
+        }
+      });
+    }
 
     const user = await tx.user.create({
       data: {
@@ -90,7 +120,7 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
         firstName,
         lastName,
         organizationId: organization.id,
-        roleId: ownerRole.id
+        roleId: role.id
       },
       include: {
         organization: true,
@@ -108,7 +138,8 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
     lastName: result.user.lastName,
     emailVerified: result.user.emailVerified,
     organization: result.organization,
-    role: result.user.role
+    role: result.user.role,
+    accountType
   };
 
   responseHandler.created(res, 'Account created successfully.', { user: userResponse });
@@ -383,7 +414,6 @@ const refreshToken = catchAsync(async (req: Request<{}, {}, RefreshTokenRequest>
   if (!user || !user.isActive) {
     return responseHandler.unauthorized(res, 'Invalid refresh token');
   }
-
   const tokenPayload = {
     userId: user.id,
     email: user.email,
@@ -391,9 +421,7 @@ const refreshToken = catchAsync(async (req: Request<{}, {}, RefreshTokenRequest>
     roleId: user.roleId,
     roleName: user.role.name
   };
-
   const tokens = jwtService.generateTokenPair(tokenPayload);
-
   responseHandler.success(res, 'Tokens refreshed successfully', { tokens });
 });
 
@@ -426,9 +454,203 @@ const signout = catchAsync(async (req: Request, res: Response): Promise<void> =>
   responseHandler.success(res, 'Signed out successfully');
 });
 
+const googleSignin = catchAsync(async (req: Request<{}, {}, GoogleSigninRequest>, res: Response): Promise<void> => {
+  const { googleToken } = req.body;
+
+  if (!googleToken) {
+    return responseHandler.badRequest(res, 'Google token is required');
+  }
+
+  try {
+    let payload: any;
+    
+    // Check if it's a JWT token or JSON string
+    if (googleToken.startsWith('{')) {
+      // It's a JSON string with user data
+      payload = JSON.parse(googleToken);
+    } else {
+      // It's a Google ID token, verify it
+      const ticket = await googleClient.verifyIdToken({
+        idToken: googleToken,
+        audience: process.env.GOOGLE_CLIENT_ID,
+      });
+      payload = ticket.getPayload();
+    }
+
+    if (!payload || !payload.email) {
+      return responseHandler.badRequest(res, 'Invalid Google token or user data');
+    }
+
+    const { email, given_name: firstName, family_name: lastName, picture: avatar } = payload;
+
+    const existingUser = await prisma.user.findUnique({
+      where: { email },
+      include: {
+        organization: true,
+        role: true
+      }
+    });
+
+    if (!existingUser) {
+      return responseHandler.unauthorized(res, 'No account found with this email. Please signup first.');
+    }
+
+    if (!existingUser.isActive) {
+      return responseHandler.unauthorized(res, 'Account has been deactivated');
+    }
+
+    const updateData: any = {};
+    if (!existingUser.emailVerified) {
+      updateData.emailVerified = true;
+    }
+    if (avatar && avatar !== existingUser.avatar) {
+      updateData.avatar = avatar;
+    }
+
+    if (Object.keys(updateData).length > 0) {
+      await prisma.user.update({
+        where: { id: existingUser.id },
+        data: updateData
+      });
+    }
+
+    const tokenPayload = {
+      userId: existingUser.id,
+      email: existingUser.email,
+      organizationId: existingUser.organizationId || undefined,
+      roleId: existingUser.roleId,
+      roleName: existingUser.role.name
+    };
+
+    const tokens = jwtService.generateTokenPair(tokenPayload);
+
+    const { password: _, verificationToken, resetToken, ...userDataResponse } = existingUser;
+
+    responseHandler.success(res, 'Signed in successfully with Google', {
+      user: {
+        ...userDataResponse,
+        emailVerified: updateData.emailVerified ?? userDataResponse.emailVerified,
+        avatar: updateData.avatar ?? userDataResponse.avatar
+      },
+      tokens
+    });
+
+  } catch (error) {
+    console.error('Google OAuth error:', error);
+    return responseHandler.badRequest(res, 'Invalid Google token or failed to process authentication');
+  }
+});
+
+const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCodeRequest>, res: Response): Promise<void> => {
+  const { code, state } = req.body;
+
+  if (!code) {
+    return responseHandler.badRequest(res, 'Authorization code is required');
+  }
+
+  try {
+    // Exchange authorization code for access token
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        client_id: process.env.GOOGLE_CLIENT_ID!,
+        client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+        code: code,
+        grant_type: 'authorization_code',
+        redirect_uri: process.env.GOOGLE_REDIRECT_URI!,
+      }),
+    });
+
+    if (!tokenResponse.ok) {
+      const errorData = await tokenResponse.text();
+      console.error('Token exchange error:', errorData);
+      return responseHandler.badRequest(res, 'Failed to exchange authorization code for access token');
+    }
+
+    const tokenData = await tokenResponse.json();
+    
+    // Get user info from Google
+    const googleUserResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+      headers: {
+        Authorization: `Bearer ${tokenData.access_token}`,
+      },
+    });
+
+    if (!googleUserResponse.ok) {
+      return responseHandler.badRequest(res, 'Failed to get user information from Google');
+    }
+
+    const userData = await googleUserResponse.json();
+    const { email, given_name: firstName, family_name: lastName, picture: avatar } = userData;
+
+    // Check if user exists
+    const existingUser = await prisma.user.findUnique({
+      where: { email },
+      include: {
+        organization: true,
+        role: true
+      }
+    });
+
+    if (!existingUser) {
+      return responseHandler.unauthorized(res, 'No account found with this email. Please signup first.');
+    }
+
+    if (!existingUser.isActive) {
+      return responseHandler.unauthorized(res, 'Account has been deactivated');
+    }
+
+    // Update user's email verification status and avatar if needed
+    const updateData: any = {};
+    if (!existingUser.emailVerified) {
+      updateData.emailVerified = true;
+    }
+    if (avatar && avatar !== existingUser.avatar) {
+      updateData.avatar = avatar;
+    }
+
+    if (Object.keys(updateData).length > 0) {
+      await prisma.user.update({
+        where: { id: existingUser.id },
+        data: updateData
+      });
+    }
+
+    const tokenPayload = {
+      userId: existingUser.id,
+      email: existingUser.email,
+      organizationId: existingUser.organizationId || undefined,
+      roleId: existingUser.roleId,
+      roleName: existingUser.role.name
+    };
+
+    const tokens = jwtService.generateTokenPair(tokenPayload);
+
+    const { password: _, verificationToken, resetToken, ...userResult } = existingUser;
+
+    responseHandler.success(res, 'Signed in successfully with Google', {
+      user: {
+        ...userResult,
+        emailVerified: updateData.emailVerified ?? userResult.emailVerified,
+        avatar: updateData.avatar ?? userResult.avatar
+      },
+      tokens
+    });
+
+  } catch (error) {
+    console.error('Google OAuth callback error:', error);
+    return responseHandler.badRequest(res, 'Failed to process Google OAuth callback');
+  }
+});
+
 export {
   signup,
   signin,
+  googleSignin,
+  googleOAuthCallback,
   verifyEmail,
   resendVerification,
   forgotPassword,

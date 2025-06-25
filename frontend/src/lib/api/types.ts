@@ -81,11 +81,16 @@ export interface SignUpData {
   password: string
   companyName: string
   companyDescription?: string
+  accountType: 'organization' | 'personal'
 }
 
 export interface SignInData {
   email: string
   password: string
+}
+
+export interface GoogleSignInData {
+  googleToken: string
 }
 
 export interface VerifyEmailData {

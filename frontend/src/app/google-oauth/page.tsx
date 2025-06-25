@@ -29,18 +29,9 @@ function GoogleOAuthCallbackContent() {
           return
         }
 
-        const savedState = sessionStorage.getItem('google_oauth_state')
-        if (!savedState || savedState !== state) {
-          setError('Invalid state parameter - possible CSRF attack')
-          setLoading(false)
-          return
-        }
-        console.log('code', code);
-        const result = await authService.googleOAuthCallback(code, state)
+        const result = await authService.googleOAuthCallback(code, state || '')
 
         if (result?.tokens) {
-          // Tokens are automatically stored by the auth service
-          // Just update user in localStorage
           localStorage.setItem('user', JSON.stringify(result.user))
         }
 
@@ -56,7 +47,7 @@ function GoogleOAuthCallbackContent() {
     }
 
     handleGoogleCallback()
-  }, [searchParams, router])
+  }, [])
 
   if (loading) {
     return (

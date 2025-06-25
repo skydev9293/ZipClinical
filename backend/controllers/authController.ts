@@ -95,20 +95,13 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
   const verificationExpiry = jwtService.getTokenExpiry('24h');
 
   const result = await prisma.$transaction(async (tx) => {
-    let organization;
+    let organization: any = null;
     
     if (accountType === 'organization') {
       organization = await tx.organization.create({
         data: {
           name: companyName,
           description: companyDescription
-        }
-      });
-    } else {
-      organization = await tx.organization.create({
-        data: {
-          name: `${firstName} ${lastName} (Personal)`,
-          description: 'Personal account'
         }
       });
     }
@@ -119,7 +112,7 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
         password: hashedPassword,
         firstName,
         lastName,
-        organizationId: organization.id,
+        organizationId: organization?.id || null,
         roleId: role.id,
         verificationToken,
         verificationTokenExpiry: verificationExpiry
@@ -203,7 +196,7 @@ const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Respo
   }
 
   // For organization accounts, require email verification. Personal accounts can signin without verification
-  if (!user.emailVerified && user.organization?.name && !user.organization.name.includes('(Personal)')) {
+  if (!user.emailVerified && user.organization) {
     return responseHandler.unauthorized(res, 'Please verify your email address before signing in');
   }
 
@@ -642,14 +635,6 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
       }
 
       const result = await prisma.$transaction(async (tx) => {
-        // Create personal organization
-        const organization = await tx.organization.create({
-          data: {
-            name: `${firstName} ${lastName} (Personal)`,
-            description: 'Personal account'
-          }
-        });
-
         const user = await tx.user.create({
           data: {
             email,
@@ -657,7 +642,7 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
             lastName,
             avatar,
             emailVerified: true, // Google accounts are pre-verified
-            organizationId: organization.id,
+            organizationId: null, // Personal accounts don't need organizations
             roleId: userRole.id
           },
           include: {
@@ -666,7 +651,7 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
           }
         });
 
-        return { user, organization };
+        return { user, organization: null };
       });
 
       existingUser = result.user;
@@ -675,7 +660,7 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
       await emailService.sendWelcomeEmail(
         email,
         firstName,
-        result.organization.name
+        'Personal Account'
       );
 
       responseHandler.success(res, 'Account created and signed in successfully with Google', {

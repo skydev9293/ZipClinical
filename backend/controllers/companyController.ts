@@ -335,8 +335,7 @@ const getSettings = catchAsync(async (req: Request, res: Response): Promise<void
 
 const getCompanyMembers = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { companyId, roleName } = req.user!;
-
-  // Only company owners can access member management
+  console.log('roleName', roleName);
   if (roleName !== ROLES.OWNER) {
     return responseHandler.forbidden(res, 'Only company owners can manage members');
   }

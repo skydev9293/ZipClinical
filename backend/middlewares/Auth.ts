@@ -26,7 +26,6 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
         company: true
       }
     });
-
     if (!user || !user.isActive) {
       res.status(401).json({
         success: false,

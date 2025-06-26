@@ -1,70 +1,39 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { 
+  Building, 
   Users, 
   CreditCard, 
   CheckSquare, 
-  Search,
-  Edit2,
-  Trash2,
-  UserCog,
-  Save,
-  X,
+  Search, 
+  UserCog, 
+  Trash2, 
+  X, 
   Settings,
-  Building,
-  ArrowLeft
+  ArrowLeft,
+  Save
 } from 'lucide-react';
-
-interface Member {
-  id: string;
-  email: string;
-  firstName: string;
-  lastName: string;
-  avatar?: string;
-  isActive: boolean;
-  isAdmin: boolean;
-  createdAt: string;
-  role: {
-    id: string;
-    name: string;
-    displayName: string;
-    description?: string;
-  };
-}
-
-interface Role {
-  id: string;
-  name: string;
-  displayName: string;
-  description?: string;
-  permissions: Record<string, boolean>;
-  isSystem: boolean;
-  _count: {
-    users: number;
-  };
-}
-
-interface Organization {
-  id: string;
-  name: string;
-  description?: string;
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
+import { 
+  organizationService, 
+  CompanyMember, 
+  CompanyRole, 
+  OrganizationProfile 
+} from '@/lib/api/services';
+import { ApiError } from '@/lib/api/types';
 
 const OrganizationManagement: React.FC = () => {
+  const router = useRouter();
   const [activeSection, setActiveSection] = useState<'members' | 'subscription' | 'tasks'>('members');
-  const [members, setMembers] = useState<Member[]>([]);
-  const [roles, setRoles] = useState<Role[]>([]);
-  const [organization, setOrganization] = useState<Organization | null>(null);
+  const [members, setMembers] = useState<CompanyMember[]>([]);
+  const [roles, setRoles] = useState<CompanyRole[]>([]);
+  const [organization, setOrganization] = useState<OrganizationProfile | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
-  const [selectedMember, setSelectedMember] = useState<Member | null>(null);
   const [showEditMemberModal, setShowEditMemberModal] = useState(false);
   const [showEditOrgModal, setShowEditOrgModal] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [selectedMember, setSelectedMember] = useState<CompanyMember | null>(null);
 
   // Member edit form state
   const [memberEditForm, setMemberEditForm] = useState({
@@ -93,39 +62,35 @@ const OrganizationManagement: React.FC = () => {
 
   const fetchMembers = async () => {
     try {
-      const response = await fetch('/api/organizations/my/members', {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
-      });
-      const data = await response.json();
-      if (data.success) {
-        setMembers(data.data.members);
-      }
+      const members = await organizationService.getCompanyMembers();
+      setMembers(members);
     } catch (error) {
       console.error('Error fetching members:', error);
+      if (error instanceof ApiError) {
+        alert(`Error: ${error.message}`);
+      }
     }
   };
 
   const fetchRoles = async () => {
     try {
-      const response = await fetch('/api/organizations/my/roles', {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
-      });
-      const data = await response.json();
-      if (data.success) {
-        setRoles(data.data.roles);
-      }
+      const roles = await organizationService.getCompanyRoles();
+      setRoles(roles);
     } catch (error) {
       console.error('Error fetching roles:', error);
+      if (error instanceof ApiError) {
+        alert(`Error: ${error.message}`);
+      }
     }
   };
 
   const fetchOrganization = async () => {
     try {
-      // This would need to be implemented to get current organization info
+      const organization = await organizationService.getOrganizationProfile();
+      setOrganization(organization);
+    } catch (error) {
+      console.error('Error fetching organization:', error);
+      // Set a fallback organization if the API call fails
       setOrganization({
         id: '1',
         name: 'Sample Organization',
@@ -134,12 +99,10 @@ const OrganizationManagement: React.FC = () => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       });
-    } catch (error) {
-      console.error('Error fetching organization:', error);
     }
   };
 
-  const handleEditMember = (member: Member) => {
+  const handleEditMember = (member: CompanyMember) => {
     setSelectedMember(member);
     setMemberEditForm({
       roleId: member.role.id
@@ -151,29 +114,17 @@ const OrganizationManagement: React.FC = () => {
     if (!selectedMember) return;
 
     try {
-      const response = await fetch('/api/organizations/my/members/role', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: JSON.stringify({
-          memberId: selectedMember.id,
-          roleId: memberEditForm.roleId
-        })
-      });
-
-      const data = await response.json();
-      if (data.success) {
-        await fetchMembers();
-        setShowEditMemberModal(false);
-        alert('Member role updated successfully');
-      } else {
-        alert(data.message || 'Failed to update member role');
-      }
+      await organizationService.updateMemberRole(selectedMember.id, memberEditForm.roleId);
+      await fetchMembers();
+      setShowEditMemberModal(false);
+      alert('Member role updated successfully');
     } catch (error) {
       console.error('Error updating member role:', error);
-      alert('Failed to update member role');
+      if (error instanceof ApiError) {
+        alert(`Error: ${error.message}`);
+      } else {
+        alert('Failed to update member role');
+      }
     }
   };
 
@@ -181,48 +132,32 @@ const OrganizationManagement: React.FC = () => {
     if (!confirm('Are you sure you want to remove this member?')) return;
 
     try {
-      const response = await fetch(`/api/organizations/my/members/${memberId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
-      });
-
-      const data = await response.json();
-      if (data.success) {
-        await fetchMembers();
-        alert('Member removed successfully');
-      } else {
-        alert(data.message || 'Failed to remove member');
-      }
+      await organizationService.removeMember(memberId);
+      await fetchMembers();
+      alert('Member removed successfully');
     } catch (error) {
       console.error('Error removing member:', error);
-      alert('Failed to remove member');
+      if (error instanceof ApiError) {
+        alert(`Error: ${error.message}`);
+      } else {
+        alert('Failed to remove member');
+      }
     }
   };
 
   const handleUpdateOrganization = async () => {
     try {
-      const response = await fetch('/api/organizations/my/profile', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: JSON.stringify(orgEditForm)
-      });
-
-      const data = await response.json();
-      if (data.success) {
-        await fetchOrganization();
-        setShowEditOrgModal(false);
-        alert('Organization updated successfully');
-      } else {
-        alert(data.message || 'Failed to update organization');
-      }
+      await organizationService.updateOrganizationProfile(orgEditForm);
+      await fetchOrganization();
+      setShowEditOrgModal(false);
+      alert('Organization updated successfully');
     } catch (error) {
       console.error('Error updating organization:', error);
-      alert('Failed to update organization');
+      if (error instanceof ApiError) {
+        alert(`Error: ${error.message}`);
+      } else {
+        alert('Failed to update organization');
+      }
     }
   };
 
@@ -301,14 +236,8 @@ const OrganizationManagement: React.FC = () => {
                 </button>
                 
                 <div>
-                  <h1 className="text-2xl font-bold text-gray-900">
-                    {sidebarItems.find(item => item.id === activeSection)?.label}
-                  </h1>
-                  <p className="text-gray-600 mt-1">
-                    {activeSection === 'members' && 'Manage your organization members and their roles'}
-                    {activeSection === 'subscription' && 'Manage your subscription and billing settings'}
-                    {activeSection === 'tasks' && 'Manage tasks and project assignments'}
-                  </p>
+                  <h1 className="text-2xl font-bold text-gray-900">Company Management</h1>
+                  <p className="text-gray-600 mt-1">Manage all company members, their roles, and permissions</p>
                 </div>
               </div>
               {activeSection === 'members' && organization && (
@@ -336,7 +265,7 @@ const OrganizationManagement: React.FC = () => {
                 {/* Members Management Content */}
                 <div className="p-6">
                   <div className="flex justify-between items-center mb-6">
-                    <h2 className="text-xl font-semibold text-gray-900">Organization Members</h2>
+                    <h2 className="text-xl font-semibold text-gray-900">Company Members</h2>
                     <div className="flex items-center space-x-4">
                       <div className="relative">
                         <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />

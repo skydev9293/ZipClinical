@@ -10,7 +10,8 @@ import {
   Save,
   Loader2,
   Mail,
-  UserPlus
+  UserPlus,
+  User
 } from 'lucide-react';
 import {
   organizationService,
@@ -51,9 +52,15 @@ const Members: React.FC<MembersProps> = ({ onBack }) => {
   });
 
   const [inviteMemberForm, setInviteMemberForm] = useState({
+    firstName: '',
+    lastName: '',
     email: '',
     roleId: ''
   });
+
+  const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
+  const currentUser = user ? JSON.parse(user) : null;
+  const isOwner = currentUser?.role?.name === 'owner';
 
   useEffect(() => {
     fetchData();
@@ -228,6 +235,8 @@ const Members: React.FC<MembersProps> = ({ onBack }) => {
   const handleInviteMember = () => {
     const nonOwnerRoles = roles.filter(role => role.name !== 'owner');
     setInviteMemberForm({
+      firstName: '',
+      lastName: '',
       email: '',
       roleId: nonOwnerRoles.length > 0 ? nonOwnerRoles[0].id : ''
     });
@@ -236,12 +245,12 @@ const Members: React.FC<MembersProps> = ({ onBack }) => {
 
   const handleSendInvitation = async () => {
     try {
-      await organizationService.inviteOrganizationMember(inviteMemberForm.email, inviteMemberForm.roleId);
+      await organizationService.inviteOrganizationMember(inviteMemberForm.email, inviteMemberForm.roleId, inviteMemberForm.firstName, inviteMemberForm.lastName);
       setShowInviteMemberModal(false);
       addNotification({
         type: 'success',
         title: 'Invitation Sent',
-        message: `Invitation has been sent to ${inviteMemberForm.email}`
+        message: `Invitation has been sent to ${inviteMemberForm.firstName} ${inviteMemberForm.lastName} (${inviteMemberForm.email})`
       });
     } catch (error) {
       console.error('Error sending invitation:', error);
@@ -273,7 +282,7 @@ const Members: React.FC<MembersProps> = ({ onBack }) => {
           <h1 className="text-2xl font-bold text-gray-900">Member Management</h1>
           <p className="text-gray-600 mt-1">Manage all company members, their roles, and permissions</p>
         </div>
-        {organization && (
+        {organization && isOwner && (
           <button
             onClick={() => {
               setOrgEditForm({
@@ -294,15 +303,17 @@ const Members: React.FC<MembersProps> = ({ onBack }) => {
         <div className="p-6">
           <div className="flex justify-between items-center mb-6">
             <h2 className="text-xl font-semibold text-gray-900">Company Members</h2>
-            <div className="flex items-center space-x-4">
-              <button
-                onClick={handleInviteMember}
-                className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center gap-2"
-              >
-                <UserPlus className="w-4 h-4" />
-                Invite Member
-              </button>
-            </div>
+            {isOwner && (
+              <div className="flex items-center space-x-4">
+                <button
+                  onClick={handleInviteMember}
+                  className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center gap-2"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  Invite Member
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="overflow-x-auto">
@@ -318,15 +329,17 @@ const Members: React.FC<MembersProps> = ({ onBack }) => {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Joined
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Actions
-                  </th>
+                  {isOwner && (
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Actions
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={4} className="px-6 py-12 text-center">
+                    <td colSpan={isOwner ? 4 : 3} className="px-6 py-12 text-center">
                       <div className="flex items-center justify-center space-x-2">
                         <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
                         <span className="text-gray-600">Loading members...</span>
@@ -335,7 +348,7 @@ const Members: React.FC<MembersProps> = ({ onBack }) => {
                   </tr>
                 ) : filteredMembers.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-6 py-12 text-center text-gray-500">
+                    <td colSpan={isOwner ? 4 : 3} className="px-6 py-12 text-center text-gray-500">
                       No members found
                     </td>
                   </tr>
@@ -372,29 +385,37 @@ const Members: React.FC<MembersProps> = ({ onBack }) => {
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                         {new Date(member.createdAt).toLocaleDateString()}
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                        <div className="flex items-center space-x-2">
-                          <button
-                            onClick={() => handleEditMember(member)}
-                            className="text-blue-600 hover:text-blue-900"
-                            title="Edit Member"
-                          >
-                            <UserCog className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleRemoveMember(member.id)}
-                            disabled={isRemovingMember === member.id}
-                            className="text-red-600 hover:text-red-900 disabled:opacity-50"
-                            title="Remove Member"
-                          >
-                            {isRemovingMember === member.id ? (
-                              <Loader2 className="w-4 h-4 animate-spin" />
+                      {isOwner && (
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                          <div className="flex items-center space-x-2">
+                            {member.role.name !== 'owner' ? (
+                              <>
+                                <button
+                                  onClick={() => handleEditMember(member)}
+                                  className="text-blue-600 hover:text-blue-900"
+                                  title="Edit Member"
+                                >
+                                  <UserCog className="w-4 h-4" />
+                                </button>
+                                <button
+                                  onClick={() => handleRemoveMember(member.id)}
+                                  disabled={isRemovingMember === member.id}
+                                  className="text-red-600 hover:text-red-900 disabled:opacity-50"
+                                  title="Remove Member"
+                                >
+                                  {isRemovingMember === member.id ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="w-4 h-4" />
+                                  )}
+                                </button>
+                              </>
                             ) : (
-                              <Trash2 className="w-4 h-4" />
+                              <span className="text-gray-400 text-xs">Protected</span>
                             )}
-                          </button>
-                        </div>
-                      </td>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   ))
                 )}
@@ -534,6 +555,41 @@ const Members: React.FC<MembersProps> = ({ onBack }) => {
             </div>
 
             <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    First Name *
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                      <User className="h-4 w-4 text-gray-400" />
+                    </div>
+                    <input
+                      type="text"
+                      value={inviteMemberForm.firstName}
+                      onChange={(e) => setInviteMemberForm(prev => ({ ...prev, firstName: e.target.value }))}
+                      className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-transparent text-gray-900 placeholder:text-gray-500"
+                      placeholder="First name"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Last Name *
+                  </label>
+                  <input
+                    type="text"
+                    value={inviteMemberForm.lastName}
+                    onChange={(e) => setInviteMemberForm(prev => ({ ...prev, lastName: e.target.value }))}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-transparent text-gray-900 placeholder:text-gray-500"
+                    placeholder="Last name"
+                    required
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Email Address *
@@ -595,7 +651,7 @@ const Members: React.FC<MembersProps> = ({ onBack }) => {
               </button>
               <button
                 onClick={handleSendInvitation}
-                disabled={!inviteMemberForm.email || !inviteMemberForm.roleId}
+                disabled={!inviteMemberForm.firstName || !inviteMemberForm.lastName || !inviteMemberForm.email || !inviteMemberForm.roleId}
                 className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
               >
                 <UserPlus className="w-4 h-4" />

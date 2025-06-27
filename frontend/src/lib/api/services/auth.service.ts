@@ -85,7 +85,6 @@ export class AuthService {
       { refreshToken }
     )
 
-    // Update tokens
     if (response.data?.tokens) {
       apiClient.setToken(response.data.tokens.accessToken)
       apiClient.setRefreshToken(response.data.tokens.refreshToken)

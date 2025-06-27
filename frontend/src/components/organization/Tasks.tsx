@@ -10,13 +10,11 @@ interface TasksProps {
 const Tasks: React.FC<TasksProps> = ({ onBack }) => {
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Task Management</h1>
         <p className="text-gray-600 mt-1">Manage and organize your organization's tasks</p>
       </div>
 
-      {/* Tasks Content */}
       <div className="bg-white rounded-lg shadow-sm p-8">
         <div className="text-center">
           <CheckSquare className="w-16 h-16 text-gray-400 mx-auto mb-4" />

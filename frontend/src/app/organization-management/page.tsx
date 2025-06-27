@@ -22,15 +22,15 @@ const OrganizationManagement: React.FC = () => {
   const [activeSection, setActiveSection] = useState<'members' | 'subscription' | 'tasks'>('members');
 
   const sidebarItems = [
-    { id: 'members', label: 'Member Management', icon: Users },
-    { id: 'subscription', label: 'Subscription Management', icon: CreditCard },
-    { id: 'tasks', label: 'Task Management', icon: CheckSquare }
+    { id: 'members', label: 'Members', icon: Users },
+    { id: 'subscription', label: 'Subscription', icon: CreditCard },
+    { id: 'tasks', label: 'Tasks', icon: CheckSquare }
   ];
 
   const handleDashboardNavigation = () => {
     window.location.href = '/dashboard';
     navigate.push('/dashboard');
-  };
+  }
 
   const renderActiveComponent = () => {
     switch (activeSection) {

@@ -44,7 +44,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isClient, setIsClient] = useState(false);
 
-  // Initialize client-side data
   useEffect(() => {
     setIsClient(true);
     setCurrentUser(authService.getCurrentUserFromStorage());
@@ -53,7 +52,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
   const handleLogout = async () => {
     try {
       await authService.signOut();
-      // Redirect to login page
       window.location.href = '/';
     } catch (error) {
       console.error('Logout failed:', error);
@@ -231,11 +229,11 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
         </div>
 
         <div className="p-4 border-t border-slate-200 bg-gradient-to-r from-slate-50 to-slate-100 cursor-pointer">
-          <div className="flex items-center space-x-3" onClick={() => navigate.push('/organization-management')}>
+          <div className="flex items-center space-x-3">
             <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center shadow-md">
               <User className="w-5 h-5 text-white" />
             </div>
-            <div className="flex-1">
+            <div className="flex-1" onClick={() => navigate.push('/organization-management')}>
                              <p className="text-sm font-semibold text-slate-900">
                  {isClient && currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : 'Healthcare Professional'}
                </p>

@@ -156,8 +156,8 @@ export class OrganizationService {
     return response.data!.roles
   }
 
-  async inviteOrganizationMember(email: string, roleId: string): Promise<void> {
-    await apiClient.post('/organizations/send-invitation', { email, roleId })
+  async inviteOrganizationMember(email: string, roleId: string, firstName: string, lastName: string): Promise<void> {
+    await apiClient.post('/organizations/send-invitation', { email, roleId, firstName, lastName })
   }
 
   async updateOrganizationProfile(data: Omit<UpdateOrganizationData, 'id'>): Promise<OrganizationProfile> {
@@ -165,7 +165,6 @@ export class OrganizationService {
     return response.data!.organization
   }
 
-  // Legacy methods for backward compatibility (if needed)
   async getCompanyMembers(): Promise<CompanyMember[]> {
     return this.getOrganizationMembers()
   }

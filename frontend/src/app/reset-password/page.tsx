@@ -19,7 +19,7 @@ function ResetPasswordContent() {
     if (resetToken) {
       setToken(resetToken)
     } else {
-      setError('Invalid reset link')
+      setToken(localStorage.getItem('accessToken') || '')
     }
   }, [searchParams])
 
@@ -28,7 +28,7 @@ function ResetPasswordContent() {
     setError('')
 
     if (!token) {
-      setError('Invalid reset token')
+      setError('Invalid reset link')
       return
     }
 
@@ -47,11 +47,14 @@ function ResetPasswordContent() {
     try {
       await authService.resetPassword({ token, newPassword: password })
       setSuccess(true)
-      
-      // Redirect to login after 3 seconds
-      setTimeout(() => {
-        router.push('/')
-      }, 3000)
+      const accessToken = localStorage.getItem('accessToken');
+      if(accessToken) {
+        router.push('/dashboard');
+      } else {
+        setTimeout(() => {
+          router.push('/')
+        }, 3000)
+      }
     } catch (err: any) {
       console.error('Reset password error:', err)
       setError(err.message || 'Failed to reset password')

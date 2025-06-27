@@ -35,11 +35,11 @@ function AcceptInvitationContent() {
         setStatus('success')
         setOrganizationName(responseData.data.organization.name)
         setMessage(`Successfully joined ${responseData.data.organization.name}!`)
-        
-        // Redirect to dashboard after 3 seconds
-        setTimeout(() => {
-          router.push('/dashboard')
-        }, 3000)
+        const { tokens, user } = responseData.data;
+        apiClient.setToken(tokens.accessToken)
+        apiClient.setRefreshToken(tokens.refreshToken)
+        localStorage.setItem('user', JSON.stringify(user))
+        router.push('/reset-password')
       } else {
         setStatus('error')
         setMessage(responseData.message || 'Failed to accept invitation')

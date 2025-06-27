@@ -197,6 +197,7 @@ export interface Task {
   note?: string
   createdAt: string
   updatedAt: string
+  patientDob?: string
   taskType: {
     id: string
     name: string
@@ -240,6 +241,7 @@ export interface CreateTaskData {
   dueDate: string
   taskTagIds?: string[]
   note?: string
+  patientDob?: string
 }
 
 export interface UpdateTaskData {
@@ -251,6 +253,7 @@ export interface UpdateTaskData {
   dueDate?: string
   taskTagIds?: string[]
   note?: string
+  patientDob?: string
 }
 
 export interface TaskComment {
@@ -311,4 +314,72 @@ export interface PaginatedResponse<T> {
   page: number
   limit: number
   totalPages: number
+}
+
+export interface Comment {
+  id: string
+  description: string
+  fileUrl?: string
+  taskId: string
+  createdById: string
+  createdAt: string
+  updatedAt: string
+  createdBy: {
+    id: string
+    firstName: string
+    lastName: string
+    email: string
+    avatar?: string
+  }
+  task?: {
+    id: string
+    patientName: string
+    assignedTo?: {
+      id: string
+      firstName: string
+      lastName: string
+      email: string
+    }
+    assignedBy?: {
+      id: string
+      firstName: string
+      lastName: string
+      email: string
+    }
+  }
+}
+
+export interface CreateCommentData {
+  description: string
+  fileUrl?: string
+  taskId: string
+}
+
+export interface UpdateCommentData {
+  description?: string
+  fileUrl?: string
+}
+
+export interface GetCommentsQuery {
+  taskId?: string
+  userId?: string
+  page?: string
+  limit?: string
+  sortBy?: string
+  sortOrder?: 'asc' | 'desc'
+  search?: string
+}
+
+export interface Pagination {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+  hasNext: boolean
+  hasPrev: boolean
+}
+
+export interface GetCommentsResponse {
+  comments: Comment[]
+  pagination: Pagination
 }

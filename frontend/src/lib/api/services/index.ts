@@ -16,6 +16,12 @@ export type {
   TeamMember,
   InviteTeamMemberData,
   UpdateMemberRoleData,
+  Task,
+  TaskComment,
+  GetTasksQuery,
+  Comment,
+  GetCommentsQuery,
+  GetCommentsResponse,
 } from '../types'
 
 export type {
@@ -25,5 +31,8 @@ export type {
   UpdateOrganizationData,
   OrganizationProfile,
 } from './organization.service'
+export { TaskService } from './task.service'
+export { TaskMetaService } from './taskmeta.service'
+export { CommentService } from './comment.service'
 
 export { apiClient } from '../client'

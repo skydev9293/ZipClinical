@@ -6,6 +6,7 @@ import promptRoutes from './promptRoutes';
 import organizationRoutes from './organizationRoutes';
 import taskMetaRoutes from './taskMetaRoutes';
 import taskRoutes from './taskRoutes';
+import commentRoutes from './commentRoutes';
 
 const router = Router();
 
@@ -35,7 +36,8 @@ router.get('/status', (req, res) => {
       prompts: '/api/v1/prompts',
       organizations: '/api/v1/organizations',
       'task-meta': '/api/v1/task-meta',
-      tasks: '/api/v1/tasks'
+      tasks: '/api/v1/tasks',
+      comments: '/api/v1/comments'
     }
   });
 });
@@ -47,5 +49,6 @@ router.use('/prompts', promptRoutes);
 router.use('/organizations', organizationRoutes);
 router.use('/task-meta', taskMetaRoutes);
 router.use('/tasks', taskRoutes);
+router.use('/comments', commentRoutes);
 
 export default router;

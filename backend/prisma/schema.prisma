@@ -196,7 +196,7 @@ model Task {
   
   assignedToId String  @db.ObjectId
   assignedTo   User    @relation("AssignedToUser", fields: [assignedToId], references: [id])
-  
+  dob         DateTime?
   statusId    String     @db.ObjectId
   status      TaskStatus @relation(fields: [statusId], references: [id])
   

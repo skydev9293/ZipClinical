@@ -56,7 +56,7 @@ export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery
     limit = '10',
     sortBy = 'createdAt',
     sortOrder = 'desc',
-    isLab
+    isLab = 'false'
   } = req.query;
 
   const pageNum = parseInt(page);
@@ -65,20 +65,17 @@ export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery
 
   const where: any = {};
   
-  // Existing filters
   if (status) where.statusId = status;
   if (type) where.taskTypeId = type;
   if (assignedTo) where.assignedToId = assignedTo;
   if (assignedBy) where.assignedById = assignedBy;
   
-  // Lab/Non-lab filter
   if (isLab !== undefined) {
     where.taskType = {
       isLab: isLab === 'true'
     };
   }
 
-  // Search functionality
   if (search) {
     const searchTerm = search.trim();
     where.OR = [

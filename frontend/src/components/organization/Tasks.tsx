@@ -26,11 +26,10 @@ const TaskManagement: React.FC = () => {
   const [taskStatuses, setTaskStatuses] = useState<TaskStatus[]>([]);
   const [taskTypes, setTaskTypes] = useState<TaskType[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [activeTab, setActiveTab] = useState<TabType>('lab');
-  
+
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalTasks, setTotalTasks] = useState(0);
@@ -44,25 +43,23 @@ const TaskManagement: React.FC = () => {
   const currentUser = user ? JSON.parse(user) : null;
   const isOwner = currentUser?.role?.name === 'owner';
 
-  const filteredTaskStatuses = taskStatuses.filter(status => 
+  const filteredTaskStatuses = taskStatuses.filter(status =>
     activeTab === 'lab' ? status.isLab : !status.isLab
   );
-  
-  const filteredTaskTypes = taskTypes.filter(type => 
+
+  const filteredTaskTypes = taskTypes.filter(type =>
     activeTab === 'lab' ? type.isLab : !type.isLab
   );
 
   useEffect(() => {
     fetchData();
     fetchMetadata();
-  }, [currentPage, statusFilter, typeFilter, searchTerm, activeTab]);
+  }, [currentPage, statusFilter, typeFilter, activeTab]);
 
-  // Reset filters when switching tabs
   useEffect(() => {
     setStatusFilter('all');
     setTypeFilter('all');
     setCurrentPage(1);
-    setSearchTerm('');
   }, [activeTab]);
 
   const fetchData = async () => {
@@ -79,11 +76,9 @@ const TaskManagement: React.FC = () => {
       if (statusFilter !== 'all') {
         query.status = statusFilter;
       }
+
       if (typeFilter !== 'all') {
         query.type = typeFilter;
-      }
-      if (searchTerm.trim()) {
-        query.search = searchTerm.trim();
       }
 
       const response = await taskService.getTasks(query);
@@ -112,18 +107,13 @@ const TaskManagement: React.FC = () => {
     }
   };
 
-  const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchTerm(e.target.value);
-    setCurrentPage(1); // Reset to first page when searching
-  };
-
-  const handleStatusFilter = (status: string) => {
-    setStatusFilter(status);
+  const handleStatusFilter = (statusId: string) => {
+    setStatusFilter(statusId); 
     setCurrentPage(1);
   };
 
-  const handleTypeFilter = (type: string) => {
-    setTypeFilter(type);
+  const handleTypeFilter = (typeId: string) => {
+    setTypeFilter(typeId); 
     setCurrentPage(1);
   };
 
@@ -185,11 +175,11 @@ const TaskManagement: React.FC = () => {
   const hexToRgba = (hex: string, opacity: number = 0.1) => {
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
     if (!result) return `rgba(107, 114, 128, ${opacity})`; // fallback gray
-    
+
     const r = parseInt(result[1], 16);
     const g = parseInt(result[2], 16);
     const b = parseInt(result[3], 16);
-    
+
     return `rgba(${r}, ${g}, ${b}, ${opacity})`;
   };
 
@@ -215,22 +205,20 @@ const TaskManagement: React.FC = () => {
           <nav className="flex space-x-8 px-6" aria-label="Tabs">
             <button
               onClick={() => handleTabChange('lab')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
-                activeTab === 'lab'
+              className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'lab'
                   ? 'border-blue-500 text-blue-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
+                }`}
             >
               <FlaskConical className="w-4 h-4" />
               Lab Tasks
             </button>
             <button
               onClick={() => handleTabChange('non-lab')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
-                activeTab === 'non-lab'
+              className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'non-lab'
                   ? 'border-blue-500 text-blue-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
+                }`}
             >
               <ClipboardList className="w-4 h-4" />
               Non-Lab Tasks
@@ -244,21 +232,6 @@ const TaskManagement: React.FC = () => {
               {activeTab === 'lab' ? 'Lab Tasks' : 'Non-Lab Tasks'}
             </h2>
             <div className="flex items-center space-x-4">
-              {/* Search */}
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Search className="h-4 w-4 text-gray-400" />
-                </div>
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={handleSearch}
-                  placeholder="Search tasks..."
-                  className="pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 text-gray-900 placeholder:text-gray-500 w-64"
-                />
-              </div>
-
-              {/* Type Filter */}
               <select
                 value={typeFilter}
                 onChange={(e) => handleTypeFilter(e.target.value)}
@@ -266,13 +239,13 @@ const TaskManagement: React.FC = () => {
               >
                 <option value="all">All Types</option>
                 {filteredTaskTypes.map((type) => (
-                  <option key={type.id} value={type.name}>
+                  <option key={type.id} value={type.id}>
                     {type.name}
                   </option>
                 ))}
               </select>
 
-              {/* Status Filter */}
+              {/* Status Filter - Now uses ID as value */}
               <select
                 value={statusFilter}
                 onChange={(e) => handleStatusFilter(e.target.value)}
@@ -280,7 +253,7 @@ const TaskManagement: React.FC = () => {
               >
                 <option value="all">All Statuses</option>
                 {filteredTaskStatuses.map((status) => (
-                  <option key={status.id} value={status.name}>
+                  <option key={status.id} value={status.id}>
                     {status.name}
                   </option>
                 ))}
@@ -347,9 +320,9 @@ const TaskManagement: React.FC = () => {
                         {formatDate(task.createdAt)}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span 
+                        <span
                           className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
-                          style={{ 
+                          style={{
                             backgroundColor: task.taskType?.color ? hexToRgba(task.taskType.color, 0.15) : hexToRgba('#6B7280', 0.15),
                             color: task.taskType?.color || '#6B7280'
                           }}
@@ -380,9 +353,9 @@ const TaskManagement: React.FC = () => {
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span 
+                        <span
                           className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
-                          style={{ 
+                          style={{
                             backgroundColor: task.status?.color ? hexToRgba(task.status.color, 0.15) : hexToRgba('#6B7280', 0.15),
                             color: task.status?.color || '#6B7280'
                           }}
@@ -394,10 +367,10 @@ const TaskManagement: React.FC = () => {
                         <div className="flex flex-wrap gap-1">
                           {task.tags && task.tags.length > 0 ? (
                             task.tags.map((tag) => (
-                              <span 
+                              <span
                                 key={tag.id}
                                 className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium"
-                                style={{ 
+                                style={{
                                   backgroundColor: tag.color ? hexToRgba(tag.color, 0.15) : hexToRgba('#6B7280', 0.15),
                                   color: tag.color || '#6B7280'
                                 }}
@@ -450,7 +423,7 @@ const TaskManagement: React.FC = () => {
                   <ChevronLeft className="w-4 h-4" />
                   Previous
                 </button>
-                
+
                 <div className="flex items-center space-x-1">
                   {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
                     const page = i + 1;
@@ -458,11 +431,10 @@ const TaskManagement: React.FC = () => {
                       <button
                         key={page}
                         onClick={() => setCurrentPage(page)}
-                        className={`px-3 py-2 text-sm rounded-lg ${
-                          currentPage === page
+                        className={`px-3 py-2 text-sm rounded-lg ${currentPage === page
                             ? 'bg-blue-600 text-white'
                             : 'text-gray-600 hover:bg-gray-50'
-                        }`}
+                          }`}
                       >
                         {page}
                       </button>
@@ -498,12 +470,12 @@ const TaskManagement: React.FC = () => {
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
             <div className="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75" onClick={() => setShowDeleteConfirm(null)} />
-            
+
             <div className="inline-block w-full max-w-md p-6 my-8 overflow-hidden text-left align-middle transition-all transform bg-white shadow-xl rounded-lg">
               <div className="flex items-center justify-center w-12 h-12 mx-auto bg-red-100 rounded-full">
                 <Trash2 className="w-6 h-6 text-red-600" />
               </div>
-              
+
               <div className="mt-3 text-center">
                 <h3 className="text-lg font-medium text-gray-900">Delete Task</h3>
                 <div className="mt-2">

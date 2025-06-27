@@ -257,6 +257,64 @@ async function main() {
     console.log('  - User: user@zipclinical.com (password: password123)');
   }
 
+  // TODO: Add task management seed data after Prisma client regeneration
+  // Uncomment and run after: npx prisma generate
+
+  // // Create sample task statuses
+  // const taskStatuses = [
+  //   { name: 'To Do', color: '#6B7280', isActive: true },
+  //   { name: 'In Progress', color: '#3B82F6', isActive: true },
+  //   { name: 'Review', color: '#F59E0B', isActive: true },
+  //   { name: 'Completed', color: '#10B981', isActive: true },
+  //   { name: 'On Hold', color: '#EF4444', isActive: true }
+  // ];
+
+  // for (const statusData of taskStatuses) {
+  //   await prisma.taskStatus.upsert({
+  //     where: { name: statusData.name },
+  //     update: statusData,
+  //     create: statusData
+  //   });
+  //   console.log(`✓ Created/Updated task status: ${statusData.name}`);
+  // }
+
+  // // Create sample task types
+  // const taskTypes = [
+  //   { name: 'Medical Review', color: '#DC2626', isActive: true },
+  //   { name: 'Documentation', color: '#059669', isActive: true },
+  //   { name: 'Patient Follow-up', color: '#7C3AED', isActive: true },
+  //   { name: 'Lab Review', color: '#DB2777', isActive: true },
+  //   { name: 'Consultation', color: '#2563EB', isActive: true },
+  //   { name: 'Emergency', color: '#EA580C', isActive: true }
+  // ];
+
+  // for (const typeData of taskTypes) {
+  //   await prisma.taskType.upsert({
+  //     where: { name: typeData.name },
+  //     update: typeData,
+  //     create: typeData
+  //   });
+  //   console.log(`✓ Created/Updated task type: ${typeData.name}`);
+  // }
+
+  // // Create sample task templates
+  // const taskTags = [
+  //   { name: 'Standard Checkup', color: '#0891B2', isActive: true },
+  //   { name: 'Post-Op Follow-up', color: '#BE185D', isActive: true },
+  //   { name: 'Emergency Assessment', color: '#DC2626', isActive: true },
+  //   { name: 'Lab Results Review', color: '#059669', isActive: true },
+  //   { name: 'Specialist Referral', color: '#7C3AED', isActive: true }
+  // ];
+
+  // for (const templateData of taskTags) {
+  //   await prisma.taskTag.upsert({
+  //     where: { name: templateData.name },
+  //     update: templateData,
+  //     create: templateData
+  //   });
+  //   console.log(`✓ Created/Updated task template: ${templateData.name}`);
+  // }
+
   console.log('Database seeding completed!');
 }
 

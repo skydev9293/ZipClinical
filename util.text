@@ -1,0 +1,10 @@
+I am developing the task management feature for users (doctors)
+
+so user roles are admin, owner, user
+
+task fields are created date, task Type, patient name, assigned by, assigned to, due by, status, tags, and file_url
+
+
+also tasks have comments
+
+comments has text description and file attachment and task_id, created_by, created_at etc

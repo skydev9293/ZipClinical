@@ -11,6 +11,9 @@ import UserHistory from './pages/UserHistory';
 import Organizations from './pages/Organizations';
 import Users from './pages/Users';
 import CompanyManagement from './pages/CompanyManagement';
+import TaskStatuses from './pages/TaskStatuses';
+import TaskTypes from './pages/TaskTypes';
+import TaskTags from './pages/TaskTags';
 import Layout from './components/Layout';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -102,6 +105,36 @@ const App: React.FC = () => {
               <ProtectedRoute>
                 <Layout>
                   <CompanyManagement />
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/task-statuses" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <TaskStatuses />
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/task-types" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <TaskTypes />
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/task-tags" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <TaskTags />
                 </Layout>
               </ProtectedRoute>
             } 

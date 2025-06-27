@@ -38,7 +38,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
       userId: user.id,
       email: user.email,
       companyId: user.companyId || '',
-      organizationId: user.organizationId || undefined,
+      organizationId: user.organizationId || '',
       roleId: user.roleId,
       roleName: user.role.name,
       isAdmin: user.isAdmin,

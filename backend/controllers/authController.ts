@@ -388,7 +388,28 @@ const resetPassword = catchAsync(async (req: Request<{}, {}, ResetPasswordReques
   });
 
   if (!tokenRecord || tokenRecord.used || tokenRecord.type !== 'PASSWORD_RESET') {
-    return responseHandler.badRequest(res, 'Invalid or expired reset token');
+    const authHeader = req.headers.authorization;
+    const token = jwtService.extractTokenFromHeader(authHeader);
+
+    if (!token) {
+      res.status(401).json({
+        success: false,
+        message: 'Access token is required'
+      });
+      return;
+    }
+    const decoded = jwtService.verifyAccessToken(token);
+    const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
+    await prisma.user.update({
+      where: { id: decoded.userId },
+      data: {
+        password: hashedPassword,
+        resetToken: null,
+        resetTokenExpiry: null
+      }
+    });
+    responseHandler.success(res, MESSAGES.SUCCESS.PASSWORD_RESET);
+    return;  
   }
 
   const user = await prisma.user.findFirst({

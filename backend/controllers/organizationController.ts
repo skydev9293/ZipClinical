@@ -2,6 +2,9 @@ import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { responseHandler } from '../utils/response';
 import { catchAsync } from '../middlewares/errorHandler';
+import { AuthenticatedUser } from '../types/auth';
+import { jwtService } from '../utils/jwt';
+import { sendTeamInvitationEmail } from '../utils/email';
 
 const prisma = new PrismaClient();
 
@@ -14,6 +17,21 @@ interface CreateOrganizationRequest {
 interface UpdateOrganizationRequest extends CreateOrganizationRequest {
   id: string;
 }
+
+const getOrganizationProfile = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { organizationId } = req.user as AuthenticatedUser;
+  const organization = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      isActive: true,
+      createdAt: true,
+    }
+  })
+  responseHandler.success(res, 'Organization profile retrieved successfully', { organization });
+});
 
 const getAllOrganizations = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const organizations = await prisma.organization.findMany({
@@ -105,6 +123,8 @@ const createOrganization = catchAsync(async (req: Request<{}, {}, CreateOrganiza
 
   responseHandler.success(res, 'Organization created successfully', { organization });
 });
+
+
 
 const updateOrganization = catchAsync(async (req: Request<{}, {}, UpdateOrganizationRequest>, res: Response): Promise<void> => {
   const { id, ...updateData } = req.body;
@@ -199,7 +219,7 @@ const assignUsersToOrganization = catchAsync(async (req: Request, res: Response)
     where: {
       id: { in: userIds }
     },
-    data: {
+      data: {
       organizationId
     }
   });
@@ -208,17 +228,12 @@ const assignUsersToOrganization = catchAsync(async (req: Request, res: Response)
 });
 
 const getOrganizationMembers = catchAsync(async (req: Request, res: Response): Promise<void> => {
-  const { organizationId, roleName } = req.user!;
-
-  // Only organization owners can access member management
-  if (roleName !== 'owner') {
-    return responseHandler.forbidden(res, 'Only organization owners can manage members');
-  }
+  const { organizationId } = req.user!;
 
   const members = await prisma.user.findMany({
-    where: { 
+    where: {
       organizationId,
-      isActive: true 
+      isActive: true
     },
     select: {
       id: true,
@@ -347,7 +362,7 @@ const removeOrganizationMember = catchAsync(async (req: Request, res: Response):
 
   await prisma.user.update({
     where: { id: memberId },
-    data: { 
+    data: {
       isActive: false,
       email: `removed_${Date.now()}_${member.email}` // Prevent email conflicts
     }
@@ -358,11 +373,6 @@ const removeOrganizationMember = catchAsync(async (req: Request, res: Response):
 
 const getOrganizationRoles = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { roleName } = req.user!;
-
-  // Only organization owners can view roles
-  if (roleName !== 'owner') {
-    return responseHandler.forbidden(res, 'Only organization owners can view roles');
-  }
 
   const roles = await prisma.role.findMany({
     where: {
@@ -417,6 +427,196 @@ const updateOrganizationProfile = catchAsync(async (req: Request, res: Response)
   responseHandler.success(res, 'Organization profile updated successfully', { organization: updatedOrganization });
 });
 
+const sendOrganizationInvitation = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { email, roleId, firstName, lastName } = req.body;
+  const { organizationId, roleName, userId } = req.user!;
+
+  if (!email || !roleId) {
+    return responseHandler.badRequest(res, 'Email and roleId are required');
+  }
+
+  if (roleName !== 'owner') {
+    return responseHandler.forbidden(res, 'Only organization owners can send invitations');
+  }
+
+  const role = await prisma.role.findFirst({
+    where: {
+      id: roleId,
+      name: { in: ['owner', 'admin', 'user'] }
+    }
+  });
+
+  if (!role) {
+    return responseHandler.badRequest(res, 'Invalid role specified');
+  }
+
+  const organization = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: {
+      id: true,
+      name: true,
+      isActive: true
+    }
+  });
+
+  if (!organization || !organization.isActive) {
+    return responseHandler.badRequest(res, 'Organization not found or inactive');
+  }
+
+  let existingUser = await prisma.user.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      organizationId: true,
+      isActive: true,
+      firstName: true
+    }
+  });
+
+  if (existingUser) {
+    if (existingUser.organizationId) {
+      return responseHandler.badRequest(res, 'User is already part of an organization');
+    }
+    
+    const invitationToken = jwtService.generateRandomToken();
+    const expiryDate = new Date();
+    expiryDate.setDate(expiryDate.getDate() + 7); // 7 days expiry
+
+    await prisma.user.update({
+      where: { email },
+      data: {
+        resetToken: invitationToken,
+        resetTokenExpiry: expiryDate,
+        roleId: roleId
+      }
+    });
+
+    const inviter = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { firstName: true, lastName: true }
+    });
+
+    const inviterName = `${inviter?.firstName} ${inviter?.lastName}`;
+
+    await sendTeamInvitationEmail(
+      email,
+      inviterName,
+      organization.name,
+      invitationToken,
+      organizationId
+    );
+
+    return responseHandler.success(res, 'Invitation sent successfully', {
+      email,
+      organization: organization.name,
+      role: role.displayName
+    });
+  }
+
+  const invitationToken = jwtService.generateRandomToken();
+  const expiryDate = new Date();
+  expiryDate.setDate(expiryDate.getDate() + 7);
+
+  await prisma.user.create({
+    data: {
+      email,
+      firstName: firstName || '', 
+      lastName: lastName || '',
+      password: null, 
+      roleId: roleId,
+      resetToken: invitationToken,
+      resetTokenExpiry: expiryDate,
+      isActive: false, 
+      emailVerified: false,
+      organizationId
+    }
+  });
+
+  const inviter = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { firstName: true, lastName: true }
+  });
+
+  const inviterName = `${inviter?.firstName} ${inviter?.lastName}`;
+
+  await sendTeamInvitationEmail(
+    email,
+    inviterName,
+    organization.name,
+    invitationToken,
+    organizationId
+  );
+
+  responseHandler.success(res, 'Invitation sent successfully', {
+    email,
+    organization: organization.name,
+    role: role.displayName
+  });
+});
+
+const acceptOrganizationInvitation = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { token, organizationId } = req.body;
+  if (!token || !organizationId) {
+    return responseHandler.badRequest(res, 'Token and organization ID are required');
+  }
+  const user = await prisma.user.findFirst({
+    where: {
+      resetToken: token,
+      resetTokenExpiry: {
+        gte: new Date()
+      }
+    },
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      organizationId: true,
+      roleId: true,
+      role: {
+        select: {
+          name: true
+        }
+      }
+    }
+  });
+  if (!user) {
+    return responseHandler.badRequest(res, 'Invalid or expired invitation token');
+  }
+
+  const organization = await prisma.organization.findUnique({
+    where: { id: organizationId }
+  });
+
+  if (!organization) {
+    return responseHandler.notFound(res, 'Organization not found');
+  }
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      organizationId,
+      isActive: true,
+      emailVerified: true
+    }
+  });
+
+  const tokenPayload = {
+    userId: user.id,
+    email: user.email,
+    organizationId: user.organizationId || undefined,
+    roleId: user.roleId,
+    roleName: user.role.name
+  };
+
+  const tokens = jwtService.generateTokenPair(tokenPayload);
+
+  responseHandler.success(res, 'Successfully joined organization', {
+    user,
+    tokens,
+    organization
+  });
+});
+
 export {
   getAllOrganizations,
   getOrganizationById,
@@ -429,5 +629,8 @@ export {
   updateOrganizationMemberRole,
   removeOrganizationMember,
   getOrganizationRoles,
-  updateOrganizationProfile
+  updateOrganizationProfile,
+  getOrganizationProfile,
+  sendOrganizationInvitation,
+  acceptOrganizationInvitation
 }; 

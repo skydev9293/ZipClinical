@@ -188,7 +188,7 @@ export interface RequestUser {
 export interface Task {
   id: string
   patientName: string
-  fileUrl?: string
+  fileUrls?: string[]
   taskTypeId: string
   assignedById: string
   assignedToId: string
@@ -201,6 +201,7 @@ export interface Task {
     id: string
     name: string
     color: string
+    isLab: boolean
   }
   status: {
     id: string
@@ -283,6 +284,7 @@ export interface GetTasksQuery {
   sortBy?: string
   sortOrder?: 'asc' | 'desc'
   search?: string
+  isLab?: boolean
 }
 
 export interface TaskStats {

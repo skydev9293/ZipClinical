@@ -42,7 +42,7 @@ const AIAssistantPlatform: React.FC = () => {
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [type, setType] = useState<number>(1); // 1 for Advanced AI, 0 for Smart AI
+  const [type, setType] = useState<number>(1);
   const [showChat, setShowChat] = useState<boolean>(false);
   const [categoryVisibility, setCategoryVisibility] = useState<CategoryVisibility>({});
 
@@ -53,14 +53,12 @@ const AIAssistantPlatform: React.FC = () => {
     fetchPromptCategories();
   }, []);
 
-  // Initialize category visibility when promptCategories change
   useEffect(() => {
     if (promptCategories.length > 0) {
       const savedVisibility = localStorage.getItem('categoryVisibility');
       if (savedVisibility) {
         setCategoryVisibility(JSON.parse(savedVisibility));
       } else {
-        // Default all categories to visible
         const defaultVisibility: CategoryVisibility = {};
         promptCategories.forEach(category => {
           defaultVisibility[category.category] = true;
@@ -92,7 +90,6 @@ const AIAssistantPlatform: React.FC = () => {
       const promptTree = await openaiService.getPromptsTree();
       setPromptCategories(promptTree);
 
-      // Auto-select first category by default
       if (promptTree.length > 0 && !selectedCategory) {
         setSelectedCategory(promptTree[0].category);
       }
@@ -120,7 +117,6 @@ const AIAssistantPlatform: React.FC = () => {
     try {
       setError(null);
       
-      // Save current conversation before switching if there are messages
       if (selectedPrompt && messages.length > 0) {
         ConversationHistoryManager.saveConversation(selectedPrompt.id, messages);
       }
@@ -129,18 +125,15 @@ const AIAssistantPlatform: React.FC = () => {
       setSelectedPrompt(promptData);
       setShowChat(true);
 
-      // Load conversation history for the new prompt
       const conversationHistory = ConversationHistoryManager.loadConversation(promptId);
       setMessages(conversationHistory);
       
-      // Clear current input and files when switching prompts
       setInputValue('');
       setAttachedFiles([]);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
 
-      // Update usage count
       setPromptCategories(prev =>
         prev.map(category => ({
           ...category,
@@ -285,7 +278,6 @@ const AIAssistantPlatform: React.FC = () => {
       const shouldExtractCodes = !selectedPrompt.title.toLowerCase().includes('copilot');
 
       if (shouldExtractCodes) {
-        // Mark as extracting codes and extract them
         setMessages(prev => prev.map(msg =>
           msg.id === aiMessageId
             ? { ...msg, isStreaming: false, isExtractingCodes: true }
@@ -308,7 +300,6 @@ const AIAssistantPlatform: React.FC = () => {
           ));
         }
       } else {
-        // Just mark as finished without extracting codes
         setMessages(prev => prev.map(msg =>
           msg.id === aiMessageId
             ? { ...msg, isStreaming: false }
@@ -339,7 +330,6 @@ const AIAssistantPlatform: React.FC = () => {
 
       if (error.name !== 'AbortError') {
         try {
-          // Prepare conversation history for retry
           const retryConversationHistory = ConversationHistoryManager.formatConversationForAPI(messages);
           
           const retryResponse = await openaiService.generateReportWithRetry(
@@ -352,7 +342,6 @@ const AIAssistantPlatform: React.FC = () => {
             currentFiles.map(chatFile => chatFile.file),
           );
 
-          // For retry, codes are extracted by backend, but check if we should use them
           const shouldUseExtractedCodes = !selectedPrompt.title.toLowerCase().includes('copilot');
           const extractedCodes = shouldUseExtractedCodes ? retryResponse.extractedCodes : undefined;
           setMessages(prev => prev.map(msg =>
@@ -374,9 +363,7 @@ const AIAssistantPlatform: React.FC = () => {
       setIsGenerating(false);
       abortControllerRef.current = null;
       
-      // Save conversation after generating response
       if (selectedPrompt) {
-        // Use a timeout to ensure all state updates are complete
         setTimeout(() => {
           setMessages(currentMessages => {
             ConversationHistoryManager.saveConversation(selectedPrompt.id, currentMessages);
@@ -425,25 +412,21 @@ const AIAssistantPlatform: React.FC = () => {
     setAttachedFiles([]);
     setInputValue('');
     
-    // Clean up any existing thumbnails
     attachedFiles.forEach(file => {
       if (file.thumbnail) {
         URL.revokeObjectURL(file.thumbnail);
       }
     });
     
-    // Clear file input
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
     
-    // Stop any ongoing generation
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       setIsGenerating(false);
     }
     
-    // Clear conversation from localStorage
     if (selectedPrompt) {
       ConversationHistoryManager.clearConversation(selectedPrompt.id);
     }
@@ -451,12 +434,10 @@ const AIAssistantPlatform: React.FC = () => {
 
   useEffect(() => {
     return () => {
-      // Save current conversation before unmounting
       if (selectedPrompt && messages.length > 0) {
         ConversationHistoryManager.saveConversation(selectedPrompt.id, messages);
       }
       
-      // Clean up thumbnails
       attachedFiles.forEach(file => {
         if (file.thumbnail) {
           URL.revokeObjectURL(file.thumbnail);
@@ -465,12 +446,11 @@ const AIAssistantPlatform: React.FC = () => {
     };
   }, [selectedPrompt, messages, attachedFiles]);
 
-  // Auto-save conversation periodically when messages change
   useEffect(() => {
     if (selectedPrompt && messages.length > 0) {
       const timeoutId = setTimeout(() => {
         ConversationHistoryManager.saveConversation(selectedPrompt.id, messages);
-      }, 1000); // Save after 1 second of inactivity
+      }, 1000);
 
       return () => clearTimeout(timeoutId);
     }
@@ -494,7 +474,6 @@ const AIAssistantPlatform: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile menu button */}
       <button
         onClick={() => setSidebarOpen(!sidebarOpen)}
         className="fixed top-4 left-4 z-50 lg:hidden bg-white rounded-xl p-3 shadow-lg border border-slate-200 hover:bg-slate-50 transition-colors"

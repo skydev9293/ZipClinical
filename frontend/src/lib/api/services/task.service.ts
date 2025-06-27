@@ -23,6 +23,7 @@ export class TaskService {
     if (query?.limit) params.append('limit', query.limit.toString())
     if (query?.sortBy) params.append('sortBy', query.sortBy)
     if (query?.sortOrder) params.append('sortOrder', query.sortOrder)
+    if (query?.isLab !== undefined) params.append('isLab', query.isLab.toString())
 
     const queryString = params.toString()
     const response = await apiClient.get<{

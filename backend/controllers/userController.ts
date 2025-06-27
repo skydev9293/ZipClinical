@@ -24,6 +24,14 @@ interface UpdateEmailRequest {
   password: string;
 }
 
+const deleteUser = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const userId = req.params.id;
+  await prisma.user.delete({
+    where: { id: userId }
+  });
+  responseHandler.success(res, 'User deleted successfully');
+});
+
 const getOneUser = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const userId = req.params.id;
   const user = await prisma.user.findUnique({
@@ -240,5 +248,6 @@ export {
   deleteAccount,
   getUsers,
   getOneUser,
-  updateUser
+  updateUser,
+  deleteUser
 };

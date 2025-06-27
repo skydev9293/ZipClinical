@@ -42,6 +42,11 @@ model User {
   
   apiUsage          ApiUsage[]
   
+  // Task relationships
+  tasksAssigned     Task[]   @relation("AssignedToUser")
+  tasksCreated      Task[]   @relation("AssignedByUser")
+  comments          Comment[]
+  
   @@map("users")
 }
 
@@ -175,6 +180,110 @@ model PromptOrganization {
   
   @@unique([promptId, organizationId])
   @@map("prompt_organizations")
+}
+
+model Task {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  patientName String
+  fileUrls    String[] @default([])
+  note        String?
+  isLab       Boolean  @default(false)
+  taskTypeId  String   @db.ObjectId
+  taskType    TaskType @relation(fields: [taskTypeId], references: [id])
+  
+  assignedById String  @db.ObjectId
+  assignedBy   User    @relation("AssignedByUser", fields: [assignedById], references: [id])
+  
+  assignedToId String  @db.ObjectId
+  assignedTo   User    @relation("AssignedToUser", fields: [assignedToId], references: [id])
+  
+  statusId    String     @db.ObjectId
+  status      TaskStatus @relation(fields: [statusId], references: [id])
+  
+  taskTags    TaskTaskTag[]
+  
+  comments    Comment[]
+  
+  dueDate     DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("tasks")
+}
+
+model Comment {
+  id          String  @id @default(auto()) @map("_id") @db.ObjectId
+  description String
+  fileUrl     String?
+  
+  taskId      String  @db.ObjectId
+  task        Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  createdById String  @db.ObjectId
+  createdBy   User    @relation(fields: [createdById], references: [id])
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("comments")
+}
+
+model TaskStatus {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  name      String   @unique
+  color     String   // Hex color code
+  isActive  Boolean  @default(true)
+  isLab     Boolean  @default(false)
+  
+  tasks     Task[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("task_statuses")
+}
+
+model TaskType {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  name      String   @unique
+  color     String   // Hex color code
+  isActive  Boolean  @default(true)
+  isLab     Boolean  @default(false)
+  tasks     Task[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("task_types")
+}
+
+model TaskTag {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  name      String   @unique
+  color     String   // Hex color code
+  isActive  Boolean  @default(true)
+  
+  taskTags  TaskTaskTag[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("task_tags")
+}
+
+model TaskTaskTag {
+  id        String  @id @default(auto()) @map("_id") @db.ObjectId
+  
+  taskId    String  @db.ObjectId
+  task      Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  taskTagId String  @db.ObjectId
+  taskTag   TaskTag @relation(fields: [taskTagId], references: [id], onDelete: Cascade)
+  
+  createdAt DateTime @default(now())
+  
+  @@unique([taskId, taskTagId])
+  @@map("task_task_tags")
 }
 
 enum TokenType {

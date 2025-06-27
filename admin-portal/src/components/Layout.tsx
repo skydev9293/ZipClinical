@@ -15,7 +15,10 @@ import {
   Building,
   UserCheck,
   BarChart3,
-  Building2
+  Building2,
+  Tag,
+  Layout as LayoutIcon,
+  CheckSquare
 } from 'lucide-react';
 
 interface LayoutProps {
@@ -38,8 +41,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     { name: 'Prompts', href: '/prompts', icon: FileText },
     { name: 'Organizations', href: '/organizations', icon: Building },
     ...(isOwner ? [{ name: 'Company Management', href: '/company-management', icon: Building2 }] : []),
-    { name: 'Roles', href: '/roles', icon: UserCheck },
-    { name: 'Settings', href: '/settings', icon: Settings },
+    { name: 'Task Statuses', href: '/task-statuses', icon: CheckSquare },
+    { name: 'Task Types', href: '/task-types', icon: Tag },
+    { name: 'Task Tags', href: '/task-tags', icon: LayoutIcon },
+    // { name: 'Roles', href: '/roles', icon: UserCheck },
+    // { name: 'Settings', href: '/settings', icon: Settings },
   ];
 
   const handleLogout = () => {

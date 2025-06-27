@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import authRoutes from './authRoutes';
 import userRoutes from './userRoutes';
-import companyRoutes from './companyRoutes';
 import openaiRoutes from './openaiRoutes';
 import promptRoutes from './promptRoutes';
 import organizationRoutes from './organizationRoutes';
+import taskMetaRoutes from './taskMetaRoutes';
+import taskRoutes from './taskRoutes';
 
 const router = Router();
 
@@ -32,16 +33,19 @@ router.get('/status', (req, res) => {
       company: '/api/v1/company',
       openai: '/api/v1/openai',
       prompts: '/api/v1/prompts',
-      organizations: '/api/v1/organizations'
+      organizations: '/api/v1/organizations',
+      'task-meta': '/api/v1/task-meta',
+      tasks: '/api/v1/tasks'
     }
   });
 });
 
 router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
-router.use('/company', companyRoutes);
 router.use('/openai', openaiRoutes);
 router.use('/prompts', promptRoutes);
 router.use('/organizations', organizationRoutes);
+router.use('/task-meta', taskMetaRoutes);
+router.use('/tasks', taskRoutes);
 
 export default router;

@@ -95,20 +95,21 @@ export const sendPasswordResetEmail = async (email, firstName, resetToken) => {
 export const sendTeamInvitationEmail = async (
   email: string,
   inviterName: string,
-  companyName: string,
-  token: string
+  organizationName: string,
+  token: string,
+  organizationId: string
 ): Promise<void> => {
-  const invitationUrl = `${process.env.FRONTEND_URL}/accept-invitation?token=${token}`;
+  const invitationUrl = `${process.env.FRONTEND_URL}/accept-invitation?token=${token}&organizationId=${organizationId}`;
   
   const emailData = {
     from: FROM_EMAIL,
     to: email,
-    subject: `You're invited to join ${companyName}`,
+    subject: `You're invited to join ${organizationName}`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2>Team Invitation</h2>
+        <h2>Organization Invitation</h2>
         <p>Hi there!</p>
-        <p>${inviterName} has invited you to join <strong>${companyName}</strong> on our platform.</p>
+        <p>${inviterName} has invited you to join <strong>${organizationName}</strong> on our platform.</p>
         <div style="text-align: center; margin: 30px 0;">
           <a href="${invitationUrl}" 
              style="background-color: #28a745; color: white; padding: 12px 24px; 
@@ -121,7 +122,7 @@ export const sendTeamInvitationEmail = async (
         <p>This invitation will expire in 7 days.</p>
         <hr>
         <p style="color: #666; font-size: 12px;">
-          If you don't want to join this team, please ignore this email.
+          If you don't want to join this organization, please ignore this email.
         </p>
       </div>
     `
@@ -129,9 +130,9 @@ export const sendTeamInvitationEmail = async (
 
   try {
     await mg.messages.create(DOMAIN, emailData);
-    logger.info('Team invitation email sent successfully');
+    logger.info('Organization invitation email sent successfully');
   } catch (error) {
-    logger.error('Failed to send team invitation email', { error });
+    logger.error('Failed to send organization invitation email', { error });
     throw error;
   }
 };

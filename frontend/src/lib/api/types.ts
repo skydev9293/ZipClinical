@@ -184,3 +184,129 @@ export interface RequestUser {
   isAdmin: boolean
   permissions: Record<string, boolean>
 }
+// Task-related types
+export interface Task {
+  id: string
+  patientName: string
+  fileUrl?: string
+  taskTypeId: string
+  assignedById: string
+  assignedToId: string
+  statusId: string
+  dueDate: string
+  note?: string
+  createdAt: string
+  updatedAt: string
+  taskType: {
+    id: string
+    name: string
+    color: string
+  }
+  status: {
+    id: string
+    name: string
+    color: string
+  }
+  assignedBy: {
+    id: string
+    firstName: string
+    lastName: string
+    email: string
+  }
+  assignedTo: {
+    id: string
+    firstName: string
+    lastName: string
+    email: string
+  }
+  tags: {
+    id: string
+    name: string
+    color: string
+  }[]
+  comments?: TaskComment[]
+  _count?: {
+    comments: number
+  }
+}
+
+export interface CreateTaskData {
+  patientName: string
+  fileUrl?: string
+  taskTypeId: string
+  assignedToId: string
+  statusId: string
+  dueDate: string
+  taskTagIds?: string[]
+  note?: string
+}
+
+export interface UpdateTaskData {
+  patientName?: string
+  fileUrl?: string
+  taskTypeId?: string
+  assignedToId?: string
+  statusId?: string
+  dueDate?: string
+  taskTagIds?: string[]
+  note?: string
+}
+
+export interface TaskComment {
+  id: string
+  description: string
+  fileUrl?: string
+  taskId: string
+  createdById: string
+  createdAt: string
+  updatedAt: string
+  createdBy: {
+    id: string
+    firstName: string
+    lastName: string
+    email: string
+  }
+}
+
+export interface CreateCommentData {
+  description: string
+  fileUrl?: string
+}
+
+export interface GetTasksQuery {
+  status?: string
+  type?: string
+  assignedTo?: string
+  assignedBy?: string
+  page?: number
+  limit?: number
+  sortBy?: string
+  sortOrder?: 'asc' | 'desc'
+  search?: string
+}
+
+export interface TaskStats {
+  totalTasks: number
+  myTasks: number
+  completedTasks: number
+  overdueTasks: number
+  tasksByStatus: {
+    name: string
+    color: string
+    count: number
+  }[]
+  tasksByType: {
+    name: string
+    color: string
+    count: number
+  }[]
+  recentTasks: Task[]
+}
+
+export interface PaginatedResponse<T> {
+  items: T[]
+  total: number
+  page: number
+  limit: number
+  totalPages: number
+}

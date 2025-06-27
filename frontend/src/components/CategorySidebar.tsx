@@ -237,7 +237,7 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                              <p className="text-sm font-semibold text-slate-900">
                  {isClient && currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : 'Healthcare Professional'}
                </p>
-              <p className="text-xs text-slate-500">Premium Access</p>
+              <p className="text-xs text-slate-500">Account Management</p>
             </div>
             <button 
               onClick={handleLogout}

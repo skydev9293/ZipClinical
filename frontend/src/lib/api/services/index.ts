@@ -18,7 +18,6 @@ export type {
   UpdateMemberRoleData,
 } from '../types'
 
-// Export organization service types
 export type {
   CompanyMember,
   CompanyRole,

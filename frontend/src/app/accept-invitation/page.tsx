@@ -2,27 +2,57 @@
 
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { authService } from '@/lib/api/services'
+import { apiClient } from '@/lib/api/client'
 
 function AcceptInvitationContent() {
   const [status, setStatus] = useState<'loading' | 'success' | 'error' | 'expired'>('loading')
   const [message, setMessage] = useState('')
-  const [invitationData, setInvitationData] = useState<any>(null)
+  const [organizationName, setOrganizationName] = useState('')
   const router = useRouter()
   const searchParams = useSearchParams()
 
   useEffect(() => {
     const token = searchParams.get('token')
-    if (token) {
-      // For now, we'll show a simple redirect to sign up
-      // In a full implementation, you'd validate the invitation token
-      setStatus('success')
-      setMessage('Please sign up or sign in to join the team')
+    const organizationId = searchParams.get('organizationId')
+    
+    if (token && organizationId) {
+      acceptInvitation(token, organizationId)
     } else {
       setStatus('error')
-      setMessage('Invalid invitation link')
+      setMessage('Invalid invitation link - missing token or organization ID')
     }
   }, [searchParams])
+
+  const acceptInvitation = async (token: string, organizationId: string) => {
+    try {
+      const response = await apiClient.post('/organizations/accept-invitation', {
+        token,
+        organizationId
+      })
+
+      const responseData = response as any
+      if (responseData.success) {
+        setStatus('success')
+        setOrganizationName(responseData.data.organization.name)
+        setMessage(`Successfully joined ${responseData.data.organization.name}!`)
+        
+        // Redirect to dashboard after 3 seconds
+        setTimeout(() => {
+          router.push('/dashboard')
+        }, 3000)
+      } else {
+        setStatus('error')
+        setMessage(responseData.message || 'Failed to accept invitation')
+      }
+    } catch (error: any) {
+      setStatus('error')
+      if (error.response?.data?.message) {
+        setMessage(error.response.data.message)
+      } else {
+        setMessage('Invalid or expired invitation token')
+      }
+    }
+  }
 
   const handleSignUp = () => {
     router.push('/')
@@ -79,31 +109,22 @@ function AcceptInvitationContent() {
             {status === 'success' && (
               <div className="space-y-4">
                 <p className="text-white/80 text-center text-sm">
-                  You've been invited to join a team! Please sign up for a new account or sign in with your existing account to continue.
+                  You are now a member of <strong>{organizationName}</strong>. You will be redirected to your dashboard in a few seconds.
                 </p>
                 
-                <div className="space-y-3">
-                  <button
-                    onClick={handleSignUp}
-                    className="w-full py-3 px-4 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white font-semibold rounded-lg transition-all duration-200 shadow-lg hover:shadow-xl"
-                  >
-                    Create New Account
-                  </button>
-                  
-                  <button
-                    onClick={handleSignIn}
-                    className="w-full py-3 px-4 text-white border border-white/20 hover:border-white/40 hover:bg-white/5 rounded-lg transition-all duration-200"
-                  >
-                    Sign In to Existing Account
-                  </button>
-                </div>
+                <button
+                  onClick={() => router.push('/dashboard')}
+                  className="w-full py-3 px-4 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white font-semibold rounded-lg transition-all duration-200 shadow-lg hover:shadow-xl"
+                >
+                  Go to Dashboard
+                </button>
               </div>
             )}
 
             {(status === 'error' || status === 'expired') && (
               <div className="text-center">
                 <p className="text-white/60 text-sm mb-6">
-                  The invitation link appears to be invalid or has expired. Please contact your team administrator for a new invitation.
+                  Please contact your organization administrator for a new invitation if you continue to experience issues.
                 </p>
                 
                 <button

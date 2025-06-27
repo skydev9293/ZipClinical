@@ -19,7 +19,6 @@ const router = Router();
 
 router.use(authenticate);
 
-// Admin routes for organization management
 router.get('/', getAllOrganizations);
 router.get('/:id', getOrganizationById);
 router.post('/', authorize('admin'), createOrganization);
@@ -28,7 +27,6 @@ router.delete('/:id', authorize('admin'), deleteOrganization);
 router.put('/toggle-status', authorize('admin'), toggleOrganizationStatus);
 router.put('/assign-users', assignUsersToOrganization);
 
-// Organization owner routes for member management
 router.get('/my/members', authorize('owner'), getOrganizationMembers);
 router.put('/my/members/role', authorize('owner'), updateOrganizationMemberRole);
 router.delete('/my/members/:memberId', authorize('owner'), removeOrganizationMember);

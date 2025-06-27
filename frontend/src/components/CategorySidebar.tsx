@@ -230,7 +230,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
           )}
         </div>
 
-        {/* User Section */}
         <div className="p-4 border-t border-slate-200 bg-gradient-to-r from-slate-50 to-slate-100 cursor-pointer">
           <div className="flex items-center space-x-3" onClick={() => navigate.push('/organization-management')}>
             <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center shadow-md">

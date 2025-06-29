@@ -26,10 +26,8 @@ function VerifyEmailContent() {
     try {
       const response = await authService.verifyEmail({ token })
       setStatus('success')
-      
-      // Check if auto-signin data is provided
+
       if (response?.autoSignIn && response?.tokens) {
-        // Store tokens and redirect to dashboard
         localStorage.setItem('accessToken', response.tokens.accessToken)
         localStorage.setItem('refreshToken', response.tokens.refreshToken)
         localStorage.setItem('user', JSON.stringify(response.user))
@@ -42,7 +40,6 @@ function VerifyEmailContent() {
       } else {
         setMessage('Email verified successfully! You can now sign in.')
         
-        // Redirect to login page after 3 seconds
         setTimeout(() => {
           router.push('/')
         }, 3000)

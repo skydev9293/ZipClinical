@@ -182,10 +182,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
       newErrors.statusId = 'Status is required';
     }
 
-    if (!formData.dueDate) {
-      newErrors.dueDate = 'Due date is required';
-    }
-
     if (formData.patientDob && new Date(formData.patientDob) > new Date()) {
       newErrors.patientDob = 'Date of birth cannot be in the future';
     }
@@ -491,7 +487,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700">
-                    Due Date *
+                    Due Date
                   </label>
                   <div className="mt-1 relative">
                     <input
@@ -587,7 +583,25 @@ const TaskModal: React.FC<TaskModalProps> = ({
                   </div>
                 </div>
 
-                <div className="sm:col-span-2">
+                
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700">
+                  Note
+                </label>
+                <div className="mt-1">
+                  <textarea
+                    value={formData.note}
+                    onChange={(e) => handleInputChange('note', e.target.value)}
+                    rows={4}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500"
+                    placeholder="Add any additional notes..."
+                  />
+                </div>
+              </div>
+              <div>
+              <div className="sm:col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Attachments
                   </label>
@@ -716,45 +730,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
                       </div>
                     </div>
                   )}
-                </div>
-              </div>
-
-              {taskTags.length > 0 && (
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Tags
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {taskTags.map((tag) => (
-                      <button
-                        key={tag.id}
-                        type="button"
-                        onClick={() => handleTagToggle(tag.id)}
-                        className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium border ${formData.taskTagIds.includes(tag.id)
-                          ? 'bg-blue-100 text-blue-800 border-blue-200'
-                          : 'bg-gray-100 text-gray-700 border-gray-200 hover:bg-gray-200'
-                          }`}
-                      >
-                        <Tag className="w-3 h-3 mr-1" />
-                        {tag.name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  Note
-                </label>
-                <div className="mt-1">
-                  <textarea
-                    value={formData.note}
-                    onChange={(e) => handleInputChange('note', e.target.value)}
-                    rows={4}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500"
-                    placeholder="Add any additional notes..."
-                  />
                 </div>
               </div>
 

@@ -5,11 +5,16 @@ import {
   X,
   Tag,
   AlertCircle,
-  Loader2
+  Loader2,
+  Upload,
+  File,
+  Trash2,
+  Eye
 } from 'lucide-react';
 import { Task, CreateTaskData, UpdateTaskData } from '@/lib/api/types';
 import { TaskStatus, TaskType, TaskTag, taskMetaService } from '@/lib/api/services/taskmeta.service';
 import { taskService } from '@/lib/api/services/task.service';
+import { fileService } from '@/lib/api/services/file.service';
 import { useNotification } from '../NotificationContainer';
 import { CompanyMember, organizationService } from '@/lib/api/services/organization.service';
 
@@ -30,7 +35,8 @@ interface FormData {
   dueDate: string;
   note: string;
   taskTagIds: string[];
-  fileUrl: string;
+  attachedFiles: File[];
+  fileUrls: string[];
 }
 
 const TaskModal: React.FC<TaskModalProps> = ({
@@ -59,7 +65,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
     dueDate: '',
     note: '',
     taskTagIds: [],
-    fileUrl: ''
+    attachedFiles: [],
+    fileUrls: []
   });
 
   const isEditMode = !!task;
@@ -123,7 +130,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
       dueDate: task.dueDate ? formatDateForInput(task.dueDate) : '',
       note: task.note || '',
       taskTagIds: task.tags?.map(tag => tag.id) || [],
-      fileUrl: task.fileUrls?.[0] || ''
+      attachedFiles: [],
+      fileUrls: task.fileUrls || []
     });
   };
 
@@ -137,7 +145,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
       dueDate: '',
       note: '',
       taskTagIds: [],
-      fileUrl: ''
+      attachedFiles: [],
+      fileUrls: []
     });
     setErrors({});
   };
@@ -187,6 +196,14 @@ const TaskModal: React.FC<TaskModalProps> = ({
 
     setIsLoading(true);
     try {
+      // First, upload any new files
+      let allFileUrls = [...formData.fileUrls];
+      
+      if (formData.attachedFiles.length > 0) {
+        const uploadResponse = await fileService.uploadFiles(formData.attachedFiles);
+        allFileUrls = [...allFileUrls, ...uploadResponse.fileUrls];
+      }
+
       if (isEditMode) {
         const updateData: UpdateTaskData = {
           patientName: formData.patientName,
@@ -197,9 +214,9 @@ const TaskModal: React.FC<TaskModalProps> = ({
           dueDate: formData.dueDate,
           note: formData.note || undefined,
           taskTagIds: formData.taskTagIds.length > 0 ? formData.taskTagIds : undefined,
-          fileUrl: formData.fileUrl || undefined
+          fileUrls: allFileUrls.length > 0 ? allFileUrls : undefined
         };
-
+  
         await taskService.updateTask(task!.id, updateData);
         addNotification({
           type: 'success',
@@ -216,7 +233,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
           dueDate: formData.dueDate,
           note: formData.note || undefined,
           taskTagIds: formData.taskTagIds.length > 0 ? formData.taskTagIds : undefined,
-          fileUrl: formData.fileUrl || undefined
+          fileUrls: allFileUrls.length > 0 ? allFileUrls : undefined
         };
 
         await taskService.createTask(createData);
@@ -262,6 +279,75 @@ const TaskModal: React.FC<TaskModalProps> = ({
       : [...currentTags, tagId];
 
     handleInputChange('taskTagIds', newTags);
+  };
+
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (!files) return;
+
+    const validFiles: File[] = [];
+    const errors: string[] = [];
+
+    Array.from(files).forEach((file) => {
+      if (!fileService.validateFileType(file)) {
+        errors.push(`${file.name}: Unsupported file type`);
+        return;
+      }
+
+      if (!fileService.validateFileSize(file)) {
+        errors.push(`${file.name}: File too large (max 10MB)`);
+        return;
+      }
+
+      validFiles.push(file);
+    });
+
+    if (errors.length > 0) {
+      addNotification({
+        type: 'error',
+        title: 'File Upload Error',
+        message: errors.join(', ')
+      });
+    }
+
+    if (validFiles.length > 0) {
+      setFormData(prev => ({
+        ...prev,
+        attachedFiles: [...prev.attachedFiles, ...validFiles]
+      }));
+    }
+
+    // Reset file input
+    event.target.value = '';
+  };
+
+  const removeAttachedFile = (index: number) => {
+    setFormData(prev => ({
+      ...prev,
+      attachedFiles: prev.attachedFiles.filter((_, i) => i !== index)
+    }));
+  };
+
+  const removeExistingFile = async (fileUrl: string, index: number) => {
+    try {
+      await fileService.deleteFile(fileUrl);
+      setFormData(prev => ({
+        ...prev,
+        fileUrls: prev.fileUrls.filter((_, i) => i !== index)
+      }));
+      addNotification({
+        type: 'success',
+        title: 'File Deleted',
+        message: 'File has been deleted successfully.'
+      });
+    } catch (error) {
+      console.error('Error deleting file:', error);
+      addNotification({
+        type: 'error',
+        title: 'Delete Error',
+        message: 'Failed to delete file. Please try again.'
+      });
+    }
   };
 
   if (!isOpen) return null;
@@ -438,19 +524,99 @@ const TaskModal: React.FC<TaskModalProps> = ({
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">
-                    File URL
+                <div className="sm:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Attachments
                   </label>
-                  <div className="mt-1 relative">
+                  
+                  <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-gray-400 transition-colors">
                     <input
-                      type="url"
-                      value={formData.fileUrl}
-                      onChange={(e) => handleInputChange('fileUrl', e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500"
-                      placeholder="https://example.com/file.pdf"
+                      type="file"
+                      multiple
+                      onChange={handleFileUpload}
+                      className="hidden"
+                      id="file-upload"
+                      accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.tiff,.txt,.pdf,.csv,.json,.docx,.xlsx,.pptx,.doc,.xls,.ppt,.odt,.ods,.rtf"
                     />
+                    <label
+                      htmlFor="file-upload"
+                      className="cursor-pointer flex flex-col items-center justify-center space-y-2"
+                    >
+                      <Upload className="w-8 h-8 text-gray-400" />
+                      <span className="text-sm text-gray-600">
+                        Click to upload files or drag and drop
+                      </span>
+                      <span className="text-xs text-gray-500">
+                        Images, PDFs, Office documents (max 10MB each)
+                      </span>
+                    </label>
                   </div>
+
+                  {/* Existing Files */}
+                  {formData.fileUrls.length > 0 && (
+                    <div className="mt-4">
+                      <h4 className="text-sm font-medium text-gray-700 mb-2">Current Files</h4>
+                      <div className="space-y-2">
+                        {formData.fileUrls.map((fileUrl, index) => {
+                          const filename = fileUrl.split('/').pop() || 'Unknown file';
+                          return (
+                            <div key={index} className="flex items-center justify-between p-2 bg-gray-50 rounded border">
+                              <div className="flex items-center space-x-2">
+                                <File className="w-4 h-4 text-gray-500" />
+                                <span className="text-sm text-gray-700">{filename}</span>
+                              </div>
+                              <div className="flex items-center space-x-1">
+                                <button
+                                  type="button"
+                                  onClick={() => window.open(fileUrl, '_blank')}
+                                  className="p-1 text-blue-600 hover:text-blue-800"
+                                  title="View file"
+                                >
+                                  <Eye className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => removeExistingFile(fileUrl, index)}
+                                  className="p-1 text-red-600 hover:text-red-800"
+                                  title="Delete file"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Newly Attached Files */}
+                  {formData.attachedFiles.length > 0 && (
+                    <div className="mt-4">
+                      <h4 className="text-sm font-medium text-gray-700 mb-2">New Files</h4>
+                      <div className="space-y-2">
+                        {formData.attachedFiles.map((file, index) => (
+                          <div key={index} className="flex items-center justify-between p-2 bg-blue-50 rounded border">
+                            <div className="flex items-center space-x-2">
+                              <File className="w-4 h-4 text-blue-500" />
+                              <span className="text-sm text-gray-700">{file.name}</span>
+                              <span className="text-xs text-gray-500">
+                                ({fileService.formatFileSize(file.size)})
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => removeAttachedFile(index)}
+                              className="p-1 text-red-600 hover:text-red-800"
+                              title="Remove file"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 

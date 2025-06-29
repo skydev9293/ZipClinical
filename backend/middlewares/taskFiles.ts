@@ -117,7 +117,6 @@ export const processTaskFiles = async (req: Request, res: Response, next: NextFu
   } catch (error) {
     console.error('Error in task file upload middleware:', error);
     
-    // Clean up uploaded files on error
     const files = req.files as MulterFile[];
     if (files && files.length > 0) {
       files.forEach(file => {

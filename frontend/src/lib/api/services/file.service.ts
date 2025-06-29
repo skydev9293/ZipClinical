@@ -27,11 +27,7 @@ export class FileService {
       formData.append('files', file);
     });
 
-    const response = await apiClient.post<FileUploadResponse>('/files/upload', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    });
+    const response = await apiClient.post<FileUploadResponse>('/files/upload', formData);
 
     return response.data!;
   }

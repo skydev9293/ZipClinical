@@ -14,16 +14,19 @@ import {
 
 const router = Router();
 
-// Public route for serving files (with authentication check in the future if needed)
 router.get('/:filename', serveFile);
 
-// Protected routes
 router.use(authenticate);
 
-// Upload files
 router.post('/upload',
-  uploadTaskFiles,
-  handleTaskFileError,
+  (req, res, next) => {
+    uploadTaskFiles(req, res, (err) => {
+      if (err) {
+        return handleTaskFileError(err, req, res, next);
+      }
+      next();
+    });
+  },
   processTaskFiles,
   uploadFiles
 );

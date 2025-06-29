@@ -323,7 +323,7 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
     const newTask = await tx.task.create({
       data: {
         patientName,
-        ...(patientDob && { dob: new Date(patientDob) }),
+        ...(patientDob && { patientDob: new Date(patientDob) }),
         fileUrls,
         taskTypeId,
         assignedById,
@@ -424,7 +424,7 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
       where: { id },
       data: {
         ...(patientName && { patientName }),
-        ...(patientDob && { dob: new Date(patientDob) }),
+        ...(patientDob && { patientDob: new Date(patientDob) }),
         ...(fileUrls !== undefined && { fileUrls }),
         ...(taskTypeId && { taskTypeId }),
         ...(assignedToId && { assignedToId }),

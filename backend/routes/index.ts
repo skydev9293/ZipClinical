@@ -11,15 +11,6 @@ import fileRoutes from './fileRoutes';
 
 const router = Router();
 
-router.get('/health', (req, res) => {
-  res.json({
-    status: 'OK',
-    message: 'Server is running',
-    timestamp: new Date().toISOString(),
-    version: process.env.npm_package_version || '1.0.0'
-  });
-});
-
 router.get('/status', (req, res) => {
   res.json({
     status: 'OK',

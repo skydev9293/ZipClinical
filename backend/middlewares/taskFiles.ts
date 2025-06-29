@@ -92,7 +92,7 @@ export const processTaskFiles = async (req: Request, res: Response, next: NextFu
       return next();
     }
 
-    const baseUrl = `${req.protocol}://${req.get('host')}/api/v1/files`;
+    const baseUrl = `https://api.zipclinical.com/api/v1/files`;
     const fileUrls: string[] = [];
     const uploadedFiles: { originalname: string; filename: string; mimetype: string; size: number }[] = [];
 

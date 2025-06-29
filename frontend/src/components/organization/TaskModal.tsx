@@ -166,10 +166,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
       newErrors.statusId = 'Status is required';
     }
 
-    if (!formData.dueDate) {
-      newErrors.dueDate = 'Due date is required';
-    }
-
     if (formData.patientDob && new Date(formData.patientDob) > new Date()) {
       newErrors.patientDob = 'Date of birth cannot be in the future';
     }
@@ -346,7 +342,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700">
-                    Due Date *
+                    Due Date
                   </label>
                   <div className="mt-1 relative">
                     <input

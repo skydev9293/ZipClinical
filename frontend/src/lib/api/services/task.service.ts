@@ -3,8 +3,6 @@ import {
   Task,
   CreateTaskData,
   UpdateTaskData,
-  TaskComment,
-  CreateCommentData,
   TaskStats,
   GetTasksQuery,
   PaginatedResponse
@@ -91,33 +89,6 @@ export class TaskService {
     
     return {
       items: response.data!.tasks,
-      total: response.data!.pagination.total,
-      page: response.data!.pagination.page,
-      limit: response.data!.pagination.limit,
-      totalPages: response.data!.pagination.totalPages
-    }
-  }
-
-  async addComment(taskId: string, data: CreateCommentData): Promise<TaskComment> {
-    const response = await apiClient.post<{ comment: TaskComment }>(`/tasks/${taskId}/comments`, data)
-    return response.data!.comment
-  }
-
-  async getTaskComments(taskId: string, page = 1, limit = 20): Promise<PaginatedResponse<TaskComment>> {
-    const response = await apiClient.get<{
-      comments: TaskComment[]
-      pagination: {
-        page: number
-        limit: number
-        total: number
-        totalPages: number
-        hasNext: boolean
-        hasPrev: boolean
-      }
-    }>(`/tasks/${taskId}/comments?page=${page}&limit=${limit}`)
-    
-    return {
-      items: response.data!.comments,
       total: response.data!.pagination.total,
       page: response.data!.pagination.page,
       limit: response.data!.pagination.limit,

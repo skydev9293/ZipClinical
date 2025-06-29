@@ -269,6 +269,7 @@ export interface TaskComment {
     firstName: string
     lastName: string
     email: string
+    avatar?: string
   }
 }
 

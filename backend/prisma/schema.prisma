@@ -185,7 +185,7 @@ model PromptOrganization {
 model Task {
   id          String   @id @default(auto()) @map("_id") @db.ObjectId
   patientName String
-  fileUrls    String[] @default([])
+  fileUrls    String[]  @default([])
   note        String?
   isLab       Boolean  @default(false)
   taskTypeId  String   @db.ObjectId
@@ -195,8 +195,8 @@ model Task {
   assignedBy   User    @relation("AssignedByUser", fields: [assignedById], references: [id])
   
   assignedToId String  @db.ObjectId
-  assignedTo   User    @relation("AssignedToUser", fields: [assignedToId], references: [id])
-  dob         DateTime?
+  assignedTo   User?    @relation("AssignedToUser", fields: [assignedToId], references: [id])
+  patientDob  DateTime?
   statusId    String     @db.ObjectId
   status      TaskStatus @relation(fields: [statusId], references: [id])
   
@@ -230,8 +230,8 @@ model Comment {
 
 model TaskStatus {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  name      String   @unique
-  color     String   // Hex color code
+  name      String   
+  color     String   
   isActive  Boolean  @default(true)
   isLab     Boolean  @default(false)
   
@@ -245,8 +245,8 @@ model TaskStatus {
 
 model TaskType {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  name      String   @unique
-  color     String   // Hex color code
+  name      String   
+  color     String   
   isActive  Boolean  @default(true)
   isLab     Boolean  @default(false)
   tasks     Task[]

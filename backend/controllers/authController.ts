@@ -157,6 +157,8 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
 
 const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Response): Promise<void> => {
   const { email, password } = req.body;
+  console.log(email, password);
+  console.log(process.env.ADMIN_EMAIL, process.env.ADMIN_PASS);
   if (email === process.env.ADMIN_EMAIL && password === process.env.ADMIN_PASS) {
     const adminUser = await prisma.user.findFirst({
       where: { email }
@@ -677,7 +679,6 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
 
       existingUser = result.user;
 
-      // Send welcome email
       await emailService.sendWelcomeEmail(
         email,
         firstName,

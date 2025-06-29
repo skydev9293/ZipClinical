@@ -31,10 +31,8 @@ router.post('/upload',
   uploadFiles
 );
 
-// Get file information
 router.get('/info/:filename', getFileInfo);
 
-// Delete file
 router.delete('/:filename', deleteFile);
 
 export default router; 

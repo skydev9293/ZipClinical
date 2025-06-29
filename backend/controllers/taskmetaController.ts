@@ -25,14 +25,6 @@ export const createTaskStatus = async (req: Request, res: Response) => {
       return responseHandler.success(res, 'Name and color are required', 400);
     }
 
-    const existingStatus = await prisma.taskStatus.findUnique({
-      where: { name }
-    });
-
-    if (existingStatus) {
-      return responseHandler.conflict(res, 'Task status with this name already exists');
-    }
-
     const status = await prisma.taskStatus.create({
       data: { name, color, isActive, isLab }
     });
@@ -145,14 +137,6 @@ export const createTaskType = async (req: Request, res: Response) => {
 
     if (!name || !color) {
       return responseHandler.badRequest(res, 'Name and color are required');
-    }
-
-    const existingType = await prisma.taskType.findUnique({
-      where: { name }
-    });
-
-    if (existingType) {
-      return responseHandler.conflict(res, 'Task type with this name already exists');
     }
 
     const type = await prisma.taskType.create({

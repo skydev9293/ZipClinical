@@ -1,7 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Search,
-  User,
   Clock,
   Plus,
   Edit3,
@@ -10,7 +8,15 @@ import {
   ChevronLeft,
   ChevronRight,
   FlaskConical,
-  ClipboardList
+  ClipboardList,
+  File,
+  X,
+  StickyNote,
+  FileText,
+  FileSpreadsheet,
+  ImageIcon,
+  Paperclip,
+  Settings
 } from 'lucide-react';
 import { Task, GetTasksQuery } from '@/lib/api/types';
 import { useNotification } from '../NotificationContainer';
@@ -38,6 +44,8 @@ const TaskManagement: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
+  const [showNoteModal, setShowNoteModal] = useState<string | null>(null);
+  const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
 
   const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
   const currentUser = user ? JSON.parse(user) : null;
@@ -107,13 +115,49 @@ const TaskManagement: React.FC = () => {
     }
   };
 
+  const handleStatusClick = async (task: Task) => {
+    if (updatingStatus === task.id) return;
+
+    const currentStatusIndex = filteredTaskStatuses.findIndex(status => status.id === task.statusId);
+    const nextStatusIndex = (currentStatusIndex + 1) % filteredTaskStatuses.length;
+    const nextStatus = filteredTaskStatuses[nextStatusIndex];
+
+    setUpdatingStatus(task.id);
+    try {
+      await taskService.updateTask(task.id, { statusId: nextStatus.id });
+
+      setTasks(prevTasks =>
+        prevTasks.map(t =>
+          t.id === task.id
+            ? { ...t, statusId: nextStatus.id, status: nextStatus }
+            : t
+        )
+      );
+
+      addNotification({
+        type: 'success',
+        title: 'Status Updated',
+        message: `Task status changed to ${nextStatus.name}`
+      });
+    } catch (error) {
+      console.error('Error updating status:', error);
+      addNotification({
+        type: 'error',
+        title: 'Error',
+        message: 'Failed to update task status. Please try again.'
+      });
+    } finally {
+      setUpdatingStatus(null);
+    }
+  };
+
   const handleStatusFilter = (statusId: string) => {
-    setStatusFilter(statusId); 
+    setStatusFilter(statusId);
     setCurrentPage(1);
   };
 
   const handleTypeFilter = (typeId: string) => {
-    setTypeFilter(typeId); 
+    setTypeFilter(typeId);
     setCurrentPage(1);
   };
 
@@ -171,16 +215,47 @@ const TaskManagement: React.FC = () => {
     });
   };
 
-  // Helper function to convert hex color to rgba with opacity
   const hexToRgba = (hex: string, opacity: number = 0.1) => {
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-    if (!result) return `rgba(107, 114, 128, ${opacity})`; // fallback gray
+    if (!result) return `rgba(107, 114, 128, ${opacity})`;
 
     const r = parseInt(result[1], 16);
     const g = parseInt(result[2], 16);
     const b = parseInt(result[3], 16);
 
     return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+  };
+
+  const getFileIcon = (url: string) => {
+    const extension = url.split('.').pop()?.toLowerCase();
+    switch (extension) {
+      case 'pdf':
+        return <FileText className="w-4 h-4 text-gray-600" />;
+      case 'doc':
+      case 'docx':
+        return <FileText className="w-4 h-4 text-blue-600" />;
+      case 'xls':
+      case 'xlsx':
+        return <FileSpreadsheet className="w-4 h-4 text-green-600" />;
+      case 'jpg':
+      case 'jpeg':
+      case 'png':
+      case 'gif':
+        return <ImageIcon className="w-4 h-4 text-purple-600" />;
+      case 'txt':
+        return <File className="w-4 h-4 text-gray-600" />;
+      default:
+        return <Paperclip className="w-4 h-4 text-gray-500" />;
+    }
+  };
+
+  const handleFileDownload = (url: string) => {
+    window.open(url, '_blank');
+  };
+
+  const getNoteForTask = (taskId: string) => {
+    const task = tasks.find(t => t.id === taskId);
+    return task?.note || '';
   };
 
   return (
@@ -200,14 +275,13 @@ const TaskManagement: React.FC = () => {
       </div>
 
       <div className="bg-white rounded-lg shadow-sm mt-6">
-        {/* Tab Navigation */}
         <div className="border-b border-gray-200">
           <nav className="flex space-x-8 px-6" aria-label="Tabs">
             <button
               onClick={() => handleTabChange('lab')}
               className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'lab'
-                  ? 'border-blue-500 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                ? 'border-blue-500 text-blue-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
             >
               <FlaskConical className="w-4 h-4" />
@@ -216,8 +290,8 @@ const TaskManagement: React.FC = () => {
             <button
               onClick={() => handleTabChange('non-lab')}
               className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'non-lab'
-                  ? 'border-blue-500 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                ? 'border-blue-500 text-blue-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
             >
               <ClipboardList className="w-4 h-4" />
@@ -245,7 +319,6 @@ const TaskManagement: React.FC = () => {
                 ))}
               </select>
 
-              {/* Status Filter - Now uses ID as value */}
               <select
                 value={statusFilter}
                 onChange={(e) => handleStatusFilter(e.target.value)}
@@ -290,10 +363,10 @@ const TaskManagement: React.FC = () => {
                     Status
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Tags
+                    Note
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Actions
+                  <th className="px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider text-center">
+                    <Settings className="w-4 h-4 m-auto" />
                   </th>
                 </tr>
               </thead>
@@ -353,38 +426,34 @@ const TaskManagement: React.FC = () => {
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span
-                          className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
+                        <button
+                          onClick={() => handleStatusClick(task)}
+                          disabled={updatingStatus === task.id}
+                          className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity disabled:opacity-50"
                           style={{
                             backgroundColor: task.status?.color ? hexToRgba(task.status.color, 0.15) : hexToRgba('#6B7280', 0.15),
                             color: task.status?.color || '#6B7280'
                           }}
                         >
+                          {updatingStatus === task.id ? (
+                            <Loader2 className="w-3 h-3 animate-spin mr-1" />
+                          ) : null}
                           {task.status?.name || 'Unknown'}
-                        </span>
+                        </button>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex flex-wrap gap-1">
-                          {task.tags && task.tags.length > 0 ? (
-                            task.tags.map((tag) => (
-                              <span
-                                key={tag.id}
-                                className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium"
-                                style={{
-                                  backgroundColor: tag.color ? hexToRgba(tag.color, 0.15) : hexToRgba('#6B7280', 0.15),
-                                  color: tag.color || '#6B7280'
-                                }}
-                              >
-                                {tag.name}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-xs text-gray-400">No tags</span>
-                          )}
-                        </div>
+                        {task.note && (
+                          <button
+                            onClick={() => setShowNoteModal(task.id)}
+                            className="text-blue-600 hover:text-blue-800 text-sm"
+                            title="View Note"
+                          >
+                            📝
+                          </button>
+                        )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                        <div className="flex items-center space-x-2">
+                        <div className="flex items-center space-x-2 justify-center">
                           <button
                             onClick={() => handleEditTask(task)}
                             className="text-blue-600 hover:text-blue-900"
@@ -399,6 +468,20 @@ const TaskManagement: React.FC = () => {
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
+                          {task.fileUrls && task.fileUrls.length > 0 && (
+                            <div className="flex items-center space-x-1">
+                              {task.fileUrls.map((url, index) => (
+                                <button
+                                  key={index}
+                                  onClick={() => handleFileDownload(url)}
+                                  className="hover:scale-110 transition-transform"
+                                  title={`Download ${url.split('/').pop()}`}
+                                >
+                                  {getFileIcon(url)}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -408,7 +491,6 @@ const TaskManagement: React.FC = () => {
             </table>
           </div>
 
-          {/* Pagination */}
           {totalPages > 1 && (
             <div className="flex items-center justify-between mt-6">
               <div className="text-sm text-gray-700">
@@ -432,8 +514,8 @@ const TaskManagement: React.FC = () => {
                         key={page}
                         onClick={() => setCurrentPage(page)}
                         className={`px-3 py-2 text-sm rounded-lg ${currentPage === page
-                            ? 'bg-blue-600 text-white'
-                            : 'text-gray-600 hover:bg-gray-50'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-gray-600 hover:bg-gray-50'
                           }`}
                       >
                         {page}
@@ -456,7 +538,6 @@ const TaskManagement: React.FC = () => {
         </div>
       </div>
 
-      {/* Task Modal */}
       <TaskModal
         isOpen={isModalOpen}
         onClose={handleModalClose}
@@ -465,7 +546,45 @@ const TaskManagement: React.FC = () => {
         isLab={activeTab === 'lab'}
       />
 
-      {/* Delete Confirmation Dialog */}
+      {showNoteModal && (
+        <div className="fixed inset-0 z-50 overflow-y-auto">
+          <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+            <div className="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75" onClick={() => setShowNoteModal(null)} />
+
+            <div className="inline-block w-full max-w-md p-6 my-8 overflow-hidden text-left align-middle transition-all transform bg-white shadow-xl rounded-lg">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-medium text-gray-900 flex items-center gap-2">
+                  📝 Task Note
+                </h3>
+                <button
+                  onClick={() => setShowNoteModal(null)}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="mt-2">
+                <div className="p-4 bg-gray-50 rounded-lg">
+                  <p className="text-sm text-gray-700 whitespace-pre-wrap">
+                    {getNoteForTask(showNoteModal)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 flex justify-end">
+                <button
+                  onClick={() => setShowNoteModal(null)}
+                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showDeleteConfirm && (
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">

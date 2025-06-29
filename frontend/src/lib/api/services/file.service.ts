@@ -49,7 +49,6 @@ export class FileService {
     return `${baseURL}/api/v1/files/${cleanFilename}`;
   }
 
-  // Utility method to extract filename from URL if needed
   private extractFilenameFromUrl(filenameOrUrl: string): string {
     if (filenameOrUrl.includes('/')) {
       return filenameOrUrl.split('/').pop() || filenameOrUrl;
@@ -57,7 +56,6 @@ export class FileService {
     return filenameOrUrl;
   }
 
-  // Utility method to validate file types
   validateFileType(file: File): boolean {
     const allowedTypes = [
       'image/jpeg',
@@ -71,14 +69,14 @@ export class FileService {
       'application/pdf',
       'text/csv',
       'application/json',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // .docx
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
-      'application/vnd.openxmlformats-officedocument.presentationml.presentation', // .pptx
-      'application/msword', // .doc
-      'application/vnd.ms-excel', // .xls
-      'application/vnd.ms-powerpoint', // .ppt
-      'application/vnd.oasis.opendocument.text', // .odt
-      'application/vnd.oasis.opendocument.spreadsheet', // .ods
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'application/msword',
+      'application/vnd.ms-excel',
+      'application/vnd.ms-powerpoint',
+      'application/vnd.oasis.opendocument.text',
+      'application/vnd.oasis.opendocument.spreadsheet',
       'application/rtf',
       'text/rtf'
     ];
@@ -86,13 +84,11 @@ export class FileService {
     return allowedTypes.includes(file.type);
   }
 
-  // Utility method to validate file size (50MB max)
   validateFileSize(file: File): boolean {
-    const maxSize = 50 * 1024 * 1024; // 50MB
+    const maxSize = 50 * 1024 * 1024;
     return file.size <= maxSize;
   }
 
-  // Utility method to format file size
   formatFileSize(bytes: number): string {
     if (bytes === 0) return '0 Bytes';
     
@@ -103,12 +99,10 @@ export class FileService {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   }
 
-  // Utility method to get file extension
   getFileExtension(filename: string): string {
     return filename.split('.').pop()?.toLowerCase() || '';
   }
 
-  // Utility method to check if file is image
   isImageFile(filename: string): boolean {
     const imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tiff'];
     return imageExtensions.includes(this.getFileExtension(filename));

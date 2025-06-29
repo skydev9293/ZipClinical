@@ -1,31 +1,67 @@
 import { apiClient } from '../client'
 import {
-  Comment,
+  TaskComment,
   CreateCommentData,
   UpdateCommentData,
-  GetCommentsQuery,
-  GetCommentsResponse,
-  PaginationParams,
+  PaginatedResponse
 } from '../types'
 
+interface GetCommentsQuery {
+  taskId?: string;
+  userId?: string;
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+  search?: string;
+}
+
 export class CommentService {
-  async getComments(params?: GetCommentsQuery): Promise<GetCommentsResponse> {
-    const response = await apiClient.get<GetCommentsResponse>('/comments', { params })
-    return response.data!
+  async getComments(query?: GetCommentsQuery): Promise<PaginatedResponse<TaskComment>> {
+    const params = new URLSearchParams()
+    
+    if (query?.taskId) params.append('taskId', query.taskId)
+    if (query?.userId) params.append('userId', query.userId)
+    if (query?.search) params.append('search', query.search)
+    if (query?.page) params.append('page', query.page.toString())
+    if (query?.limit) params.append('limit', query.limit.toString())
+    if (query?.sortBy) params.append('sortBy', query.sortBy)
+    if (query?.sortOrder) params.append('sortOrder', query.sortOrder)
+
+    const queryString = params.toString()
+    const response = await apiClient.get<{
+      comments: TaskComment[]
+      pagination: {
+        page: number
+        limit: number
+        total: number
+        totalPages: number
+        hasNext: boolean
+        hasPrev: boolean
+      }
+    }>(`/comments${queryString ? `?${queryString}` : ''}`)
+    
+    return {
+      items: response.data!.comments,
+      total: response.data!.pagination.total,
+      page: response.data!.pagination.page,
+      limit: response.data!.pagination.limit,
+      totalPages: response.data!.pagination.totalPages
+    }
   }
 
-  async getComment(id: string): Promise<Comment> {
-    const response = await apiClient.get<{ comment: Comment }>(`/comments/${id}`)
+  async getComment(id: string): Promise<TaskComment> {
+    const response = await apiClient.get<{ comment: TaskComment }>(`/comments/${id}`)
     return response.data!.comment
   }
 
-  async createComment(data: CreateCommentData): Promise<Comment> {
-    const response = await apiClient.post<{ comment: Comment }>('/comments', data)
+  async createComment(data: CreateCommentData): Promise<TaskComment> {
+    const response = await apiClient.post<{ comment: TaskComment }>('/comments', data)
     return response.data!.comment
   }
 
-  async updateComment(id: string, data: UpdateCommentData): Promise<Comment> {
-    const response = await apiClient.put<{ comment: Comment }>(`/comments/${id}`, data)
+  async updateComment(id: string, data: UpdateCommentData): Promise<TaskComment> {
+    const response = await apiClient.put<{ comment: TaskComment }>(`/comments/${id}`, data)
     return response.data!.comment
   }
 
@@ -33,33 +69,47 @@ export class CommentService {
     await apiClient.delete(`/comments/${id}`)
   }
 
-  async getCommentsByTask(taskId: string, params?: PaginationParams): Promise<GetCommentsResponse> {
-    const response = await apiClient.get<GetCommentsResponse>(`/comments/task/${taskId}`, { params })
-    return response.data!
-  }
-
-  async getCommentsByUser(userId: string, params?: PaginationParams): Promise<GetCommentsResponse> {
-    const response = await apiClient.get<GetCommentsResponse>(`/comments/user/${userId}`, { params })
-    return response.data!
-  }
-
-  async refreshComments(params?: GetCommentsQuery): Promise<GetCommentsResponse> {
-    try {
-      const comments = await this.getComments(params)
-      return comments
-    } catch (error) {
-      console.error('Failed to refresh comments:', error)
-      throw error
+  async getCommentsByTask(taskId: string, page = 1, limit = 20): Promise<PaginatedResponse<TaskComment>> {
+    const response = await apiClient.get<{
+      comments: TaskComment[]
+      pagination: {
+        page: number
+        limit: number
+        total: number
+        totalPages: number
+        hasNext: boolean
+        hasPrev: boolean
+      }
+    }>(`/comments/task/${taskId}?page=${page}&limit=${limit}`)
+    
+    return {
+      items: response.data!.comments,
+      total: response.data!.pagination.total,
+      page: response.data!.pagination.page,
+      limit: response.data!.pagination.limit,
+      totalPages: response.data!.pagination.totalPages
     }
   }
 
-  async refreshTaskComments(taskId: string, params?: PaginationParams): Promise<GetCommentsResponse> {
-    try {
-      const comments = await this.getCommentsByTask(taskId, params)
-      return comments
-    } catch (error) {
-      console.error('Failed to refresh task comments:', error)
-      throw error
+  async getCommentsByUser(userId: string, page = 1, limit = 20): Promise<PaginatedResponse<TaskComment>> {
+    const response = await apiClient.get<{
+      comments: TaskComment[]
+      pagination: {
+        page: number
+        limit: number
+        total: number
+        totalPages: number
+        hasNext: boolean
+        hasPrev: boolean
+      }
+    }>(`/comments/user/${userId}?page=${page}&limit=${limit}`)
+    
+    return {
+      items: response.data!.comments,
+      total: response.data!.pagination.total,
+      page: response.data!.pagination.page,
+      limit: response.data!.pagination.limit,
+      totalPages: response.data!.pagination.totalPages
     }
   }
 }

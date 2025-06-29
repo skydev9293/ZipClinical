@@ -19,13 +19,15 @@ class ApiClient {
     
     const token = this.getToken()
     
+    const headers = {
+      ...(options.body instanceof FormData ? {} : this.defaultHeaders),
+      ...options.headers,
+      ...(token && { Authorization: `Bearer ${token}` }),
+    }
+    
     const config: RequestInit = {
       ...options,
-      headers: {
-        ...this.defaultHeaders,
-        ...options.headers,
-        ...(token && { Authorization: `Bearer ${token}` }),
-      },
+      headers,
     }
 
     try {

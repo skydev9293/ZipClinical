@@ -16,7 +16,8 @@ import {
   FileSpreadsheet,
   ImageIcon,
   Paperclip,
-  Settings
+  Settings,
+  User
 } from 'lucide-react';
 import { Task, GetTasksQuery } from '@/lib/api/types';
 import { useNotification } from '../NotificationContainer';
@@ -24,7 +25,7 @@ import { taskMetaService, TaskStatus, TaskType } from '@/lib/api/services/taskme
 import { taskService } from '@/lib/api/services/task.service';
 import TaskModal from './TaskModal';
 
-type TabType = 'lab' | 'non-lab';
+type TabType = 'lab' | 'non-lab' | 'my-tasks';
 
 const TaskManagement: React.FC = () => {
   const { addNotification } = useNotification();
@@ -34,7 +35,7 @@ const TaskManagement: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
-  const [activeTab, setActiveTab] = useState<TabType>('lab');
+  const [activeTab, setActiveTab] = useState<TabType>('my-tasks');
 
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -50,14 +51,18 @@ const TaskManagement: React.FC = () => {
   const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
   const currentUser = user ? JSON.parse(user) : null;
   const isOwner = currentUser?.role?.name === 'owner';
+  const isAdmin = currentUser?.role?.name === 'admin';
+  const canManageAllTasks = isOwner || isAdmin;
 
-  const filteredTaskStatuses = taskStatuses.filter(status =>
-    activeTab === 'lab' ? status.isLab : !status.isLab
-  );
+  const filteredTaskStatuses = taskStatuses.filter(status => {
+    if (activeTab === 'my-tasks') return true; // Show all statuses for my tasks
+    return activeTab === 'lab' ? status.isLab : !status.isLab;
+  });
 
-  const filteredTaskTypes = taskTypes.filter(type =>
-    activeTab === 'lab' ? type.isLab : !type.isLab
-  );
+  const filteredTaskTypes = taskTypes.filter(type => {
+    if (activeTab === 'my-tasks') return true; // Show all types for my tasks
+    return activeTab === 'lab' ? type.isLab : !type.isLab;
+  });
 
   useEffect(() => {
     fetchData();
@@ -73,23 +78,47 @@ const TaskManagement: React.FC = () => {
   const fetchData = async () => {
     setIsLoading(true);
     try {
-      const query: GetTasksQuery = {
-        page: currentPage,
-        limit: itemsPerPage,
-        sortBy: 'createdAt',
-        sortOrder: 'desc',
-        isLab: activeTab === 'lab'
-      };
+      let response;
+      
+      if (activeTab === 'my-tasks') {
+        // Use the getMyTasks method for my tasks
+        const query: Omit<GetTasksQuery, 'assignedTo' | 'assignedBy'> = {
+          page: currentPage,
+          limit: itemsPerPage,
+          sortBy: 'createdAt',
+          sortOrder: 'desc'
+        };
 
-      if (statusFilter !== 'all') {
-        query.status = statusFilter;
+        if (statusFilter !== 'all') {
+          query.status = statusFilter;
+        }
+
+        if (typeFilter !== 'all') {
+          query.type = typeFilter;
+        }
+
+        response = await taskService.getMyTasks(query);
+      } else {
+        // Use the regular getTasks method for lab/non-lab tasks
+        const query: GetTasksQuery = {
+          page: currentPage,
+          limit: itemsPerPage,
+          sortBy: 'createdAt',
+          sortOrder: 'desc',
+          isLab: activeTab === 'lab'
+        };
+
+        if (statusFilter !== 'all') {
+          query.status = statusFilter;
+        }
+
+        if (typeFilter !== 'all') {
+          query.type = typeFilter;
+        }
+
+        response = await taskService.getTasks(query);
       }
 
-      if (typeFilter !== 'all') {
-        query.type = typeFilter;
-      }
-
-      const response = await taskService.getTasks(query);
       setTasks(response.items);
       setTotalPages(response.totalPages);
       setTotalTasks(response.total);
@@ -165,7 +194,30 @@ const TaskManagement: React.FC = () => {
     setActiveTab(tab);
   };
 
+  const canAssignTask = (task: Task) => {
+    // For My Tasks tab, users can't reassign (they can only edit)
+    if (activeTab === 'my-tasks') {
+      return false;
+    }
+    
+    // For other tabs, owners and admins can fully manage assignments
+    if (canManageAllTasks) {
+      return true;
+    }
+    
+    // Regular users can only assign unassigned tasks to themselves
+    return !task.assignedTo;
+  };
+
   const handleCreateTask = () => {
+    if (!canCreateTask()) {
+      addNotification({
+        type: 'warning',
+        title: 'Permission Denied',
+        message: 'You do not have permission to create tasks.'
+      });
+      return;
+    }
     setSelectedTask(null);
     setIsModalOpen(true);
   };
@@ -173,6 +225,29 @@ const TaskManagement: React.FC = () => {
   const handleEditTask = (task: Task) => {
     setSelectedTask(task);
     setIsModalOpen(true);
+  };
+
+  const handleAssignToSelf = async (task: Task) => {
+    if (!currentUser) return;
+    
+    try {
+      await taskService.updateTask(task.id, { assignedToId: currentUser.id });
+      
+      addNotification({
+        type: 'success',
+        title: 'Task Assigned',
+        message: 'Task has been assigned to you successfully.'
+      });
+      
+      fetchData(); // Refresh the list
+    } catch (error) {
+      console.error('Error assigning task to self:', error);
+      addNotification({
+        type: 'error',
+        title: 'Error',
+        message: 'Failed to assign task to yourself. Please try again.'
+      });
+    }
   };
 
   const handleDeleteTask = async (taskId: string) => {
@@ -253,9 +328,75 @@ const TaskManagement: React.FC = () => {
     window.open(url, '_blank');
   };
 
+  const canEditTask = (task: Task) => {
+    // Owners and admins can edit any task
+    if (canManageAllTasks) {
+      return true;
+    }
+    
+    // Regular users can edit tasks assigned to them (regardless of tab)
+    return task.assignedTo?.id === currentUser?.id;
+  };
+
+  const canDeleteTask = (task: Task) => {
+    // Owners and admins can delete any task
+    if (canManageAllTasks) {
+      return true;
+    }
+    
+    // Regular users can delete tasks assigned to them (regardless of tab)
+    return task.assignedTo?.id === currentUser?.id;
+  };
+
+  const canCreateTask = () => {
+    // Owners and admins can always create tasks
+    if (canManageAllTasks) {
+      return true;
+    }
+    
+    return true;
+  };
+
+  const showAssignToSelfButton = (task: Task) => {
+    if (activeTab === 'my-tasks') {
+      return false;
+    }
+    
+    if (canManageAllTasks) {
+      return false;
+    }
+    return !task.assignedTo || task.assignedTo.id !== currentUser?.id;
+  };
+
   const getNoteForTask = (taskId: string) => {
     const task = tasks.find(t => t.id === taskId);
     return task?.note || '';
+  };
+
+  const getTabTitle = () => {
+    switch (activeTab) {
+      case 'lab':
+        return 'Lab Tasks';
+      case 'non-lab':
+        return 'Non-Lab Tasks';
+      case 'my-tasks':
+        return 'My Tasks';
+      default:
+        return 'Tasks';
+    }
+  };
+
+  const getEmptyStateMessage = () => {
+    switch (activeTab) {
+      case 'lab':
+        return 'No lab tasks found';
+      case 'non-lab':
+        return 'No non-lab tasks found';
+      case 'my-tasks':
+        return 'No tasks assigned to you';
+      default:
+        return 'No tasks found';
+    }
   };
 
   return (
@@ -267,7 +408,13 @@ const TaskManagement: React.FC = () => {
         </div>
         <button
           onClick={handleCreateTask}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2"
+          className={`px-4 py-2 rounded-lg flex items-center gap-2 ${
+            canCreateTask() 
+              ? 'bg-blue-600 hover:bg-blue-700 text-white' 
+              : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+          }`}
+          disabled={!canCreateTask()}
+          title={canCreateTask() ? 'Create new task' : 'You do not have permission to create tasks'}
         >
           <Plus className="w-4 h-4" />
           Create Task
@@ -277,6 +424,16 @@ const TaskManagement: React.FC = () => {
       <div className="bg-white rounded-lg shadow-sm mt-6">
         <div className="border-b border-gray-200">
           <nav className="flex space-x-8 px-6" aria-label="Tabs">
+            <button
+              onClick={() => handleTabChange('my-tasks')}
+              className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'my-tasks'
+                ? 'border-blue-500 text-blue-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+            >
+              <User className="w-4 h-4" />
+              My Tasks
+            </button>
             <button
               onClick={() => handleTabChange('lab')}
               className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'lab'
@@ -303,7 +460,7 @@ const TaskManagement: React.FC = () => {
         <div className="p-6">
           <div className="flex justify-between items-center mb-6">
             <h2 className="text-xl font-semibold text-gray-900">
-              {activeTab === 'lab' ? 'Lab Tasks' : 'Non-Lab Tasks'}
+              {getTabTitle()}
             </h2>
             <div className="flex items-center space-x-4">
               <select
@@ -383,7 +540,7 @@ const TaskManagement: React.FC = () => {
                 ) : tasks.length === 0 ? (
                   <tr>
                     <td colSpan={10} className="px-6 py-12 text-center text-gray-500">
-                      No {activeTab === 'lab' ? 'lab' : 'non-lab'} tasks found
+                      {getEmptyStateMessage()}
                     </td>
                   </tr>
                 ) : (
@@ -454,20 +611,36 @@ const TaskManagement: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                         <div className="flex items-center space-x-2 justify-center">
-                          <button
-                            onClick={() => handleEditTask(task)}
-                            className="text-blue-600 hover:text-blue-900"
-                            title="Edit Task"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => setShowDeleteConfirm(task.id)}
-                            className="text-red-600 hover:text-red-900"
-                            title="Delete Task"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {canEditTask(task) && (
+                            <button
+                              onClick={() => handleEditTask(task)}
+                              className="text-blue-600 hover:text-blue-900"
+                              title="Edit Task"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                          )}
+                          
+                          {canDeleteTask(task) && (
+                            <button
+                              onClick={() => setShowDeleteConfirm(task.id)}
+                              className="text-red-600 hover:text-red-900"
+                              title="Delete Task"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                          
+                          {showAssignToSelfButton(task) && (
+                            <button
+                              onClick={() => handleAssignToSelf(task)}
+                              className="text-green-600 hover:text-green-900 text-xs px-2 py-1 border border-green-300 rounded hover:bg-green-50"
+                              title="Assign to me"
+                            >
+                              Assign to me
+                            </button>
+                          )}
+                          
                           {task.fileUrls && task.fileUrls.length > 0 && (
                             <div className="flex items-center space-x-1">
                               {task.fileUrls.map((url, index) => (
@@ -494,7 +667,7 @@ const TaskManagement: React.FC = () => {
           {totalPages > 1 && (
             <div className="flex items-center justify-between mt-6">
               <div className="text-sm text-gray-700">
-                Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, totalTasks)} of {totalTasks} {activeTab === 'lab' ? 'lab' : 'non-lab'} tasks
+                Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, totalTasks)} of {totalTasks} {activeTab === 'my-tasks' ? 'assigned' : activeTab === 'lab' ? 'lab' : 'non-lab'} tasks
               </div>
               <div className="flex items-center space-x-2">
                 <button
@@ -544,6 +717,9 @@ const TaskManagement: React.FC = () => {
         onSuccess={handleModalSuccess}
         task={selectedTask}
         isLab={activeTab === 'lab'}
+        canEdit={selectedTask ? canEditTask(selectedTask) : canCreateTask()}
+        isMyTask={activeTab === 'my-tasks'}
+        currentUserId={currentUser?.id}
       />
 
       {showNoteModal && (

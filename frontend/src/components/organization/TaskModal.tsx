@@ -22,6 +22,9 @@ interface TaskModalProps {
   onSuccess: () => void;
   task?: Task | null;
   isLab: boolean;
+  canEdit?: boolean;
+  isMyTask?: boolean;
+  currentUserId?: string;
 }
 
 interface FormData {
@@ -34,6 +37,7 @@ interface FormData {
   note: string;
   taskTagIds: string[];
   fileUrls: string[];
+  isLabTask?: boolean;
 }
 
 const TaskModal: React.FC<TaskModalProps> = ({
@@ -41,7 +45,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
   onClose,
   onSuccess,
   task,
-  isLab
+  isLab,
+  canEdit = true,
+  isMyTask = false,
+  currentUserId
 }) => {
   const { addNotification } = useNotification();
   const [isLoading, setIsLoading] = useState(false);
@@ -64,10 +71,43 @@ const TaskModal: React.FC<TaskModalProps> = ({
     dueDate: '',
     note: '',
     taskTagIds: [],
-    fileUrls: []
+    fileUrls: [],
+    isLabTask: undefined
   });
 
+  const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
+  const currentUser = user ? JSON.parse(user) : null;
+  const isOwner = currentUser?.role?.name === 'owner';
+  const isAdmin = currentUser?.role?.name === 'admin';
+  const canManageAllTasks = isOwner || isAdmin;
+
   const isEditMode = !!task;
+  const isViewOnlyMode = !canEdit && isEditMode;
+
+  const canEditField = (fieldName: string) => {
+    if (!canEdit) return false;
+    if (!isEditMode) {
+      if (fieldName === 'assignedToId') {
+        if (!isMyTask && !canManageAllTasks) {
+          return false;
+        }
+      }
+      return true;
+    }
+    
+    if (isViewOnlyMode) return false;
+    
+    const isMyTaskOrAssignedToMe = isMyTask || task?.assignedTo?.id === currentUserId;
+    
+    if (isMyTaskOrAssignedToMe) {
+      if (fieldName === 'assignedToId' && !canManageAllTasks) {
+        return false;
+      }
+      return true;
+    }
+    
+    return canManageAllTasks;
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -86,12 +126,22 @@ const TaskModal: React.FC<TaskModalProps> = ({
     try {
       const metadata = await taskMetaService.getAllTaskMetadata();
 
-      const filteredStatuses = metadata.statuses.filter(status =>
-        isLab ? status.isLab : !status.isLab
-      );
-      const filteredTypes = metadata.types.filter(type =>
-        isLab ? type.isLab : !type.isLab
-      );
+      let filteredStatuses, filteredTypes;
+      
+      if (isMyTask && !isEditMode) {
+        filteredStatuses = metadata.statuses;
+        filteredTypes = metadata.types;
+      } else if (isMyTask && isEditMode) {
+        filteredStatuses = metadata.statuses;
+        filteredTypes = metadata.types;
+      } else {
+        filteredStatuses = metadata.statuses.filter(status =>
+          isLab ? status.isLab : !status.isLab
+        );
+        filteredTypes = metadata.types.filter(type =>
+          isLab ? type.isLab : !type.isLab
+        );
+      }
 
       setTaskStatuses(filteredStatuses);
       setTaskTypes(filteredTypes);
@@ -127,25 +177,54 @@ const TaskModal: React.FC<TaskModalProps> = ({
       dueDate: task.dueDate ? formatDateForInput(task.dueDate) : '',
       note: task.note || '',
       taskTagIds: task.tags?.map(tag => tag.id) || [],
-      fileUrls: task.fileUrls || []
+      fileUrls: task.fileUrls || [],
+      isLabTask: task.taskType?.isLab
     });
   };
 
   const resetForm = () => {
+    const shouldAutoAssign = !canManageAllTasks && !isMyTask && currentUserId;
+    const defaultAssignedTo = (isMyTask && currentUserId) || (shouldAutoAssign ? currentUserId : '');
+    
     setFormData({
       patientName: '',
       patientDob: '',
       taskTypeId: '',
-      assignedToId: '',
-      statusId: taskStatuses[0]?.id || '',
+      assignedToId: defaultAssignedTo,
+      statusId: '',
       dueDate: '',
       note: '',
       taskTagIds: [],
-      fileUrls: []
+      fileUrls: [],
+      isLabTask: isMyTask && !isEditMode ? undefined : (isLab || undefined)
     });
     setErrors({});
     setHasUploadingFiles(false);
     setActiveTab('details');
+  };
+
+  const getFilteredTaskTypes = () => {
+    if (!isMyTask || isEditMode) {
+      return taskTypes;
+    }
+    
+    if (formData.isLabTask === undefined) {
+      return [];
+    }
+    
+    return taskTypes.filter(type => type.isLab === formData.isLabTask);
+  };
+
+  const getFilteredTaskStatuses = () => {
+    if (!isMyTask || isEditMode) {
+      return taskStatuses;
+    }
+    
+    if (formData.isLabTask === undefined) {
+      return [];
+    }
+    
+    return taskStatuses.filter(status => status.isLab === formData.isLabTask);
   };
 
   const formatDateForInput = (dateString: string) => {
@@ -155,6 +234,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
 
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
+
+    if (isMyTask && !isEditMode && formData.isLabTask === undefined) {
+      newErrors.isLabTask = 'Task category is required';
+    }
 
     if (!formData.patientName.trim()) {
       newErrors.patientName = 'Patient name is required';
@@ -186,6 +269,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (isViewOnlyMode) {
+      return;
+    }
 
     if (!validateForm()) {
       return;
@@ -256,11 +343,22 @@ const TaskModal: React.FC<TaskModalProps> = ({
     }
   };
 
-  const handleInputChange = (field: keyof FormData, value: string | string[]) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+  const handleInputChange = (field: keyof FormData, value: string | string[] | boolean) => {
+    if (!canEditField(field)) return;
+
+    setFormData(prev => {
+      const newData = {
+        ...prev,
+        [field]: value
+      };
+      
+      if (field === 'isLabTask' && isMyTask && !isEditMode) {
+        newData.taskTypeId = '';
+        newData.statusId = '';
+      }
+      
+      return newData;
+    });
 
     if (errors[field]) {
       setErrors(prev => ({
@@ -270,15 +368,20 @@ const TaskModal: React.FC<TaskModalProps> = ({
     }
   };
 
-  // File upload handlers
   const handleFilesChange = (fileUrls: string[]) => {
-    setFormData(prev => ({
-      ...prev,
-      fileUrls
-    }));
+    if (canEditField('fileUrls')) {
+      setFormData(prev => ({
+        ...prev,
+        fileUrls
+      }));
+    }
   };
 
   const handleFileUpload = async (files: File[]): Promise<{ fileUrls: string[] }> => {
+    if (!canEditField('fileUrls')) {
+      throw new Error('You do not have permission to upload files');
+    }
+    
     setHasUploadingFiles(true);
     try {
       const response = await fileService.uploadFiles(files);
@@ -291,6 +394,9 @@ const TaskModal: React.FC<TaskModalProps> = ({
   };
 
   const handleFileDelete = async (fileUrl: string): Promise<void> => {
+    if (!canEditField('fileUrls')) {
+      throw new Error('You do not have permission to delete files');
+    }
     return await fileService.deleteFile(fileUrl);
   };
 
@@ -312,7 +418,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
         <div className="inline-block w-full max-w-4xl p-6 my-8 overflow-hidden text-left align-middle transition-all transform bg-white shadow-xl rounded-lg">
           <div className="flex items-center justify-between mb-6">
             <h3 className="text-lg font-medium text-gray-900">
-              {isEditMode ? 'Edit Task' : 'Create New Task'}
+              {isEditMode ? (isViewOnlyMode ? 'View Task' : 'Edit Task') : 'Create New Task'}
             </h3>
             <button
               onClick={onClose}
@@ -321,6 +427,17 @@ const TaskModal: React.FC<TaskModalProps> = ({
               <X className="w-6 h-6" />
             </button>
           </div>
+
+          {isViewOnlyMode && (
+            <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+              <div className="flex items-center">
+                <AlertCircle className="w-4 h-4 text-yellow-600 mr-2" />
+                <span className="text-sm text-yellow-800">
+                  You have read-only access to this task. You can only edit tasks assigned to you.
+                </span>
+              </div>
+            </div>
+          )}
 
           <div className="border-b border-gray-200 mb-6">
             <nav className="flex space-x-8" aria-label="Tabs">
@@ -357,10 +474,36 @@ const TaskModal: React.FC<TaskModalProps> = ({
             </div>
           ) : (
             <div>
-              {/* Task Details Tab */}
               {activeTab === 'details' && (
                 <form onSubmit={handleSubmit} className="space-y-6">
                   <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                    {isMyTask && !isEditMode && (
+                      <div className="sm:col-span-2">
+                        <label className="block text-sm font-medium text-gray-700">
+                          Task Category *
+                        </label>
+                        <div className="mt-1 relative">
+                          <select
+                            value={formData.isLabTask === undefined ? '' : formData.isLabTask ? 'lab' : 'non-lab'}
+                            onChange={(e) => handleInputChange('isLabTask', e.target.value === 'lab')}
+                            className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
+                              errors.isLabTask ? 'border-red-300' : 'border-gray-300'
+                            }`}
+                          >
+                            <option value="">Select task category</option>
+                            <option value="lab">Lab Task</option>
+                            <option value="non-lab">Non-Lab Task</option>
+                          </select>
+                          {errors.isLabTask && (
+                            <div className="flex items-center mt-1 text-sm text-red-600">
+                              <AlertCircle className="w-4 h-4 mr-1" />
+                              {errors.isLabTask}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     <div className="sm:col-span-2">
                       <label className="block text-sm font-medium text-gray-700">
                         Task Type *
@@ -369,12 +512,18 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         <select
                           value={formData.taskTypeId}
                           onChange={(e) => handleInputChange('taskTypeId', e.target.value)}
+                          disabled={!canEditField('taskTypeId') || (isMyTask && !isEditMode && formData.isLabTask === undefined)}
                           className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
                             errors.taskTypeId ? 'border-red-300' : 'border-gray-300'
-                          }`}
+                          } ${(!canEditField('taskTypeId') || (isMyTask && !isEditMode && formData.isLabTask === undefined)) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                         >
-                          <option value="">Select task type</option>
-                          {taskTypes.map((type) => (
+                          <option value="">
+                            {isMyTask && !isEditMode && formData.isLabTask === undefined 
+                              ? 'Select category first' 
+                              : 'Select task type'
+                            }
+                          </option>
+                          {getFilteredTaskTypes().map((type) => (
                             <option key={type.id} value={type.id}>
                               {type.name}
                             </option>
@@ -398,9 +547,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
                           type="text"
                           value={formData.patientName}
                           onChange={(e) => handleInputChange('patientName', e.target.value)}
+                          disabled={!canEditField('patientName')}
                           className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
                             errors.patientName ? 'border-red-300' : 'border-gray-300'
-                          }`}
+                          } ${!canEditField('patientName') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                           placeholder="Enter patient name"
                         />
                         {errors.patientName && (
@@ -421,9 +571,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
                           type="date"
                           value={formData.patientDob}
                           onChange={(e) => handleInputChange('patientDob', e.target.value)}
+                          disabled={!canEditField('patientDob')}
                           className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
                             errors.patientDob ? 'border-red-300' : 'border-gray-300'
-                          }`}
+                          } ${!canEditField('patientDob') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                         />
                         {errors.patientDob && (
                           <div className="flex items-center mt-1 text-sm text-red-600">
@@ -437,19 +588,27 @@ const TaskModal: React.FC<TaskModalProps> = ({
                     <div>
                       <label className="block text-sm font-medium text-gray-700">
                         Assigned To *
+                        {!canEditField('assignedToId') && isMyTask && (
+                          <span className="text-xs text-gray-500 ml-1">(Cannot reassign your own tasks)</span>
+                        )}
+                        {!canEditField('assignedToId') && !isMyTask && !canManageAllTasks && (
+                          <span className="text-xs text-gray-500 ml-1">(Auto-assigned to you)</span>
+                        )}
                       </label>
                       <div className="mt-1 relative">
                         <select
                           value={formData.assignedToId}
                           onChange={(e) => handleInputChange('assignedToId', e.target.value)}
+                          disabled={!canEditField('assignedToId')}
                           className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
                             errors.assignedToId ? 'border-red-300' : 'border-gray-300'
-                          }`}
+                          } ${!canEditField('assignedToId') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                         >
                           <option value="">Staff Of the Day</option>
                           {users.map((user) => (
                             <option key={user.id} value={user.id}>
                               {user.firstName} {user.lastName}
+                              {user.id === currentUserId ? ' (You)' : ''}
                             </option>
                           ))}
                         </select>
@@ -471,9 +630,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
                           type="date"
                           value={formData.dueDate}
                           onChange={(e) => handleInputChange('dueDate', e.target.value)}
+                          disabled={!canEditField('dueDate')}
                           className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
                             errors.dueDate ? 'border-red-300' : 'border-gray-300'
-                          }`}
+                          } ${!canEditField('dueDate') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                         />
                         {errors.dueDate && (
                           <div className="flex items-center mt-1 text-sm text-red-600">
@@ -492,12 +652,18 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         <select
                           value={formData.statusId}
                           onChange={(e) => handleInputChange('statusId', e.target.value)}
+                          disabled={!canEditField('statusId') || (isMyTask && !isEditMode && formData.isLabTask === undefined)}
                           className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
                             errors.statusId ? 'border-red-300' : 'border-gray-300'
-                          }`}
+                          } ${(!canEditField('statusId') || (isMyTask && !isEditMode && formData.isLabTask === undefined)) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                         >
-                          <option value="">Select status</option>
-                          {taskStatuses.map((status) => (
+                          <option value="">
+                            {isMyTask && !isEditMode && formData.isLabTask === undefined 
+                              ? 'Select category first' 
+                              : 'Select status'
+                            }
+                          </option>
+                          {getFilteredTaskStatuses().map((status) => (
                             <option key={status.id} value={status.id}>
                               {status.name}
                             </option>
@@ -521,14 +687,16 @@ const TaskModal: React.FC<TaskModalProps> = ({
                       <textarea
                         value={formData.note}
                         onChange={(e) => handleInputChange('note', e.target.value)}
+                        disabled={!canEditField('note')}
                         rows={4}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500"
+                        className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 ${
+                          !canEditField('note') ? 'bg-gray-50 cursor-not-allowed' : ''
+                        }`}
                         placeholder="Add any additional notes..."
                       />
                     </div>
                   </div>
 
-                  {/* File Upload Component */}
                   <FileUpload
                     currentFiles={formData.fileUrls}
                     onFilesChange={handleFilesChange}
@@ -536,10 +704,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
                     deleteFunction={handleFileDelete}
                     onNotification={handleFileNotification}
                     maxFiles={10}
-                    maxSize={50 * 1024 * 1024} // 50MB
+                    maxSize={50 * 1024 * 1024}
                     label="Attachments"
                     description="Images, PDFs, Office documents"
-                    disabled={isLoading}
+                    disabled={isLoading || !canEditField('fileUrls')}
                   />
 
                   <div className="flex justify-end space-x-3 pt-6 border-t">
@@ -548,17 +716,19 @@ const TaskModal: React.FC<TaskModalProps> = ({
                       onClick={onClose}
                       className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
                     >
-                      Cancel
+                      {isViewOnlyMode ? 'Close' : 'Cancel'}
                     </button>
-                    <button
-                      type="submit"
-                      disabled={isLoading || hasUploadingFiles}
-                      className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                    >
-                      {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-                      {hasUploadingFiles ? 'Uploading files...' : 
-                       isEditMode ? 'Update Task' : 'Create Task'}
-                    </button>
+                    {!isViewOnlyMode && (
+                      <button
+                        type="submit"
+                        disabled={isLoading || hasUploadingFiles}
+                        className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                      >
+                        {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                        {hasUploadingFiles ? 'Uploading files...' : 
+                         isEditMode ? 'Update Task' : 'Create Task'}
+                      </button>
+                    )}
                   </div>
                 </form>
               )}

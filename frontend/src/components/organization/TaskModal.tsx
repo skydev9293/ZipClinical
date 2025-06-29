@@ -35,8 +35,16 @@ interface FormData {
   dueDate: string;
   note: string;
   taskTagIds: string[];
-  attachedFiles: File[];
   fileUrls: string[];
+}
+
+// Add upload tracking interface
+interface UploadingFile {
+  file: File;
+  progress: number;
+  status: 'uploading' | 'completed' | 'error';
+  url?: string;
+  error?: string;
 }
 
 const TaskModal: React.FC<TaskModalProps> = ({
@@ -50,6 +58,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingData, setIsLoadingData] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [uploadingFiles, setUploadingFiles] = useState<UploadingFile[]>([]);
 
   const [taskStatuses, setTaskStatuses] = useState<TaskStatus[]>([]);
   const [taskTypes, setTaskTypes] = useState<TaskType[]>([]);
@@ -65,7 +74,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
     dueDate: '',
     note: '',
     taskTagIds: [],
-    attachedFiles: [],
     fileUrls: []
   });
 
@@ -130,7 +138,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
       dueDate: task.dueDate ? formatDateForInput(task.dueDate) : '',
       note: task.note || '',
       taskTagIds: task.tags?.map(tag => tag.id) || [],
-      attachedFiles: [],
       fileUrls: task.fileUrls || []
     });
   };
@@ -145,10 +152,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
       dueDate: '',
       note: '',
       taskTagIds: [],
-      attachedFiles: [],
       fileUrls: []
     });
     setErrors({});
+    setUploadingFiles([]);
   };
 
   const formatDateForInput = (dateString: string) => {
@@ -198,15 +205,21 @@ const TaskModal: React.FC<TaskModalProps> = ({
       return;
     }
 
+    // Check if there are any files still uploading
+    const stillUploading = uploadingFiles.some(f => f.status === 'uploading');
+    if (stillUploading) {
+      addNotification({
+        type: 'warning',
+        title: 'Files Uploading',
+        message: 'Please wait for all files to finish uploading before submitting.'
+      });
+      return;
+    }
+
     setIsLoading(true);
     try {
-      // First, upload any new files
-      let allFileUrls = [...formData.fileUrls];
-      
-      if (formData.attachedFiles.length > 0) {
-        const uploadResponse = await fileService.uploadFiles(formData.attachedFiles);
-        allFileUrls = [...allFileUrls, ...uploadResponse.fileUrls];
-      }
+      // Use existing file URLs (files were already uploaded)
+      const allFileUrls = formData.fileUrls;
 
       if (isEditMode) {
         const updateData: UpdateTaskData = {
@@ -285,7 +298,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
     handleInputChange('taskTagIds', newTags);
   };
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
     if (!files) return;
 
@@ -299,7 +312,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
       }
 
       if (!fileService.validateFileSize(file)) {
-        errors.push(`${file.name}: File too large (max 10MB)`);
+        errors.push(`${file.name}: File too large (max 50MB)`);
         return;
       }
 
@@ -309,36 +322,76 @@ const TaskModal: React.FC<TaskModalProps> = ({
     if (errors.length > 0) {
       addNotification({
         type: 'error',
-        title: 'File Upload Error',
+        title: 'File Validation Error',
         message: errors.join(', ')
       });
     }
 
     if (validFiles.length > 0) {
-      setFormData(prev => ({
-        ...prev,
-        attachedFiles: [...prev.attachedFiles, ...validFiles]
+      // Initialize uploading files state
+      const newUploadingFiles: UploadingFile[] = validFiles.map(file => ({
+        file,
+        progress: 0,
+        status: 'uploading' as const
       }));
+
+      setUploadingFiles(prev => [...prev, ...newUploadingFiles]);
+
+      // Upload files one by one
+      for (let i = 0; i < validFiles.length; i++) {
+        const file = validFiles[i];
+        try {
+          const response = await fileService.uploadFiles([file]);
+          
+          // Update the uploading file status to completed
+          setUploadingFiles(prev => prev.map(uf => 
+            uf.file.name === file.name && uf.file.size === file.size
+              ? { ...uf, status: 'completed' as const, progress: 100, url: response.fileUrls[0] }
+              : uf
+          ));
+
+          // Add the file URL to form data
+          setFormData(prev => ({
+            ...prev,
+            fileUrls: [...prev.fileUrls, response.fileUrls[0]]
+          }));
+
+        } catch (error) {
+          console.error('Error uploading file:', error);
+          
+          // Update the uploading file status to error
+          setUploadingFiles(prev => prev.map(uf => 
+            uf.file.name === file.name && uf.file.size === file.size
+              ? { ...uf, status: 'error' as const, error: 'Upload failed' }
+              : uf
+          ));
+
+          addNotification({
+            type: 'error',
+            title: 'Upload Failed',
+            message: `Failed to upload ${file.name}. Please try again.`
+          });
+        }
+      }
     }
 
     // Reset file input
     event.target.value = '';
   };
 
-  const removeAttachedFile = (index: number) => {
-    setFormData(prev => ({
-      ...prev,
-      attachedFiles: prev.attachedFiles.filter((_, i) => i !== index)
-    }));
-  };
-
-  const removeExistingFile = async (fileUrl: string, index: number) => {
+  const removeUploadedFile = async (fileUrl: string, index: number) => {
     try {
       await fileService.deleteFile(fileUrl);
+      
+      // Remove from form data
       setFormData(prev => ({
         ...prev,
         fileUrls: prev.fileUrls.filter((_, i) => i !== index)
       }));
+
+      // Remove from uploading files if it exists there
+      setUploadingFiles(prev => prev.filter(uf => uf.url !== fileUrl));
+      
       addNotification({
         type: 'success',
         title: 'File Deleted',
@@ -352,6 +405,12 @@ const TaskModal: React.FC<TaskModalProps> = ({
         message: 'Failed to delete file. Please try again.'
       });
     }
+  };
+
+  const removeUploadingFile = (file: File) => {
+    setUploadingFiles(prev => prev.filter(uf => 
+      !(uf.file.name === file.name && uf.file.size === file.size)
+    ));
   };
 
   if (!isOpen) return null;
@@ -551,7 +610,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         Click to upload files or drag and drop
                       </span>
                       <span className="text-xs text-gray-500">
-                        Images, PDFs, Office documents (max 10MB each)
+                        Images, PDFs, Office documents (max 50MB each)
                       </span>
                     </label>
                   </div>
@@ -580,7 +639,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => removeExistingFile(fileUrl, index)}
+                                  onClick={() => removeUploadedFile(fileUrl, index)}
                                   className="p-1 text-red-600 hover:text-red-800"
                                   title="Delete file"
                                 >
@@ -594,28 +653,64 @@ const TaskModal: React.FC<TaskModalProps> = ({
                     </div>
                   )}
 
-                  {/* Newly Attached Files */}
-                  {formData.attachedFiles.length > 0 && (
+                  {/* Uploading Files */}
+                  {uploadingFiles.length > 0 && (
                     <div className="mt-4">
-                      <h4 className="text-sm font-medium text-gray-700 mb-2">New Files</h4>
+                      <h4 className="text-sm font-medium text-gray-700 mb-2">Uploading Files</h4>
                       <div className="space-y-2">
-                        {formData.attachedFiles.map((file, index) => (
-                          <div key={index} className="flex items-center justify-between p-2 bg-blue-50 rounded border">
-                            <div className="flex items-center space-x-2">
-                              <File className="w-4 h-4 text-blue-500" />
-                              <span className="text-sm text-gray-700">{file.name}</span>
-                              <span className="text-xs text-gray-500">
-                                ({fileService.formatFileSize(file.size)})
-                              </span>
+                        {uploadingFiles.map((uploadFile, index) => (
+                          <div key={index} className={`p-2 rounded border ${
+                            uploadFile.status === 'completed' ? 'bg-green-50 border-green-200' :
+                            uploadFile.status === 'error' ? 'bg-red-50 border-red-200' :
+                            'bg-blue-50 border-blue-200'
+                          }`}>
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center space-x-2 flex-1">
+                                <File className={`w-4 h-4 ${
+                                  uploadFile.status === 'completed' ? 'text-green-500' :
+                                  uploadFile.status === 'error' ? 'text-red-500' :
+                                  'text-blue-500'
+                                }`} />
+                                <span className="text-sm text-gray-700">{uploadFile.file.name}</span>
+                                <span className="text-xs text-gray-500">
+                                  ({fileService.formatFileSize(uploadFile.file.size)})
+                                </span>
+                                {uploadFile.status === 'uploading' && (
+                                  <Loader2 className="w-4 h-4 animate-spin text-blue-500" />
+                                )}
+                                {uploadFile.status === 'completed' && (
+                                  <span className="text-xs text-green-600 font-medium">✓ Uploaded</span>
+                                )}
+                                {uploadFile.status === 'error' && (
+                                  <span className="text-xs text-red-600 font-medium">✗ Failed</span>
+                                )}
+                              </div>
+                              <div className="flex items-center space-x-1">
+                                {uploadFile.status === 'completed' && uploadFile.url && (
+                                  <button
+                                    type="button"
+                                    onClick={() => window.open(uploadFile.url, '_blank')}
+                                    className="p-1 text-blue-600 hover:text-blue-800"
+                                    title="View file"
+                                  >
+                                    <Eye className="w-4 h-4" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => removeUploadingFile(uploadFile.file)}
+                                  className="p-1 text-red-600 hover:text-red-800"
+                                  title="Remove file"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => removeAttachedFile(index)}
-                              className="p-1 text-red-600 hover:text-red-800"
-                              title="Remove file"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {uploadFile.error && (
+                              <div className="mt-1 text-xs text-red-600">
+                                {uploadFile.error}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -673,11 +768,12 @@ const TaskModal: React.FC<TaskModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={isLoading}
+                  disabled={isLoading || uploadingFiles.some(f => f.status === 'uploading')}
                   className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 >
                   {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {isEditMode ? 'Update Task' : 'Create Task'}
+                  {uploadingFiles.some(f => f.status === 'uploading') ? 'Uploading files...' : 
+                   isEditMode ? 'Update Task' : 'Create Task'}
                 </button>
               </div>
             </form>

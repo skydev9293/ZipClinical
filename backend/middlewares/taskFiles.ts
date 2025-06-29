@@ -74,7 +74,7 @@ export const uploadTaskFiles = multer({
   storage: taskFileStorage,
   fileFilter: taskFileFilter,
   limits: {
-    fileSize: 10 * 1024 * 1024, // 10MB
+    fileSize: 50 * 1024 * 1024, // 50MB - increased from 10MB
     files: 10, // Allow up to 10 files per task
     fieldSize: 1024 * 1024 // 1MB
   }
@@ -144,7 +144,7 @@ export const handleTaskFileError = (error: any, req: Request, res: Response, nex
     
     switch (error.code) {
       case 'LIMIT_FILE_SIZE':
-        message = 'File size too large. Maximum size is 10MB per file.';
+        message = 'File size too large. Maximum size is 50MB per file.';
         break;
       case 'LIMIT_FILE_COUNT':
         message = 'Too many files. Maximum 10 files allowed per task.';

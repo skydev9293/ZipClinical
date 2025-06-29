@@ -90,9 +90,9 @@ export class FileService {
     return allowedTypes.includes(file.type);
   }
 
-  // Utility method to validate file size (10MB max)
+  // Utility method to validate file size (50MB max)
   validateFileSize(file: File): boolean {
-    const maxSize = 10 * 1024 * 1024; // 10MB
+    const maxSize = 50 * 1024 * 1024; // 50MB
     return file.size <= maxSize;
   }
 

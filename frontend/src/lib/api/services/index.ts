@@ -34,5 +34,6 @@ export type {
 export { TaskService } from './task.service'
 export { TaskMetaService } from './taskmeta.service'
 export { CommentService } from './comment.service'
+export { fileService, FileService } from './file.service'
 
 export { apiClient } from '../client'

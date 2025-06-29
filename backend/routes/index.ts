@@ -7,6 +7,7 @@ import organizationRoutes from './organizationRoutes';
 import taskMetaRoutes from './taskMetaRoutes';
 import taskRoutes from './taskRoutes';
 import commentRoutes from './commentRoutes';
+import fileRoutes from './fileRoutes';
 
 const router = Router();
 
@@ -37,7 +38,8 @@ router.get('/status', (req, res) => {
       organizations: '/api/v1/organizations',
       'task-meta': '/api/v1/task-meta',
       tasks: '/api/v1/tasks',
-      comments: '/api/v1/comments'
+      comments: '/api/v1/comments',
+      files: '/api/v1/files'
     }
   });
 });
@@ -50,5 +52,6 @@ router.use('/organizations', organizationRoutes);
 router.use('/task-meta', taskMetaRoutes);
 router.use('/tasks', taskRoutes);
 router.use('/comments', commentRoutes);
+router.use('/files', fileRoutes);
 
 export default router;

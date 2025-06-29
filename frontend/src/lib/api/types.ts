@@ -234,7 +234,7 @@ export interface Task {
 
 export interface CreateTaskData {
   patientName: string
-  fileUrl?: string
+  fileUrls?: string[]
   taskTypeId: string
   assignedToId: string
   statusId: string
@@ -246,7 +246,7 @@ export interface CreateTaskData {
 
 export interface UpdateTaskData {
   patientName?: string
-  fileUrl?: string
+  fileUrls?: string[]
   taskTypeId?: string
   assignedToId?: string
   statusId?: string

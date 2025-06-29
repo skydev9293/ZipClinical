@@ -7,6 +7,7 @@ const prisma = new PrismaClient();
 
 interface CreateTaskRequest {
   patientName: string;
+  patientDob?: string;
   fileUrls?: string[];
   taskTypeId: string;
   assignedToId: string;
@@ -18,7 +19,8 @@ interface CreateTaskRequest {
 
 interface UpdateTaskRequest {
   patientName?: string;
-  fileUrl?: string;
+  patientDob?: string;
+  fileUrls?: string[];
   taskTypeId?: string;
   assignedToId?: string;
   statusId?: string;
@@ -285,6 +287,7 @@ export const getTask = catchAsync(async (req: Request, res: Response): Promise<v
 export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskRequest>, res: Response): Promise<void> => {
   const {
     patientName,
+    patientDob,
     fileUrls,
     taskTypeId,
     assignedToId,
@@ -320,6 +323,7 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
     const newTask = await tx.task.create({
       data: {
         patientName,
+        ...(patientDob && { dob: new Date(patientDob) }),
         fileUrls,
         taskTypeId,
         assignedById,
@@ -376,7 +380,8 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
   const { id } = req.params;
   const {
     patientName,
-    fileUrl,
+    patientDob,
+    fileUrls,
     taskTypeId,
     assignedToId,
     statusId,
@@ -419,7 +424,8 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
       where: { id },
       data: {
         ...(patientName && { patientName }),
-        ...(fileUrl !== undefined && { fileUrl }),
+        ...(patientDob && { dob: new Date(patientDob) }),
+        ...(fileUrls !== undefined && { fileUrls }),
         ...(taskTypeId && { taskTypeId }),
         ...(assignedToId && { assignedToId }),
         ...(statusId && { statusId }),

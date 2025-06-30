@@ -198,12 +198,6 @@ const TaskManagement: React.FC = () => {
             : t
         )
       );
-
-      addNotification({
-        type: 'success',
-        title: 'Status Updated',
-        message: `Task status changed to ${newStatus.name}`
-      });
     } catch (error) {
       console.error('Error updating status:', error);
       addNotification({

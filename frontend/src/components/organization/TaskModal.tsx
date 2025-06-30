@@ -247,10 +247,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
       newErrors.taskTypeId = 'Task type is required';
     }
 
-    if (!formData.assignedToId) {
-      newErrors.assignedToId = 'Assigned to is required';
-    }
-
     if (!formData.statusId) {
       newErrors.statusId = 'Status is required';
     }

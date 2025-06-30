@@ -17,7 +17,8 @@ import {
   ImageIcon,
   Paperclip,
   Settings,
-  User
+  User,
+  ChevronDown
 } from 'lucide-react';
 import { Task, GetTasksQuery } from '@/lib/api/types';
 import { useNotification } from '../NotificationContainer';
@@ -47,6 +48,8 @@ const TaskManagement: React.FC = () => {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
   const [showNoteModal, setShowNoteModal] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
+  const [showStatusDropdown, setShowStatusDropdown] = useState<string | null>(null);
+  const [dropdownPosition, setDropdownPosition] = useState<{ top: number; left: number } | null>(null);
 
   const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
   const currentUser = user ? JSON.parse(user) : null;
@@ -55,12 +58,12 @@ const TaskManagement: React.FC = () => {
   const canManageAllTasks = isOwner || isAdmin;
 
   const filteredTaskStatuses = taskStatuses.filter(status => {
-    if (activeTab === 'my-tasks') return true; // Show all statuses for my tasks
+    if (activeTab === 'my-tasks') return true;
     return activeTab === 'lab' ? status.isLab : !status.isLab;
   });
 
   const filteredTaskTypes = taskTypes.filter(type => {
-    if (activeTab === 'my-tasks') return true; // Show all types for my tasks
+    if (activeTab === 'my-tasks') return true;
     return activeTab === 'lab' ? type.isLab : !type.isLab;
   });
 
@@ -75,13 +78,30 @@ const TaskManagement: React.FC = () => {
     setCurrentPage(1);
   }, [activeTab]);
 
+  // Close status dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (showStatusDropdown) {
+        const target = event.target as Element;
+        if (!target.closest('.status-dropdown-container') && !target.closest('.status-dropdown')) {
+          setShowStatusDropdown(null);
+          setDropdownPosition(null);
+        }
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showStatusDropdown]);
+
   const fetchData = async () => {
     setIsLoading(true);
     try {
       let response;
       
       if (activeTab === 'my-tasks') {
-        // Use the getMyTasks method for my tasks
         const query: Omit<GetTasksQuery, 'assignedTo' | 'assignedBy'> = {
           page: currentPage,
           limit: itemsPerPage,
@@ -99,7 +119,6 @@ const TaskManagement: React.FC = () => {
 
         response = await taskService.getMyTasks(query);
       } else {
-        // Use the regular getTasks method for lab/non-lab tasks
         const query: GetTasksQuery = {
           page: currentPage,
           limit: itemsPerPage,
@@ -144,21 +163,38 @@ const TaskManagement: React.FC = () => {
     }
   };
 
-  const handleStatusClick = async (task: Task) => {
+  const handleStatusClick = (task: Task, event: React.MouseEvent) => {
+    if (updatingStatus === task.id) return;
+    
+    if (showStatusDropdown === task.id) {
+      setShowStatusDropdown(null);
+      setDropdownPosition(null);
+    } else {
+      const rect = (event.target as Element).getBoundingClientRect();
+      setDropdownPosition({
+        top: rect.bottom + window.scrollY + 4,
+        left: rect.left + window.scrollX
+      });
+      setShowStatusDropdown(task.id);
+    }
+  };
+
+  const handleStatusSelect = async (task: Task, newStatusId: string) => {
     if (updatingStatus === task.id) return;
 
-    const currentStatusIndex = filteredTaskStatuses.findIndex(status => status.id === task.statusId);
-    const nextStatusIndex = (currentStatusIndex + 1) % filteredTaskStatuses.length;
-    const nextStatus = filteredTaskStatuses[nextStatusIndex];
+    const newStatus = filteredTaskStatuses.find(status => status.id === newStatusId);
+    if (!newStatus) return;
 
     setUpdatingStatus(task.id);
+    setShowStatusDropdown(null);
+    
     try {
-      await taskService.updateTask(task.id, { statusId: nextStatus.id });
+      await taskService.updateTask(task.id, { statusId: newStatus.id });
 
       setTasks(prevTasks =>
         prevTasks.map(t =>
           t.id === task.id
-            ? { ...t, statusId: nextStatus.id, status: nextStatus }
+            ? { ...t, statusId: newStatus.id, status: newStatus }
             : t
         )
       );
@@ -166,7 +202,7 @@ const TaskManagement: React.FC = () => {
       addNotification({
         type: 'success',
         title: 'Status Updated',
-        message: `Task status changed to ${nextStatus.name}`
+        message: `Task status changed to ${newStatus.name}`
       });
     } catch (error) {
       console.error('Error updating status:', error);
@@ -192,21 +228,6 @@ const TaskManagement: React.FC = () => {
 
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab);
-  };
-
-  const canAssignTask = (task: Task) => {
-    // For My Tasks tab, users can't reassign (they can only edit)
-    if (activeTab === 'my-tasks') {
-      return false;
-    }
-    
-    // For other tabs, owners and admins can fully manage assignments
-    if (canManageAllTasks) {
-      return true;
-    }
-    
-    // Regular users can only assign unassigned tasks to themselves
-    return !task.assignedTo;
   };
 
   const handleCreateTask = () => {
@@ -272,7 +293,7 @@ const TaskManagement: React.FC = () => {
   };
 
   const handleModalSuccess = () => {
-    fetchData(); // Refresh the list after successful create/update
+    fetchData();
     setIsModalOpen(false);
     setSelectedTask(null);
   };
@@ -329,27 +350,22 @@ const TaskManagement: React.FC = () => {
   };
 
   const canEditTask = (task: Task) => {
-    // Owners and admins can edit any task
     if (canManageAllTasks) {
       return true;
     }
     
-    // Regular users can edit tasks assigned to them (regardless of tab)
     return task.assignedTo?.id === currentUser?.id;
   };
 
   const canDeleteTask = (task: Task) => {
-    // Owners and admins can delete any task
     if (canManageAllTasks) {
       return true;
     }
     
-    // Regular users can delete tasks assigned to them (regardless of tab)
     return task.assignedTo?.id === currentUser?.id;
   };
 
   const canCreateTask = () => {
-    // Owners and admins can always create tasks
     if (canManageAllTasks) {
       return true;
     }
@@ -376,7 +392,7 @@ const TaskManagement: React.FC = () => {
   const getTabTitle = () => {
     switch (activeTab) {
       case 'lab':
-        return 'Lab Tasks';
+        return 'Lab/Imaging Tasks';
       case 'non-lab':
         return 'Non-Lab Tasks';
       case 'my-tasks':
@@ -442,7 +458,7 @@ const TaskManagement: React.FC = () => {
                 }`}
             >
               <FlaskConical className="w-4 h-4" />
-              Lab Tasks
+              Lab/Imaging Tasks
             </button>
             <button
               onClick={() => handleTabChange('non-lab')}
@@ -491,7 +507,7 @@ const TaskManagement: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto overflow-y-visible">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
                 <tr>
@@ -574,7 +590,7 @@ const TaskManagement: React.FC = () => {
                         {task.assignedBy ? `${task.assignedBy.firstName} ${task.assignedBy.lastName}` : 'System'}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {task.assignedTo ? `${task.assignedTo.firstName} ${task.assignedTo.lastName}` : 'Unassigned'}
+                        {task.assignedTo ? `${task.assignedTo.firstName} ${task.assignedTo.lastName}` : 'Staff of the Day'}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                         <div className="flex items-center">
@@ -582,9 +598,9 @@ const TaskManagement: React.FC = () => {
                           {task.dueDate ? formatDate(task.dueDate) : 'No due date'}
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-6 py-4 whitespace-nowrap relative status-dropdown-container" style={{ overflow: 'visible' }}>
                         <button
-                          onClick={() => handleStatusClick(task)}
+                          onClick={(e) => handleStatusClick(task, e)}
                           disabled={updatingStatus === task.id}
                           className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity disabled:opacity-50"
                           style={{
@@ -596,7 +612,12 @@ const TaskManagement: React.FC = () => {
                             <Loader2 className="w-3 h-3 animate-spin mr-1" />
                           ) : null}
                           {task.status?.name || 'Unknown'}
+                          {updatingStatus !== task.id && (
+                            <ChevronDown className="w-3 h-3 ml-1" />
+                          )}
                         </button>
+                        
+
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         {task.note && (
@@ -721,6 +742,38 @@ const TaskManagement: React.FC = () => {
         isMyTask={activeTab === 'my-tasks'}
         currentUserId={currentUser?.id}
       />
+
+      {showStatusDropdown && dropdownPosition && (
+        <div 
+          className="fixed z-50 w-48 bg-white border border-gray-200 rounded-lg shadow-lg status-dropdown"
+          style={{ 
+            top: dropdownPosition.top,
+            left: dropdownPosition.left,
+            zIndex: 1000 
+          }}
+        >
+          <div className="p-1">
+            {filteredTaskStatuses.map((status) => (
+              <button
+                key={status.id}
+                onClick={() => handleStatusSelect(tasks.find(t => t.id === showStatusDropdown)!, status.id)}
+                className={`w-full text-left px-3 py-2 text-sm rounded hover:bg-gray-100 flex items-center ${
+                  status.id === tasks.find(t => t.id === showStatusDropdown)?.statusId ? 'bg-blue-50' : ''
+                }`}
+              >
+                <div
+                  className="w-3 h-3 rounded-full mr-2"
+                  style={{ backgroundColor: status.color || '#6B7280' }}
+                />
+                {status.name}
+                {status.id === tasks.find(t => t.id === showStatusDropdown)?.statusId && (
+                  <span className="ml-auto text-blue-600">✓</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {showNoteModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto">

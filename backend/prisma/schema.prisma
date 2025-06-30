@@ -46,6 +46,7 @@ model User {
   tasksAssigned     Task[]   @relation("AssignedToUser")
   tasksCreated      Task[]   @relation("AssignedByUser")
   comments          Comment[]
+  activityLogs      ActivityLog[]
   
   @@map("users")
 }
@@ -162,6 +163,7 @@ model Organization {
   updatedAt   DateTime @updatedAt
   
   users       User[]
+  tasks       Task[]
   promptOrganizations PromptOrganization[]
   
   @@map("organizations")
@@ -194,15 +196,19 @@ model Task {
   assignedById String  @db.ObjectId
   assignedBy   User    @relation("AssignedByUser", fields: [assignedById], references: [id])
   
-  assignedToId String  @db.ObjectId
+  assignedToId String?  @db.ObjectId
   assignedTo   User?    @relation("AssignedToUser", fields: [assignedToId], references: [id])
   patientDob  DateTime?
   statusId    String     @db.ObjectId
   status      TaskStatus @relation(fields: [statusId], references: [id])
   
+  organizationId String? @db.ObjectId
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  
   taskTags    TaskTaskTag[]
   
   comments    Comment[]
+  activityLogs ActivityLog[]
   
   dueDate     DateTime?
   createdAt   DateTime @default(now())
@@ -286,6 +292,29 @@ model TaskTaskTag {
   @@map("task_task_tags")
 }
 
+model ActivityLog {
+  id            String         @id @default(auto()) @map("_id") @db.ObjectId
+  
+  userId        String         @db.ObjectId
+  user          User           @relation(fields: [userId], references: [id])
+  
+  taskId        String         @db.ObjectId
+  task          Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  action        ActivityAction
+  description   String         // Human readable description of the action
+  
+  changes       Json?          // Detailed changes (old/new values for updates)
+  metadata      Json?          // Additional metadata if needed
+  
+  ipAddress     String?        // Optional: track IP address
+  userAgent     String?        // Optional: track user agent
+  
+  createdAt     DateTime       @default(now())
+  
+  @@map("activity_logs")
+}
+
 enum TokenType {
   EMAIL_VERIFICATION
   PASSWORD_RESET
@@ -296,5 +325,15 @@ enum PromptCategory {
   URGENT_CARE
   PRIMARY_CARE
   BILLING_CODING
+}
+
+enum ActivityAction {
+  CREATE
+  UPDATE
+  DELETE
+  ASSIGN
+  UNASSIGN
+  STATUS_CHANGE
+  COMMENT_ADD
 }
 

@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { responseHandler } from '../utils/response';
 import { catchAsync } from '../middlewares/errorHandler';
+import { ActivityLogger } from '../utils/activityLogger';
 
 const prisma = new PrismaClient();
 
@@ -10,7 +11,7 @@ interface CreateTaskRequest {
   patientDob?: string;
   fileUrls?: string[];
   taskTypeId: string;
-  assignedToId: string;
+  assignedToId?: string;
   statusId: string;
   dueDate: string;
   taskTagIds?: string[];
@@ -22,7 +23,7 @@ interface UpdateTaskRequest {
   patientDob?: string;
   fileUrls?: string[];
   taskTypeId?: string;
-  assignedToId?: string;
+  assignedToId?: string | null;
   statusId?: string;
   dueDate?: string;
   taskTagIds?: string[];
@@ -66,6 +67,10 @@ export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery
   const skip = (pageNum - 1) * limitNum;
 
   const where: any = {};
+  
+  if (req.user!.organizationId) {
+    where.organizationId = req.user!.organizationId;
+  }
   
   if (status) where.statusId = status;
   if (type) where.taskTypeId = type;
@@ -238,8 +243,15 @@ export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery
 export const getTask = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { id } = req.params;
 
-  const task = await prisma.task.findUnique({
-    where: { id },
+  const where: any = { id };
+  
+  // Filter by organization
+  if (req.user!.organizationId) {
+    where.organizationId = req.user!.organizationId;
+  }
+
+  const task = await prisma.task.findFirst({
+    where,
     include: {
       taskType: {
         select: { id: true, name: true, color: true, isLab: true }
@@ -299,20 +311,20 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
   
   const assignedById = req.user!.userId;
 
-  if (!patientName || !taskTypeId || !assignedToId || !statusId || !dueDate) {
-    return responseHandler.badRequest(res, 'Missing required fields: patientName, taskTypeId, assignedToId, statusId, dueDate');
+  if (!patientName || !taskTypeId || !statusId) {
+    return responseHandler.badRequest(res, 'Missing required fields: patientName, taskTypeId, statusId');
   }
 
   const [taskType, assignedTo, status] = await Promise.all([
     prisma.taskType.findUnique({ where: { id: taskTypeId } }),
-    prisma.user.findUnique({ where: { id: assignedToId } }),
+    assignedToId ? prisma.user.findUnique({ where: { id: assignedToId } }) : Promise.resolve(null),
     prisma.taskStatus.findUnique({ where: { id: statusId } })
   ]);
 
   if (!taskType) {
     return responseHandler.badRequest(res, 'Invalid task type');
   }
-  if (!assignedTo) {
+  if (assignedToId && !assignedTo) {
     return responseHandler.badRequest(res, 'Invalid assigned user');
   }
   if (!status) {
@@ -320,18 +332,22 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
   }
 
   const task = await prisma.$transaction(async (tx) => {
+    const taskData: any = {
+      patientName,
+      fileUrls,
+      taskTypeId,
+      assignedById,
+      statusId,
+      note
+    };
+    
+    if (patientDob) taskData.patientDob = new Date(patientDob);
+    if (assignedToId) taskData.assignedToId = assignedToId;
+    if (req.user!.organizationId) taskData.organizationId = req.user!.organizationId;
+    if (dueDate) taskData.dueDate = new Date(dueDate);
+
     const newTask = await tx.task.create({
-      data: {
-        patientName,
-        ...(patientDob && { patientDob: new Date(patientDob) }),
-        fileUrls,
-        taskTypeId,
-        assignedById,
-        assignedToId,
-        statusId,
-        dueDate: new Date(dueDate),
-        note
-      },
+      data: taskData,
       include: {
         taskType: { select: { id: true, name: true, color: true, isLab: true } },
         status: { select: { id: true, name: true, color: true } },
@@ -373,6 +389,14 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
     taskTags: undefined
   };
 
+  // Log task creation activity
+  await ActivityLogger.logTaskCreation(
+    assignedById,
+    task.id,
+    transformedTask,
+    req
+  );
+
   responseHandler.success(res, 'Task created successfully', { task: transformedTask }, 201);
 });
 
@@ -390,8 +414,26 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
     note
   } = req.body;
 
-  const existingTask = await prisma.task.findUnique({
-    where: { id }
+  const where: any = { id };
+  
+  // Filter by organization
+  if (req.user!.organizationId) {
+    where.organizationId = req.user!.organizationId;
+  }
+
+  const existingTask = await prisma.task.findFirst({
+    where,
+    include: {
+      taskType: { select: { id: true, name: true, color: true, isLab: true } },
+      status: { select: { id: true, name: true, color: true } },
+      assignedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      assignedTo: { select: { id: true, firstName: true, lastName: true, email: true } },
+      taskTags: {
+        include: {
+          taskTag: { select: { id: true, name: true, color: true } }
+        }
+      }
+    }
   });
 
   if (!existingTask) {
@@ -419,19 +461,22 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
     }
   }
 
-  const updatedTask = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
+    const updateData: any = {};
+    
+    if (patientName) updateData.patientName = patientName;
+    if (patientDob) updateData.patientDob = new Date(patientDob);
+    if (fileUrls !== undefined) updateData.fileUrls = fileUrls;
+    if (taskTypeId) updateData.taskTypeId = taskTypeId;
+    if (assignedToId !== undefined) updateData.assignedToId = assignedToId;
+    if (assignedToId === "") updateData.assignedToId = null;
+    if (statusId) updateData.statusId = statusId;
+    if (dueDate) updateData.dueDate = new Date(dueDate);
+    if (note !== undefined) updateData.note = note;
+
     const task = await tx.task.update({
       where: { id },
-      data: {
-        ...(patientName && { patientName }),
-        ...(patientDob && { patientDob: new Date(patientDob) }),
-        ...(fileUrls !== undefined && { fileUrls }),
-        ...(taskTypeId && { taskTypeId }),
-        ...(assignedToId && { assignedToId }),
-        ...(statusId && { statusId }),
-        ...(dueDate && { dueDate: new Date(dueDate) }),
-        ...(note !== undefined && { note })
-      }
+      data: updateData
     });
 
     if (taskTagIds !== undefined) {
@@ -473,23 +518,167 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
     taskTags: undefined
   };
 
+  // Track changes for activity logging
+  const changes: any = {};
+  if (patientName && patientName !== existingTask.patientName) {
+    changes.patientName = { old: existingTask.patientName, new: patientName };
+  }
+  if (patientDob && new Date(patientDob).getTime() !== existingTask.patientDob?.getTime()) {
+    changes.patientDob = { old: existingTask.patientDob, new: new Date(patientDob) };
+  }
+  if (fileUrls !== undefined && JSON.stringify(fileUrls) !== JSON.stringify(existingTask.fileUrls)) {
+    changes.fileUrls = { old: existingTask.fileUrls, new: fileUrls };
+  }
+  if (taskTypeId && taskTypeId !== existingTask.taskTypeId) {
+    changes.taskType = { old: existingTask.taskType, new: completeTask!.taskType };
+  }
+  if (assignedToId !== undefined && assignedToId !== existingTask.assignedToId) {
+    changes.assignedTo = { old: existingTask.assignedTo, new: completeTask!.assignedTo };
+  }
+  if (statusId && statusId !== existingTask.statusId) {
+    changes.status = { old: existingTask.status, new: completeTask!.status };
+  }
+  if (dueDate && new Date(dueDate).getTime() !== existingTask.dueDate?.getTime()) {
+    changes.dueDate = { old: existingTask.dueDate, new: new Date(dueDate) };
+  }
+  if (note !== undefined && note !== existingTask.note) {
+    changes.note = { old: existingTask.note, new: note };
+  }
+  if (taskTagIds !== undefined) {
+    const oldTagIds = existingTask.taskTags.map(tt => tt.taskTagId).sort();
+    const newTagIds = taskTagIds.sort();
+    if (JSON.stringify(oldTagIds) !== JSON.stringify(newTagIds)) {
+      changes.tags = { 
+        old: existingTask.taskTags.map(tt => tt.taskTag), 
+        new: transformedTask.tags 
+      };
+    }
+  }
+
+  // Log activity if there were changes
+  if (Object.keys(changes).length > 0) {
+    const specificLogsCreated = new Set<string>();
+
+    // Log specific activities for assignment and status changes first
+    if (changes.assignedTo) {
+      specificLogsCreated.add('assignedTo');
+      if (changes.assignedTo.old && !changes.assignedTo.new) {
+        await ActivityLogger.logTaskUnassignment(
+          req.user!.userId,
+          id,
+          changes.assignedTo.old,
+          req
+        );
+      } else if (!changes.assignedTo.old && changes.assignedTo.new) {
+        await ActivityLogger.logTaskAssignment(
+          req.user!.userId,
+          id,
+          changes.assignedTo.new.id,
+          changes.assignedTo.new,
+          req
+        );
+      } else if (changes.assignedTo.old && changes.assignedTo.new) {
+        await ActivityLogger.logTaskUnassignment(
+          req.user!.userId,
+          id,
+          changes.assignedTo.old,
+          req
+        );
+        await ActivityLogger.logTaskAssignment(
+          req.user!.userId,
+          id,
+          changes.assignedTo.new.id,
+          changes.assignedTo.new,
+          req
+        );
+      }
+    }
+
+    if (changes.status) {
+      specificLogsCreated.add('status');
+      await ActivityLogger.logStatusChange(
+        req.user!.userId,
+        id,
+        changes.status.old,
+        changes.status.new,
+        req
+      );
+    }
+
+    // Only log general update for fields that don't have specific logs
+    const remainingChanges = Object.keys(changes).filter(key => !specificLogsCreated.has(key));
+    
+    if (remainingChanges.length > 0) {
+      const filteredChanges: any = {};
+      remainingChanges.forEach(key => {
+        filteredChanges[key] = changes[key];
+      });
+
+      const oldTransformed = {
+        ...existingTask,
+        tags: existingTask.taskTags.map(tt => tt.taskTag),
+        taskTags: undefined
+      };
+
+      await ActivityLogger.logTaskUpdate(
+        req.user!.userId,
+        id,
+        oldTransformed,
+        transformedTask,
+        filteredChanges,
+        req
+      );
+    }
+  }
+
   responseHandler.success(res, 'Task updated successfully', { task: transformedTask });
 });
 
 export const deleteTask = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { id } = req.params;
 
-  const existingTask = await prisma.task.findUnique({
-    where: { id }
+  const where: any = { id };
+  
+  if (req.user!.organizationId) {
+    where.organizationId = req.user!.organizationId;
+  }
+
+  const existingTask = await prisma.task.findFirst({
+    where,
+    include: {
+      taskType: { select: { id: true, name: true, color: true, isLab: true } },
+      status: { select: { id: true, name: true, color: true } },
+      assignedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      assignedTo: { select: { id: true, firstName: true, lastName: true, email: true } },
+      taskTags: {
+        include: {
+          taskTag: { select: { id: true, name: true, color: true } }
+        }
+      }
+    }
   });
 
   if (!existingTask) {
     return responseHandler.notFound(res, 'Task not found');
   }
 
+  const transformedTaskForLog = {
+    ...existingTask,
+    tags: existingTask.taskTags.map(tt => tt.taskTag),
+    taskTags: undefined
+  };
+
   await prisma.task.delete({
     where: { id }
   });
+
+  // Log task deletion activity
+  await ActivityLogger.logTaskDeletion(
+    req.user!.userId,
+    id,
+    transformedTaskForLog,
+    req
+  );
 
   responseHandler.success(res, 'Task deleted successfully');
 });
@@ -510,6 +699,10 @@ export const getMyTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQue
   const skip = (pageNum - 1) * limitNum;
 
   const where: any = { assignedToId: userId };
+  
+  if (req.user!.organizationId) {
+    where.organizationId = req.user!.organizationId;
+  }
   
   if (status) where.statusId = status;
   if (type) where.taskTypeId = type;
@@ -565,8 +758,14 @@ export const addComment = catchAsync(async (req: Request<{ id: string }, {}, Cre
     return responseHandler.badRequest(res, 'Comment description is required');
   }
 
-  const task = await prisma.task.findUnique({
-    where: { id }
+  const where: any = { id };
+  
+  if (req.user!.organizationId) {
+    where.organizationId = req.user!.organizationId;
+  }
+
+  const task = await prisma.task.findFirst({
+    where
   });
 
   if (!task) {
@@ -587,6 +786,14 @@ export const addComment = catchAsync(async (req: Request<{ id: string }, {}, Cre
     }
   });
 
+  // Log comment addition activity
+  await ActivityLogger.logCommentAdd(
+    createdById,
+    id,
+    comment,
+    req
+  );
+
   responseHandler.success(res, 'Comment added successfully', { comment }, 201);
 });
 
@@ -598,8 +805,14 @@ export const getTaskComments = catchAsync(async (req: Request, res: Response): P
   const limitNum = parseInt(limit as string);
   const skip = (pageNum - 1) * limitNum;
 
-  const task = await prisma.task.findUnique({
-    where: { id }
+  const where: any = { id };
+  
+  if (req.user!.organizationId) {
+    where.organizationId = req.user!.organizationId;
+  }
+
+  const task = await prisma.task.findFirst({
+    where
   });
 
   if (!task) {
@@ -654,22 +867,29 @@ export const getTaskStats = catchAsync(async (req: Request, res: Response): Prom
     tasksByType,
     recentTasks
   ] = await Promise.all([
-    prisma.task.count(),
-    
     prisma.task.count({
-      where: { assignedToId: userId }
+      where: req.user!.organizationId ? { organizationId: req.user!.organizationId } as any : {}
     }),
     
     prisma.task.count({
       where: {
-        status: { name: { in: ['Completed', 'Done', 'Finished'] } }
+        assignedToId: userId,
+        ...(req.user!.organizationId && { organizationId: req.user!.organizationId } as any)
+      }
+    }),
+    
+    prisma.task.count({
+      where: {
+        status: { name: { in: ['Completed', 'Done', 'Finished'] } },
+        ...(req.user!.organizationId && { organizationId: req.user!.organizationId } as any)
       }
     }),
     
     prisma.task.count({
       where: {
         dueDate: { lt: new Date() },
-        status: { name: { notIn: ['Completed', 'Done', 'Finished'] } }
+        status: { name: { notIn: ['Completed', 'Done', 'Finished'] } },
+        ...(req.user!.organizationId && { organizationId: req.user!.organizationId } as any)
       }
     }),
     
@@ -687,7 +907,8 @@ export const getTaskStats = catchAsync(async (req: Request, res: Response): Prom
     
     prisma.task.findMany({
       where: {
-        createdAt: { gte: startDate }
+        createdAt: { gte: startDate },
+        ...(req.user!.organizationId && { organizationId: req.user!.organizationId } as any)
       },
       take: 10,
       orderBy: { createdAt: 'desc' },
@@ -718,4 +939,32 @@ export const getTaskStats = catchAsync(async (req: Request, res: Response): Prom
       recentTasks
     }
   });
+});
+
+export const getTaskActivityLogs = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { id } = req.params;
+  const { page = '1', limit = '20' } = req.query;
+
+  const pageNum = parseInt(page as string);
+  const limitNum = parseInt(limit as string);
+
+  const where: any = { id };
+  
+  // Filter by organization
+  if (req.user!.organizationId) {
+    where.organizationId = req.user!.organizationId;
+  }
+
+  // Verify task exists and user has access
+  const task = await prisma.task.findFirst({
+    where
+  });
+
+  if (!task) {
+    return responseHandler.notFound(res, 'Task not found');
+  }
+
+  const result = await ActivityLogger.getTaskActivityLogs(id, pageNum, limitNum);
+
+  responseHandler.success(res, 'Task activity logs retrieved successfully', result);
 });

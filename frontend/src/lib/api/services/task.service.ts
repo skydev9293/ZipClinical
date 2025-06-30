@@ -5,7 +5,8 @@ import {
   UpdateTaskData,
   TaskStats,
   GetTasksQuery,
-  PaginatedResponse
+  PaginatedResponse,
+  ActivityLog
 } from '../types'
 
 export class TaskService {
@@ -99,6 +100,28 @@ export class TaskService {
   async getTaskStats(timeframe = 30): Promise<TaskStats> {
     const response = await apiClient.get<{ stats: TaskStats }>(`/tasks/stats?timeframe=${timeframe}`)
     return response.data!.stats
+  }
+
+  async getTaskActivityLogs(taskId: string, page = 1, limit = 20): Promise<PaginatedResponse<ActivityLog>> {
+    const response = await apiClient.get<{
+      logs: ActivityLog[]
+      pagination: {
+        page: number
+        limit: number
+        total: number
+        totalPages: number
+        hasNext: boolean
+        hasPrev: boolean
+      }
+    }>(`/tasks/${taskId}/activity-logs?page=${page}&limit=${limit}`)
+    
+    return {
+      items: response.data!.logs,
+      total: response.data!.pagination.total,
+      page: response.data!.pagination.page,
+      limit: response.data!.pagination.limit,
+      totalPages: response.data!.pagination.totalPages
+    }
   }
 }
 

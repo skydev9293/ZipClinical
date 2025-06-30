@@ -309,6 +309,25 @@ export interface TaskStats {
   recentTasks: Task[]
 }
 
+export interface ActivityLog {
+  id: string
+  userId: string
+  taskId: string
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'ASSIGN' | 'UNASSIGN' | 'STATUS_CHANGE' | 'COMMENT_ADD'
+  description: string
+  changes?: any
+  metadata?: any
+  ipAddress?: string
+  userAgent?: string
+  createdAt: string
+  user: {
+    id: string
+    firstName: string
+    lastName: string
+    email: string
+  }
+}
+
 export interface PaginatedResponse<T> {
   items: T[]
   total: number

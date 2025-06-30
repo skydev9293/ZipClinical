@@ -8,7 +8,8 @@ import {
   getMyTasks,
   addComment,
   getTaskComments,
-  getTaskStats
+  getTaskStats,
+  getTaskActivityLogs
 } from '../controllers/taskController';
 import { authenticate } from '../middlewares/Auth';
 
@@ -25,5 +26,7 @@ router.put('/:id', updateTask);
 router.delete('/:id', deleteTask);
 
 router.post('/:id/comments', addComment);     
-router.get('/:id/comments', getTaskComments); 
+router.get('/:id/comments', getTaskComments);
+router.get('/:id/activity-logs', getTaskActivityLogs);
+
 export default router; 

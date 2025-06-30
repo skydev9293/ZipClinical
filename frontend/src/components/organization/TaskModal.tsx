@@ -5,7 +5,8 @@ import {
   X,
   AlertCircle,
   Loader2,
-  MessageCircle
+  MessageCircle,
+  History
 } from 'lucide-react';
 import { Task, CreateTaskData, UpdateTaskData } from '@/lib/api/types';
 import { TaskStatus, TaskType, TaskTag, taskMetaService } from '@/lib/api/services/taskmeta.service';
@@ -15,6 +16,7 @@ import { useNotification } from '../NotificationContainer';
 import { CompanyMember, organizationService } from '@/lib/api/services/organization.service';
 import FileUpload from '../FileUpload';
 import TaskComments from './TaskComments';
+import TaskActivityLogs from './TaskActivityLogs';
 
 interface TaskModalProps {
   isOpen: boolean;
@@ -55,7 +57,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
   const [isLoadingData, setIsLoadingData] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [hasUploadingFiles, setHasUploadingFiles] = useState(false);
-  const [activeTab, setActiveTab] = useState<'details' | 'comments'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'comments' | 'activity'>('details');
 
   const [taskStatuses, setTaskStatuses] = useState<TaskStatus[]>([]);
   const [taskTypes, setTaskTypes] = useState<TaskType[]>([]);
@@ -448,17 +450,30 @@ const TaskModal: React.FC<TaskModalProps> = ({
                 Task Details
               </button>
               {isEditMode && (
-                <button
-                  onClick={() => setActiveTab('comments')}
-                  className={`py-2 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
-                    activeTab === 'comments'
-                      ? 'border-blue-500 text-blue-600'
-                      : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                  }`}
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  Comments
-                </button>
+                <>
+                  <button
+                    onClick={() => setActiveTab('comments')}
+                    className={`py-2 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
+                      activeTab === 'comments'
+                        ? 'border-blue-500 text-blue-600'
+                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                    }`}
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    Comments
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('activity')}
+                    className={`py-2 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
+                      activeTab === 'activity'
+                        ? 'border-blue-500 text-blue-600'
+                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                    }`}
+                  >
+                    <History className="w-4 h-4" />
+                    Activity
+                  </button>
+                </>
               )}
             </nav>
           </div>
@@ -731,6 +746,13 @@ const TaskModal: React.FC<TaskModalProps> = ({
 
               {activeTab === 'comments' && isEditMode && (
                 <TaskComments
+                  taskId={task.id}
+                  onNotification={addNotification}
+                />
+              )}
+
+              {activeTab === 'activity' && isEditMode && (
+                <TaskActivityLogs
                   taskId={task.id}
                   onNotification={addNotification}
                 />

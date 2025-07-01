@@ -182,10 +182,9 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
 
   useEffect(() => {
     fetchData();
-  }, [statusFilter, typeFilter, activeTab]); // Removed currentPage since pagination is now client-side
+  }, [statusFilter, typeFilter, activeTab]);
 
   useEffect(() => {
-    // Reset filters and search when tab changes, but persist the new state
     setStatusFilter('all');
     setTypeFilter('all');
     setCurrentPage(1);
@@ -317,10 +316,19 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
     }
   };
 
+  const getTaskSpecificStatuses = (task: Task) => {
+    if (!task.taskType) return filteredTaskStatuses;
+    
+    return taskStatuses.filter(status => {
+      return status.isLab === task.taskType?.isLab;
+    });
+  };
+
   const handleStatusSelect = async (task: Task, newStatusId: string) => {
     if (updatingStatus === task.id) return;
 
-    const newStatus = filteredTaskStatuses.find(status => status.id === newStatusId);
+    const taskSpecificStatuses = getTaskSpecificStatuses(task);
+    const newStatus = taskSpecificStatuses.find(status => status.id === newStatusId);
     if (!newStatus) return;
 
     setUpdatingStatus(task.id);
@@ -1068,37 +1076,42 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
           initialTab={taskModalInitialTab}
         />
 
-        {showStatusDropdown && dropdownPosition && (
-          <div 
-            className="fixed z-50 w-48 bg-white border border-gray-200 rounded-lg shadow-lg status-dropdown"
-            style={{ 
-              top: dropdownPosition.top,
-              left: dropdownPosition.left,
-              zIndex: 1000 
-            }}
-          >
-            <div className="p-1">
-              {filteredTaskStatuses.map((status) => (
-                <button
-                  key={status.id}
-                  onClick={() => handleStatusSelect(tasks.find(t => t.id === showStatusDropdown)!, status.id)}
-                  className={`w-full text-left px-3 py-2 text-sm rounded hover:bg-gray-100 flex items-center ${
-                    status.id === tasks.find(t => t.id === showStatusDropdown)?.statusId ? 'bg-blue-50' : ''
-                  }`}
-                >
-                  <div
-                    className="w-3 h-3 rounded-full mr-2"
-                    style={{ backgroundColor: status.color || '#6B7280' }}
-                  />
-                  {status.name}
-                  {status.id === tasks.find(t => t.id === showStatusDropdown)?.statusId && (
-                    <span className="ml-auto text-blue-600">✓</span>
-                  )}
-                </button>
-              ))}
+        {showStatusDropdown && dropdownPosition && (() => {
+          const currentTask = tasks.find(t => t.id === showStatusDropdown);
+          const taskSpecificStatuses = currentTask ? getTaskSpecificStatuses(currentTask) : filteredTaskStatuses;
+          
+          return (
+            <div 
+              className="fixed z-50 w-48 bg-white border border-gray-200 rounded-lg shadow-lg status-dropdown"
+              style={{ 
+                top: dropdownPosition.top,
+                left: dropdownPosition.left,
+                zIndex: 1000 
+              }}
+            >
+              <div className="p-1">
+                {taskSpecificStatuses.map((status) => (
+                  <button
+                    key={status.id}
+                    onClick={() => handleStatusSelect(currentTask!, status.id)}
+                    className={`w-full text-left px-3 py-2 text-sm rounded hover:bg-gray-100 flex items-center ${
+                      status.id === currentTask?.statusId ? 'bg-blue-50' : ''
+                    }`}
+                  >
+                    <div
+                      className="w-3 h-3 rounded-full mr-2"
+                      style={{ backgroundColor: status.color || '#6B7280' }}
+                    />
+                    {status.name}
+                    {status.id === currentTask?.statusId && (
+                      <span className="ml-auto text-blue-600">✓</span>
+                    )}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {showDeleteConfirm && (
           <div className="fixed inset-0 z-50 overflow-y-auto">

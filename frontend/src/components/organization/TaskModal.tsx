@@ -521,7 +521,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                 <form onSubmit={handleSubmit} className="space-y-6">
                   <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                     {isMyTask && !isEditMode && (
-                      <div className="sm:col-span-2">
+                      <div>
                         <label className="block text-sm font-medium text-gray-700">
                           Task Category *
                         </label>
@@ -533,9 +533,9 @@ const TaskModal: React.FC<TaskModalProps> = ({
                               errors.isLabTask ? 'border-red-300' : 'border-gray-300'
                             }`}
                           >
-                            <option value="">Select task category</option>
-                            <option value="lab">Lab Task</option>
-                            <option value="non-lab">Non-Lab Task</option>
+                            <option value="">Select category</option>
+                            <option value="lab">Lab/Imaging Tasks</option>
+                            <option value="non-lab">Non-Lab Tasks</option>
                           </select>
                           {errors.isLabTask && (
                             <div className="flex items-center mt-1 text-sm text-red-600">
@@ -547,7 +547,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                       </div>
                     )}
 
-                    <div className="sm:col-span-2">
+                    <div className={isMyTask && !isEditMode ? '' : 'sm:col-span-2'}>
                       <label className="block text-sm font-medium text-gray-700">
                         Task Type *
                       </label>

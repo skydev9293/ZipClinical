@@ -6,12 +6,15 @@ import {
   AlertCircle,
   Loader2,
   MessageCircle,
-  History
+  History,
+  StickyNote,
+  FileText
 } from 'lucide-react';
 import { Task, CreateTaskData, UpdateTaskData } from '@/lib/api/types';
 import { TaskStatus, TaskType, TaskTag, taskMetaService } from '@/lib/api/services/taskmeta.service';
 import { taskService } from '@/lib/api/services/task.service';
 import { fileService } from '@/lib/api/services/file.service';
+import { commentService } from '@/lib/api/services/comment.service';
 import { useNotification } from '../NotificationContainer';
 import { CompanyMember, organizationService } from '@/lib/api/services/organization.service';
 import FileUpload from '../FileUpload';
@@ -27,6 +30,7 @@ interface TaskModalProps {
   canEdit?: boolean;
   isMyTask?: boolean;
   currentUserId?: string;
+  initialTab?: 'details' | 'comments' | 'activity';
 }
 
 interface FormData {
@@ -50,14 +54,15 @@ const TaskModal: React.FC<TaskModalProps> = ({
   isLab,
   canEdit = true,
   isMyTask = false,
-  currentUserId
+  currentUserId,
+  initialTab = 'details'
 }) => {
   const { addNotification } = useNotification();
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingData, setIsLoadingData] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [hasUploadingFiles, setHasUploadingFiles] = useState(false);
-  const [activeTab, setActiveTab] = useState<'details' | 'comments' | 'activity'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'comments' | 'activity'>(initialTab);
 
   const [taskStatuses, setTaskStatuses] = useState<TaskStatus[]>([]);
   const [taskTypes, setTaskTypes] = useState<TaskType[]>([]);
@@ -115,13 +120,14 @@ const TaskModal: React.FC<TaskModalProps> = ({
     if (isOpen) {
       loadMetadata();
       loadUsers();
+      setActiveTab(initialTab);
       if (task) {
         populateFormData(task);
       } else {
         resetForm();
       }
     }
-  }, [isOpen, task, isLab]);
+  }, [isOpen, task, isLab, initialTab]);
 
   const loadMetadata = async () => {
     setIsLoadingData(true);
@@ -202,7 +208,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
     });
     setErrors({});
     setHasUploadingFiles(false);
-    setActiveTab('details');
+    setActiveTab(initialTab);
   };
 
   const getFilteredTaskTypes = () => {
@@ -314,17 +320,43 @@ const TaskModal: React.FC<TaskModalProps> = ({
           assignedToId: formData.assignedToId,
           statusId: formData.statusId,
           dueDate: formData.dueDate,
-          note: formData.note || undefined,
           taskTagIds: formData.taskTagIds.length > 0 ? formData.taskTagIds : undefined,
           fileUrls: formData.fileUrls.length > 0 ? formData.fileUrls : undefined
         };
 
-        await taskService.createTask(createData);
-        addNotification({
-          type: 'success',
-          title: 'Task Created',
-          message: 'Task has been created successfully.'
-        });
+        const newTask = await taskService.createTask(createData);
+        
+        // If there's a note, create a comment for the task
+        if (formData.note && formData.note.trim()) {
+          try {
+            await commentService.createComment({
+              description: formData.note.trim(),
+              taskId: newTask.id
+            });
+          } catch (commentError) {
+            console.error('Error creating comment:', commentError);
+            // Don't fail the task creation if comment creation fails
+            addNotification({
+              type: 'warning',
+              title: 'Task Created',
+              message: 'Task was created successfully, but failed to add the note as a comment.'
+            });
+          }
+        }
+        
+        if (!formData.note || !formData.note.trim()) {
+          addNotification({
+            type: 'success',
+            title: 'Task Created',
+            message: 'Task has been created successfully.'
+          });
+        } else {
+          addNotification({
+            type: 'success',
+            title: 'Task Created',
+            message: 'Task has been created successfully with initial comment.'
+          });
+        }
       }
 
       onSuccess();
@@ -690,21 +722,89 @@ const TaskModal: React.FC<TaskModalProps> = ({
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700">
-                      Note
-                    </label>
-                    <div className="mt-1">
+                  {/* Enhanced Notes Section */}
+                  <div className="bg-gray-50 p-4 rounded-lg border">
+                    <div className="flex items-center gap-2 mb-3">
+                      <StickyNote className="w-5 h-5 text-orange-500" />
+                      <label className="block text-sm font-medium text-gray-700">
+                        Task Notes
+                      </label>
+                      {isEditMode && (
+                        <span className="text-xs text-gray-500">(Will be added as a comment)</span>
+                      )}
+                    </div>
+                    
+                    {/* Show existing note if in edit mode */}
+                    {isEditMode && task?.note && (
+                      <div className="mb-3 p-3 bg-white rounded border-l-4 border-blue-500">
+                        <div className="flex items-start gap-2">
+                          <FileText className="w-4 h-4 text-blue-500 mt-0.5 flex-shrink-0" />
+                          <div className="flex-1">
+                            <p className="text-sm font-medium text-gray-700 mb-1">Original Task Note:</p>
+                            <p className="text-sm text-gray-600 whitespace-pre-wrap">{task.note}</p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    
+                    {/* Note input area */}
+                    <div className="space-y-3">
                       <textarea
                         value={formData.note}
                         onChange={(e) => handleInputChange('note', e.target.value)}
                         disabled={!canEditField('note')}
                         rows={4}
-                        className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 ${
-                          !canEditField('note') ? 'bg-gray-50 cursor-not-allowed' : ''
+                        className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 resize-none ${
+                          !canEditField('note') ? 'bg-gray-50 cursor-not-allowed' : 'bg-white'
                         }`}
-                        placeholder="Add any additional notes..."
+                        placeholder={isEditMode 
+                          ? "Add additional notes or updates to this task..." 
+                          : "Add detailed notes, instructions, or observations for this task..."
+                        }
                       />
+                      
+                      {/* Note features */}
+                      <div className="flex items-center justify-between text-xs text-gray-500">
+                        <div className="flex items-center gap-4">
+                          <span>📄 Supports rich text formatting</span>
+                          <span>📎 Attach files below</span>
+                        </div>
+                        <span>{formData.note.length} characters</span>
+                      </div>
+                      
+                      {/* Quick note templates for common scenarios */}
+                      {!isEditMode && (
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleInputChange('note', 'Priority: High\nReason: ')}
+                            className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
+                          >
+                            🚨 Priority Task
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleInputChange('note', 'Follow-up required:\nNext steps: ')}
+                            className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
+                          >
+                            📋 Follow-up
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleInputChange('note', 'Lab results needed:\nSpecific tests: ')}
+                            className="px-2 py-1 text-xs bg-green-100 text-green-700 rounded hover:bg-green-200"
+                          >
+                            🧪 Lab Request
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleInputChange('note', 'Patient contacted:\nDiscussion: ')}
+                            className="px-2 py-1 text-xs bg-purple-100 text-purple-700 rounded hover:bg-purple-200"
+                          >
+                            📞 Patient Contact
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
 

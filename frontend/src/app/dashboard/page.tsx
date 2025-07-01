@@ -4,11 +4,14 @@ import React, { useState, useRef, useEffect } from 'react';
 import { X, AlertCircle, Menu } from 'lucide-react';
 import { openaiService, Prompt, PromptTreeNode, ExtractedCodes } from '../../lib/api/services/openai.service';
 import { ConversationHistoryManager } from '../../lib/utils/conversationHistory';
+import { StatePersistenceManager } from '../../lib/utils/statePersistence';
 import CategorySidebar from '../../components/CategorySidebar';
 import ModuleGrid from '../../components/ModuleGrid';
 import ChatHeader from '../../components/ChatHeader';
 import ChatMessages from '../../components/ChatMessages';
 import ChatInput from '../../components/ChatInput';
+import TaskManagement from '../../components/organization/Tasks';
+import { NotificationProvider } from '../../components/NotificationContainer';
 
 interface ChatFile {
   file: File;
@@ -45,6 +48,7 @@ const AIAssistantPlatform: React.FC = () => {
   const [type, setType] = useState<number>(1);
   const [showChat, setShowChat] = useState<boolean>(false);
   const [categoryVisibility, setCategoryVisibility] = useState<CategoryVisibility>({});
+  const [selectedView, setSelectedView] = useState<'ai-modules' | 'tasks'>('ai-modules');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -55,23 +59,49 @@ const AIAssistantPlatform: React.FC = () => {
 
   useEffect(() => {
     if (promptCategories.length > 0) {
-      const savedVisibility = localStorage.getItem('categoryVisibility');
-      if (savedVisibility) {
-        setCategoryVisibility(JSON.parse(savedVisibility));
+      // Load saved state from StatePersistenceManager
+      const savedState = StatePersistenceManager.initializeWithDefaults(promptCategories[0]?.category);
+      
+      // Restore dashboard state
+      setSelectedView(savedState.selectedView);
+      setSelectedCategory(savedState.selectedCategory);
+      setShowChat(savedState.showChat);
+      
+      // Handle category visibility
+      if (Object.keys(savedState.categoryVisibility).length > 0) {
+        setCategoryVisibility(savedState.categoryVisibility);
       } else {
         const defaultVisibility: CategoryVisibility = {};
         promptCategories.forEach(category => {
           defaultVisibility[category.category] = true;
         });
         setCategoryVisibility(defaultVisibility);
-        localStorage.setItem('categoryVisibility', JSON.stringify(defaultVisibility));
+        StatePersistenceManager.saveState({ categoryVisibility: defaultVisibility });
+      }
+
+      // Restore selected prompt if saved
+      if (savedState.selectedPromptId && savedState.showChat) {
+        restoreSelectedPrompt(savedState.selectedPromptId);
       }
     }
   }, [promptCategories]);
 
+  const restoreSelectedPrompt = async (promptId: string) => {
+    try {
+      const promptData = await openaiService.getPromptById(promptId);
+      setSelectedPrompt(promptData);
+      const conversationHistory = ConversationHistoryManager.loadConversation(promptId);
+      setMessages(conversationHistory);
+    } catch (error) {
+      console.error('Error restoring selected prompt:', error);
+      // Clear invalid prompt from state
+      StatePersistenceManager.saveState({ selectedPromptId: null, showChat: false });
+    }
+  };
+
   const saveCategoryVisibility = (newVisibility: CategoryVisibility) => {
     setCategoryVisibility(newVisibility);
-    localStorage.setItem('categoryVisibility', JSON.stringify(newVisibility));
+    StatePersistenceManager.saveState({ categoryVisibility: newVisibility });
   };
 
   const toggleCategoryVisibility = (categoryName: string) => {
@@ -111,6 +141,34 @@ const AIAssistantPlatform: React.FC = () => {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
+    
+    // Persist state
+    StatePersistenceManager.saveState({
+      selectedCategory: category,
+      selectedPromptId: null,
+      showChat: false
+    });
+  };
+
+  const handleViewSelect = (view: 'ai-modules' | 'tasks') => {
+    setSelectedView(view);
+    setSelectedCategory(null);
+    setSelectedPrompt(null);
+    setShowChat(false);
+    setMessages([]);
+    setInputValue('');
+    setAttachedFiles([]);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    
+    // Persist state
+    StatePersistenceManager.saveState({
+      selectedView: view,
+      selectedCategory: null,
+      selectedPromptId: null,
+      showChat: false
+    });
   };
 
   const handleModuleSelect = async (promptId: string): Promise<void> => {
@@ -144,6 +202,12 @@ const AIAssistantPlatform: React.FC = () => {
           )
         }))
       );
+
+      // Persist state
+      StatePersistenceManager.saveState({
+        selectedPromptId: promptId,
+        showChat: true
+      });
     } catch (error) {
       console.error('Error selecting prompt:', error);
       setError('Failed to load selected module.');
@@ -457,87 +521,95 @@ const AIAssistantPlatform: React.FC = () => {
   }, [selectedPrompt, messages]);
 
   return (
-    <div className="flex h-screen bg-gradient-to-br from-slate-50 to-blue-50">
-      {error && (
-        <div className="fixed top-4 right-4 z-50 bg-red-50 border border-red-200 rounded-xl p-4 shadow-lg flex items-start space-x-3 max-w-md">
-          <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-medium text-red-800">Error</p>
-            <p className="text-sm text-red-600">{error}</p>
+    <NotificationProvider>
+      <div className="flex h-screen bg-gradient-to-br from-slate-50 to-blue-50">
+        {error && (
+          <div className="fixed top-4 right-4 z-50 bg-red-50 border border-red-200 rounded-xl p-4 shadow-lg flex items-start space-x-3 max-w-md">
+            <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-red-800">Error</p>
+              <p className="text-sm text-red-600">{error}</p>
+            </div>
+            <button
+              onClick={() => setError(null)}
+              className="text-red-400 hover:text-red-600"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            onClick={() => setError(null)}
-            className="text-red-400 hover:text-red-600"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+        )}
 
-      <button
-        onClick={() => setSidebarOpen(!sidebarOpen)}
-        className="fixed top-4 left-4 z-50 lg:hidden bg-white rounded-xl p-3 shadow-lg border border-slate-200 hover:bg-slate-50 transition-colors"
-      >
-        <Menu className="w-5 h-5 text-slate-600" />
-      </button>
+        <button
+          onClick={() => setSidebarOpen(!sidebarOpen)}
+          className="fixed top-4 left-4 z-50 lg:hidden bg-white rounded-xl p-3 shadow-lg border border-slate-200 hover:bg-slate-50 transition-colors"
+        >
+          <Menu className="w-5 h-5 text-slate-600" />
+        </button>
 
-      <CategorySidebar
-        sidebarOpen={sidebarOpen}
-        promptCategories={promptCategories}
-        selectedCategory={selectedCategory}
-        isLoading={isLoading}
-        onCategorySelect={handleCategorySelect}
-        categoryVisibility={categoryVisibility}
-        toggleCategoryVisibility={toggleCategoryVisibility}
-      />
-
-      {!showChat ? (
-        <ModuleGrid
-          selectedCategory={selectedCategory}
+        <CategorySidebar
+          sidebarOpen={sidebarOpen}
           promptCategories={promptCategories}
-          selectedPrompt={selectedPrompt}
-          onModuleSelect={handleModuleSelect}
+          selectedCategory={selectedCategory}
+          isLoading={isLoading}
+          onCategorySelect={handleCategorySelect}
           categoryVisibility={categoryVisibility}
           toggleCategoryVisibility={toggleCategoryVisibility}
+          selectedView={selectedView}
+          onViewSelect={handleViewSelect}
         />
-      ) : (
-        <div className="flex-1 flex flex-col">
-          <ChatHeader
-            selectedPrompt={selectedPrompt}
-            onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
-            aiServiceType={type}
-            onAIServiceChange={setType}
-            onClearChat={clearChatHistory}
-            onBackToModules={() => setShowChat(false)}
-            promptCategories={promptCategories}
-            selectedCategory={selectedCategory}
-            categoryVisibility={categoryVisibility}
-            toggleCategoryVisibility={toggleCategoryVisibility}
-          />
 
-          <ChatMessages
-            messages={messages}
-            selectedPrompt={selectedPrompt}
-            onCopyMessage={copyMessage}
-            onDownloadMessage={downloadMessage}
-          />
+        {!showChat ? (
+          selectedView === 'tasks' ? (
+            <TaskManagement isDashboard={true} />
+          ) : (
+            <ModuleGrid
+              selectedCategory={selectedCategory}
+              promptCategories={promptCategories}
+              selectedPrompt={selectedPrompt}
+              onModuleSelect={handleModuleSelect}
+              categoryVisibility={categoryVisibility}
+              toggleCategoryVisibility={toggleCategoryVisibility}
+            />
+          )
+        ) : (
+          <div className="flex-1 flex flex-col">
+            <ChatHeader
+              selectedPrompt={selectedPrompt}
+              onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+              aiServiceType={type}
+              onAIServiceChange={setType}
+              onClearChat={clearChatHistory}
+              onBackToModules={() => setShowChat(false)}
+              promptCategories={promptCategories}
+              selectedCategory={selectedCategory}
+              categoryVisibility={categoryVisibility}
+              toggleCategoryVisibility={toggleCategoryVisibility}
+            />
 
-          <ChatInput
-            inputValue={inputValue}
-            setInputValue={setInputValue}
-            attachedFiles={attachedFiles}
-            setAttachedFiles={setAttachedFiles}
-            selectedPrompt={selectedPrompt}
-            isGenerating={isGenerating}
-            onSendMessage={handleSendMessage}
-            onStopGeneration={stopGeneration}
-            onFileUpload={handleFileUpload}
-            onRemoveFile={removeFile}
-            setError={setError}
-          />
-        </div>
-      )}
-    </div>
+            <ChatMessages
+              messages={messages}
+              selectedPrompt={selectedPrompt}
+              onCopyMessage={copyMessage}
+              onDownloadMessage={downloadMessage}
+            />
+
+            <ChatInput
+              inputValue={inputValue}
+              setInputValue={setInputValue}
+              attachedFiles={attachedFiles}
+              setAttachedFiles={setAttachedFiles}
+              selectedPrompt={selectedPrompt}
+              isGenerating={isGenerating}
+              onSendMessage={handleSendMessage}
+              onStopGeneration={stopGeneration}
+              onFileUpload={handleFileUpload}
+              onRemoveFile={removeFile}
+              setError={setError}
+            />
+          </div>
+        )}
+      </div>
+    </NotificationProvider>
   );
 };
 

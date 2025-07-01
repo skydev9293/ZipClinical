@@ -18,17 +18,28 @@ import {
   Paperclip,
   Settings,
   User,
-  ChevronDown
+  ChevronDown,
+  Search,
+  Filter,
+  Globe,
+  Calendar,
+  CheckCircle2
 } from 'lucide-react';
 import { Task, GetTasksQuery } from '@/lib/api/types';
 import { useNotification } from '../NotificationContainer';
 import { taskMetaService, TaskStatus, TaskType } from '@/lib/api/services/taskmeta.service';
 import { taskService } from '@/lib/api/services/task.service';
+import { StatePersistenceManager } from '@/lib/utils/statePersistence';
 import TaskModal from './TaskModal';
 
-type TabType = 'lab' | 'non-lab' | 'my-tasks';
+type TabType = 'all-tasks' | 'lab' | 'non-lab' | 'my-tasks';
 
-const TaskManagement: React.FC = () => {
+interface TaskManagementProps {
+  className?: string;
+  isDashboard?: boolean;
+}
+
+const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard = false }) => {
   const { addNotification } = useNotification();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [taskStatuses, setTaskStatuses] = useState<TaskStatus[]>([]);
@@ -37,6 +48,10 @@ const TaskManagement: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [activeTab, setActiveTab] = useState<TabType>('my-tasks');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [dueDateFilter, setDueDateFilter] = useState('all');
+  const [assigneeFilter, setAssigneeFilter] = useState('all');
 
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -46,10 +61,25 @@ const TaskManagement: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
-  const [showNoteModal, setShowNoteModal] = useState<string | null>(null);
+
+  const [taskModalInitialTab, setTaskModalInitialTab] = useState<'details' | 'comments' | 'activity'>('details');
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
   const [showStatusDropdown, setShowStatusDropdown] = useState<string | null>(null);
   const [dropdownPosition, setDropdownPosition] = useState<{ top: number; left: number } | null>(null);
+
+  // Search debounce effect
+  useEffect(() => {
+    const delayedSearch = setTimeout(() => {
+      if (searchTerm !== '') {
+        setCurrentPage(1);
+        fetchData();
+      } else if (searchTerm === '') {
+        fetchData();
+      }
+    }, 300);
+
+    return () => clearTimeout(delayedSearch);
+  }, [searchTerm]);
 
   const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
   const currentUser = user ? JSON.parse(user) : null;
@@ -58,27 +88,66 @@ const TaskManagement: React.FC = () => {
   const canManageAllTasks = isOwner || isAdmin;
 
   const filteredTaskStatuses = taskStatuses.filter(status => {
-    if (activeTab === 'my-tasks') return true;
+    if (activeTab === 'my-tasks' || activeTab === 'all-tasks') return true;
     return activeTab === 'lab' ? status.isLab : !status.isLab;
   });
 
   const filteredTaskTypes = taskTypes.filter(type => {
-    if (activeTab === 'my-tasks') return true;
+    if (activeTab === 'my-tasks' || activeTab === 'all-tasks') return true;
     return activeTab === 'lab' ? type.isLab : !type.isLab;
   });
 
+  // Helper function to check if task is completed
+  const isTaskCompleted = (task: Task) => {
+    return task.status?.name?.toLowerCase().includes('completed') || 
+           task.status?.name?.toLowerCase().includes('done') ||
+           task.status?.name?.toLowerCase().includes('finished');
+  };
+
+  // Helper function to check if task should be hidden (completed past midnight)
+  const shouldHideCompletedTask = (task: Task) => {
+    if (!isTaskCompleted(task)) return false;
+    
+    const now = new Date();
+    const taskUpdated = new Date(task.updatedAt);
+    const midnight = new Date(now);
+    midnight.setHours(0, 0, 0, 0);
+    
+    return taskUpdated < midnight;
+  };
+
   useEffect(() => {
+    // Restore task state on component mount
+    const savedState = StatePersistenceManager.loadState();
+    if (savedState.taskState) {
+      setActiveTab(savedState.taskState.activeTab);
+      setStatusFilter(savedState.taskState.statusFilter);
+      setTypeFilter(savedState.taskState.typeFilter);
+      setCurrentPage(savedState.taskState.currentPage);
+    }
+    
     fetchData();
     fetchMetadata();
+  }, []);
+
+  useEffect(() => {
+    fetchData();
   }, [currentPage, statusFilter, typeFilter, activeTab]);
 
   useEffect(() => {
+    // Reset filters when tab changes, but persist the new state
     setStatusFilter('all');
     setTypeFilter('all');
     setCurrentPage(1);
+    
+    StatePersistenceManager.updateTaskState({
+      activeTab,
+      statusFilter: 'all',
+      typeFilter: 'all',
+      currentPage: 1
+    });
   }, [activeTab]);
 
-  // Close status dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (showStatusDropdown) {
@@ -117,7 +186,32 @@ const TaskManagement: React.FC = () => {
           query.type = typeFilter;
         }
 
+        if (searchTerm.trim()) {
+          query.search = searchTerm.trim();
+        }
+
         response = await taskService.getMyTasks(query);
+      } else if (activeTab === 'all-tasks') {
+        const query: GetTasksQuery = {
+          page: currentPage,
+          limit: itemsPerPage,
+          sortBy: 'createdAt',
+          sortOrder: 'desc'
+        };
+
+        if (statusFilter !== 'all') {
+          query.status = statusFilter;
+        }
+
+        if (typeFilter !== 'all') {
+          query.type = typeFilter;
+        }
+
+        if (searchTerm.trim()) {
+          query.search = searchTerm.trim();
+        }
+
+        response = await taskService.getTasks(query);
       } else {
         const query: GetTasksQuery = {
           page: currentPage,
@@ -135,10 +229,28 @@ const TaskManagement: React.FC = () => {
           query.type = typeFilter;
         }
 
+        if (searchTerm.trim()) {
+          query.search = searchTerm.trim();
+        }
+
         response = await taskService.getTasks(query);
       }
 
-      setTasks(response.items);
+      // Filter out completed tasks that should be hidden (past midnight)
+      const filteredTasks = response.items.filter(task => !shouldHideCompletedTask(task));
+      
+      // Debug logging for all-tasks tab
+      if (activeTab === 'all-tasks') {
+        console.log('All Tasks Debug:', {
+          totalReceived: response.items.length,
+          afterFiltering: filteredTasks.length,
+          rawTasks: response.items,
+          filteredTasks,
+          totalFromAPI: response.total
+        });
+      }
+      
+      setTasks(filteredTasks);
       setTotalPages(response.totalPages);
       setTotalTasks(response.total);
     } catch (error) {
@@ -213,15 +325,26 @@ const TaskManagement: React.FC = () => {
   const handleStatusFilter = (statusId: string) => {
     setStatusFilter(statusId);
     setCurrentPage(1);
+    
+    StatePersistenceManager.updateTaskState({
+      statusFilter: statusId,
+      currentPage: 1
+    });
   };
 
   const handleTypeFilter = (typeId: string) => {
     setTypeFilter(typeId);
     setCurrentPage(1);
+    
+    StatePersistenceManager.updateTaskState({
+      typeFilter: typeId,
+      currentPage: 1
+    });
   };
 
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab);
+    // State persistence for tab change is handled in the useEffect
   };
 
   const handleCreateTask = () => {
@@ -295,6 +418,7 @@ const TaskManagement: React.FC = () => {
   const handleModalClose = () => {
     setIsModalOpen(false);
     setSelectedTask(null);
+    setTaskModalInitialTab('details');
   };
 
   const formatDate = (dateString: string) => {
@@ -378,11 +502,6 @@ const TaskManagement: React.FC = () => {
     return !task.assignedTo || task.assignedTo.id !== currentUser?.id;
   };
 
-  const getNoteForTask = (taskId: string) => {
-    const task = tasks.find(t => t.id === taskId);
-    return task?.note || '';
-  };
-
   const getTabTitle = () => {
     switch (activeTab) {
       case 'lab':
@@ -391,6 +510,8 @@ const TaskManagement: React.FC = () => {
         return 'Non-Lab Tasks';
       case 'my-tasks':
         return 'My Tasks';
+      case 'all-tasks':
+        return 'All Tasks';
       default:
         return 'Tasks';
     }
@@ -404,13 +525,66 @@ const TaskManagement: React.FC = () => {
         return 'No non-lab tasks found';
       case 'my-tasks':
         return 'No tasks assigned to you';
+      case 'all-tasks':
+        return 'No tasks found';
       default:
         return 'No tasks found';
     }
   };
 
+  if (isDashboard) {
+    return (
+      <div className="flex-1 bg-gradient-to-br from-slate-50 to-blue-50 overflow-hidden">
+        {/* Header */}
+        <div className="bg-white border-b border-slate-200 px-8 py-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-xl font-bold text-slate-800 mb-1">
+                Task Management
+              </h1>
+              <p className="text-slate-600 text-sm">
+                Organize and track your healthcare workflow tasks
+              </p>
+            </div>
+            <div className="flex items-center space-x-4">
+              <div className="flex items-center space-x-4 text-sm text-slate-500">
+                <div className="flex items-center space-x-2">
+                  <User className="w-4 h-4" />
+                  <span>{totalTasks} tasks</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <ClipboardList className="w-4 h-4" />
+                  <span>3 categories</span>
+                </div>
+              </div>
+              <button
+                onClick={handleCreateTask}
+                className={`px-4 py-2 rounded-lg flex items-center gap-2 shadow-sm ${
+                  canCreateTask() 
+                    ? 'bg-blue-600 hover:bg-blue-700 text-white' 
+                    : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                }`}
+                disabled={!canCreateTask()}
+                title={canCreateTask() ? 'Create new task' : 'You do not have permission to create tasks'}
+              >
+                <Plus className="w-4 h-4" />
+                Create Task
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-8 overflow-y-auto h-full">
+          <div className="w-full">
+            {renderTaskContent()}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div>
+    <div className={className}>
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Task Management</h1>
@@ -430,423 +604,503 @@ const TaskManagement: React.FC = () => {
           Create Task
         </button>
       </div>
+      {renderTaskContent()}
+    </div>
+  );
 
-      <div className="bg-white rounded-lg shadow-sm mt-6">
-        <div className="border-b border-gray-200">
-          <nav className="flex space-x-8 px-6" aria-label="Tabs">
-            <button
-              onClick={() => handleTabChange('my-tasks')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'my-tasks'
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                }`}
-            >
-              <User className="w-4 h-4" />
-              My Tasks
-            </button>
-            <button
-              onClick={() => handleTabChange('lab')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'lab'
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                }`}
-            >
-              <FlaskConical className="w-4 h-4" />
-              Lab/Imaging Tasks
-            </button>
-            <button
-              onClick={() => handleTabChange('non-lab')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'non-lab'
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                }`}
-            >
-              <ClipboardList className="w-4 h-4" />
-              Non-Lab Tasks
-            </button>
-          </nav>
-        </div>
-
-        <div className="p-6">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-semibold text-gray-900">
-              {getTabTitle()}
-            </h2>
-            <div className="flex items-center space-x-4">
-              <select
-                value={typeFilter}
-                onChange={(e) => handleTypeFilter(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 text-gray-900"
+  function renderTaskContent() {
+    return (
+      <>
+        <div className="bg-white rounded-lg shadow-sm mt-6">
+          <div className="border-b border-gray-200">
+            <nav className="flex space-x-8 px-6" aria-label="Tabs">
+              <button
+                onClick={() => handleTabChange('my-tasks')}
+                className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'my-tasks'
+                  ? 'border-blue-500 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  }`}
               >
-                <option value="all">All Types</option>
-                {filteredTaskTypes.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.name}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={statusFilter}
-                onChange={(e) => handleStatusFilter(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 text-gray-900"
+                <User className="w-4 h-4" />
+                My Tasks
+              </button>
+              <button
+                onClick={() => handleTabChange('lab')}
+                className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'lab'
+                  ? 'border-blue-500 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  }`}
               >
-                <option value="all">All Statuses</option>
-                {filteredTaskStatuses.map((status) => (
-                  <option key={status.id} value={status.id}>
-                    {status.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+                <FlaskConical className="w-4 h-4" />
+                Lab/Imaging Tasks
+              </button>
+              <button
+                onClick={() => handleTabChange('non-lab')}
+                className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'non-lab'
+                  ? 'border-blue-500 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  }`}
+              >
+                <ClipboardList className="w-4 h-4" />
+                Non-Lab Tasks
+              </button>
+              <button
+                onClick={() => handleTabChange('all-tasks')}
+                className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'all-tasks'
+                  ? 'border-blue-500 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  }`}
+              >
+                <Globe className="w-4 h-4" />
+                All Tasks
+              </button>
+            </nav>
           </div>
 
-          <div className="overflow-x-auto overflow-y-visible">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Date
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Task Type
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Patient Name
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    DOB
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Assigned By
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Assigned To
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Due By
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Note
-                  </th>
-                  <th className="px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider text-center">
-                    <Settings className="w-4 h-4 m-auto" />
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {isLoading ? (
-                  <tr>
-                    <td colSpan={10} className="px-6 py-12 text-center">
-                      <div className="flex items-center justify-center space-x-2">
-                        <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
-                        <span className="text-gray-600">Loading tasks...</span>
-                      </div>
-                    </td>
-                  </tr>
-                ) : tasks.length === 0 ? (
-                  <tr>
-                    <td colSpan={10} className="px-6 py-12 text-center text-gray-500">
-                      {getEmptyStateMessage()}
-                    </td>
-                  </tr>
-                ) : (
-                  tasks.map((task) => (
-                    <tr key={task.id} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {formatDate(task.createdAt)}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span
-                          className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
-                          style={{
-                            backgroundColor: task.taskType?.color ? hexToRgba(task.taskType.color, 0.15) : hexToRgba('#6B7280', 0.15),
-                            color: task.taskType?.color || '#6B7280'
-                          }}
-                        >
-                          {task.taskType?.name || 'Unknown'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <div className="text-sm font-medium text-gray-900">
-                            {task.patientName || 'N/A'}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {task.patientDob ? formatDate(task.patientDob) : 'N/A'}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {task.assignedBy ? `${task.assignedBy.firstName} ${task.assignedBy.lastName}` : 'System'}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {task.assignedTo ? `${task.assignedTo.firstName} ${task.assignedTo.lastName}` : 'Staff of the Day'}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        <div className="flex items-center">
-                          <Clock className="h-4 w-4 text-gray-400 mr-1" />
-                          {task.dueDate ? formatDate(task.dueDate) : 'No due date'}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap relative status-dropdown-container" style={{ overflow: 'visible' }}>
-                        <button
-                          onClick={(e) => handleStatusClick(task, e)}
-                          disabled={updatingStatus === task.id}
-                          className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity disabled:opacity-50"
-                          style={{
-                            backgroundColor: task.status?.color ? hexToRgba(task.status.color, 0.15) : hexToRgba('#6B7280', 0.15),
-                            color: task.status?.color || '#6B7280'
-                          }}
-                        >
-                          {updatingStatus === task.id ? (
-                            <Loader2 className="w-3 h-3 animate-spin mr-1" />
-                          ) : null}
-                          {task.status?.name || 'Unknown'}
-                          {updatingStatus !== task.id && (
-                            <ChevronDown className="w-3 h-3 ml-1" />
-                          )}
-                        </button>
-                        
+          <div className="p-6">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-xl font-semibold text-gray-900">
+                {getTabTitle()}
+              </h2>
+              <div className="flex items-center space-x-3">
+                {/* Search Bar */}
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                  <input
+                    type="text"
+                    placeholder="Search tasks, patients, assignees..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 w-64 text-sm"
+                  />
+                  {searchTerm && (
+                    <button
+                      onClick={() => setSearchTerm('')}
+                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
 
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        {task.note && (
-                          <button
-                            onClick={() => setShowNoteModal(task.id)}
-                            className="text-blue-600 hover:text-blue-800 text-sm"
-                            title="View Note"
-                          >
-                            📝
-                          </button>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                        <div className="flex items-center space-x-2 justify-center">
-                          {canEditTask(task) && (
-                            <button
-                              onClick={() => handleEditTask(task)}
-                              className="text-blue-600 hover:text-blue-900"
-                              title="Edit Task"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
-                          )}
-                          
-                          {canDeleteTask(task) && (
-                            <button
-                              onClick={() => setShowDeleteConfirm(task.id)}
-                              className="text-red-600 hover:text-red-900"
-                              title="Delete Task"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                          
-                          {showAssignToSelfButton(task) && (
-                            <button
-                              onClick={() => handleAssignToSelf(task)}
-                              className="text-green-600 hover:text-green-900 text-xs px-2 py-1 border border-green-300 rounded hover:bg-green-50"
-                              title="Assign to me"
-                            >
-                              Assign to me
-                            </button>
-                          )}
-                          
-                          {task.fileUrls && task.fileUrls.length > 0 && (
-                            <div className="flex items-center space-x-1">
-                              {task.fileUrls.map((url, index) => (
-                                <button
-                                  key={index}
-                                  onClick={() => handleFileDownload(url)}
-                                  className="hover:scale-110 transition-transform"
-                                  title={`Download ${url.split('/').pop()}`}
-                                >
-                                  {getFileIcon(url)}
-                                </button>
-                              ))}
-                            </div>
-                          )}
+                {/* Enhanced Filter Toggle */}
+                <button
+                  onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+                  className={`px-3 py-2 border rounded-lg flex items-center gap-2 text-sm ${
+                    showAdvancedFilters
+                      ? 'border-blue-500 bg-blue-50 text-blue-700'
+                      : 'border-gray-300 text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  <Filter className="w-4 h-4" />
+                  Filters
+                  <ChevronDown className={`w-4 h-4 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} />
+                </button>
+              </div>
+            </div>
+
+            {/* Enhanced Filters Panel */}
+            {showAdvancedFilters && (
+              <div className="mb-6 p-4 bg-gray-50 rounded-lg border">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Task Type</label>
+                    <select
+                      value={typeFilter}
+                      onChange={(e) => handleTypeFilter(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 text-gray-900 text-sm"
+                    >
+                      <option value="all">All Types</option>
+                      {filteredTaskTypes.map((type) => (
+                        <option key={type.id} value={type.id}>
+                          {type.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                    <select
+                      value={statusFilter}
+                      onChange={(e) => handleStatusFilter(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 text-gray-900 text-sm"
+                    >
+                      <option value="all">All Statuses</option>
+                      {filteredTaskStatuses.map((status) => (
+                        <option key={status.id} value={status.id}>
+                          {status.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Due Date</label>
+                    <select
+                      value={dueDateFilter}
+                      onChange={(e) => setDueDateFilter(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 text-gray-900 text-sm"
+                    >
+                      <option value="all">All Dates</option>
+                      <option value="overdue">Overdue</option>
+                      <option value="today">Due Today</option>
+                      <option value="this-week">This Week</option>
+                      <option value="next-week">Next Week</option>
+                      <option value="no-date">No Due Date</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-end">
+                    <button
+                      onClick={() => {
+                        setSearchTerm('');
+                        setStatusFilter('all');
+                        setTypeFilter('all');
+                        setDueDateFilter('all');
+                        setAssigneeFilter('all');
+                        setCurrentPage(1);
+                      }}
+                      className="w-full px-3 py-2 text-sm text-gray-600 hover:text-gray-800 border border-gray-300 rounded-lg hover:bg-gray-100"
+                    >
+                      Clear All Filters
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="overflow-x-auto overflow-y-visible">
+              <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Date
+                    </th>
+                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Task Type
+                    </th>
+                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Patient Name
+                    </th>
+                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Assigned By
+                    </th>
+                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Assigned To
+                    </th>
+                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Due By
+                    </th>
+                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Status
+                    </th>
+                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={8} className="px-3 py-12 text-center">
+                        <div className="flex items-center justify-center space-x-2">
+                          <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
+                          <span className="text-gray-600">Loading tasks...</span>
                         </div>
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between mt-6">
-              <div className="text-sm text-gray-700">
-                Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, totalTasks)} of {totalTasks} {activeTab === 'my-tasks' ? 'assigned' : activeTab === 'lab' ? 'lab' : 'non-lab'} tasks
-              </div>
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                  disabled={currentPage === 1}
-                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  Previous
-                </button>
-
-                <div className="flex items-center space-x-1">
-                  {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                    const page = i + 1;
-                    return (
-                      <button
-                        key={page}
-                        onClick={() => setCurrentPage(page)}
-                        className={`px-3 py-2 text-sm rounded-lg ${currentPage === page
-                          ? 'bg-blue-600 text-white'
-                          : 'text-gray-600 hover:bg-gray-50'
-                          }`}
-                      >
-                        {page}
-                      </button>
+                  ) : tasks.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-3 py-12 text-center text-gray-500">
+                        {getEmptyStateMessage()}
+                      </td>
+                    </tr>
+                  ) : (
+                    tasks.map((task) => {
+                      const isCompleted = isTaskCompleted(task);
+                      return (
+                        <tr key={task.id} className={`hover:bg-gray-50 ${isCompleted ? 'opacity-75' : ''}`}>
+                          <td className={`px-3 py-4 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
+                            <div className="flex items-center gap-2">
+                              {isCompleted && <CheckCircle2 className="w-4 h-4 text-green-500" />}
+                              {formatDate(task.createdAt)}
+                            </div>
+                          </td>
+                          <td className="px-3 py-4 whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${isCompleted ? 'line-through' : ''}`}
+                              style={{
+                                backgroundColor: task.taskType?.color ? hexToRgba(task.taskType.color, 0.15) : hexToRgba('#6B7280', 0.15),
+                                color: task.taskType?.color || '#6B7280'
+                              }}
+                            >
+                              {task.taskType?.name || 'Unknown'}
+                            </span>
+                          </td>
+                          <td className="px-3 py-4 whitespace-nowrap">
+                            <div className="flex items-center">
+                              <div className={`text-sm font-medium text-gray-900 flex items-center gap-2 ${isCompleted ? 'line-through' : ''}`}>
+                                {task.patientName || 'N/A'}
+                                {task.patientDob && (
+                                  <span 
+                                    className="cursor-help"
+                                    title={`Birthday: ${formatDate(task.patientDob)}`}
+                                  >
+                                    🎂
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className={`px-3 py-4 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
+                            {task.assignedBy ? `${task.assignedBy.firstName} ${task.assignedBy.lastName}` : 'System'}
+                          </td>
+                          <td className={`px-3 py-4 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
+                            {task.assignedTo ? `${task.assignedTo.firstName} ${task.assignedTo.lastName}` : 'Staff of the Day'}
+                          </td>
+                          <td className={`px-3 py-4 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
+                            <div className="flex items-center">
+                              <Clock className="h-4 w-4 text-gray-400 mr-1" />
+                              {task.dueDate ? formatDate(task.dueDate) : 'No due date'}
+                            </div>
+                          </td>
+                        <td className="px-3 py-4 whitespace-nowrap relative status-dropdown-container" style={{ overflow: 'visible' }}>
+                          <button
+                            onClick={(e) => handleStatusClick(task, e)}
+                            disabled={updatingStatus === task.id}
+                            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity disabled:opacity-50"
+                            style={{
+                              backgroundColor: task.status?.color ? hexToRgba(task.status.color, 0.15) : hexToRgba('#6B7280', 0.15),
+                              color: task.status?.color || '#6B7280'
+                            }}
+                          >
+                            {updatingStatus === task.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin mr-1" />
+                            ) : null}
+                            {task.status?.name || 'Unknown'}
+                            {updatingStatus !== task.id && (
+                              <ChevronDown className="w-3 h-3 ml-1" />
+                            )}
+                          </button>
+                        </td>
+                        <td className="px-3 py-4 whitespace-nowrap text-sm font-medium">
+                          <div className="flex items-center space-x-2 justify-start">
+                            {/* Notes/Comments Action */}
+                            {(task.note || (task._count && task._count.comments > 0)) && (
+                              <button
+                                onClick={() => {
+                                  setSelectedTask(task);
+                                  setTaskModalInitialTab('comments');
+                                  setIsModalOpen(true);
+                                }}
+                                className="text-blue-600 hover:text-blue-900"
+                                title="View Comments/Notes"
+                              >
+                                <StickyNote className="w-4 h-4" />
+                              </button>
+                            )}
+                            
+                            {/* File Downloads */}
+                            {task.fileUrls && task.fileUrls.length > 0 && (
+                              <div className="flex items-center space-x-1">
+                                {task.fileUrls.map((url, index) => (
+                                  <button
+                                    key={index}
+                                    onClick={() => handleFileDownload(url)}
+                                    className="hover:scale-110 transition-transform"
+                                    title={`Download ${url.split('/').pop()}`}
+                                  >
+                                    {getFileIcon(url)}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                            
+                            {/* Edit Action */}
+                            {canEditTask(task) && (
+                              <button
+                                onClick={() => handleEditTask(task)}
+                                className="text-blue-600 hover:text-blue-900"
+                                title="Edit Task"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                            )}
+                            
+                            {/* Delete Action */}
+                            {canDeleteTask(task) && (
+                              <button
+                                onClick={() => setShowDeleteConfirm(task.id)}
+                                className="text-red-600 hover:text-red-900"
+                                title="Delete Task"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                            
+                            {/* Assign to Self Action */}
+                            {showAssignToSelfButton(task) && (
+                              <button
+                                onClick={() => handleAssignToSelf(task)}
+                                className="text-green-600 hover:text-green-900 text-xs px-2 py-1 border border-green-300 rounded hover:bg-green-50"
+                                title="Assign to me"
+                              >
+                                Assign to me
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
                     );
-                  })}
-                </div>
-
-                <button
-                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                  disabled={currentPage === totalPages}
-                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-                >
-                  Next
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+                  })
+                  )}
+                </tbody>
+              </table>
             </div>
-          )}
-        </div>
-      </div>
 
-      <TaskModal
-        isOpen={isModalOpen}
-        onClose={handleModalClose}
-        onSuccess={handleModalSuccess}
-        task={selectedTask}
-        isLab={activeTab === 'lab'}
-        canEdit={selectedTask ? canEditTask(selectedTask) : canCreateTask()}
-        isMyTask={activeTab === 'my-tasks'}
-        currentUserId={currentUser?.id}
-      />
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between mt-6">
+                <div className="text-sm text-gray-700">
+                  Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, totalTasks)} of {totalTasks} {activeTab === 'my-tasks' ? 'assigned' : activeTab === 'lab' ? 'lab' : activeTab === 'all-tasks' ? 'all' : 'non-lab'} tasks
+                </div>
+                <div className="flex items-center space-x-2">
+                  <button
+                    onClick={() => {
+                      const newPage = Math.max(currentPage - 1, 1);
+                      setCurrentPage(newPage);
+                      StatePersistenceManager.updateTaskState({ currentPage: newPage });
+                    }}
+                    disabled={currentPage === 1}
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    Previous
+                  </button>
 
-      {showStatusDropdown && dropdownPosition && (
-        <div 
-          className="fixed z-50 w-48 bg-white border border-gray-200 rounded-lg shadow-lg status-dropdown"
-          style={{ 
-            top: dropdownPosition.top,
-            left: dropdownPosition.left,
-            zIndex: 1000 
-          }}
-        >
-          <div className="p-1">
-            {filteredTaskStatuses.map((status) => (
-              <button
-                key={status.id}
-                onClick={() => handleStatusSelect(tasks.find(t => t.id === showStatusDropdown)!, status.id)}
-                className={`w-full text-left px-3 py-2 text-sm rounded hover:bg-gray-100 flex items-center ${
-                  status.id === tasks.find(t => t.id === showStatusDropdown)?.statusId ? 'bg-blue-50' : ''
-                }`}
-              >
-                <div
-                  className="w-3 h-3 rounded-full mr-2"
-                  style={{ backgroundColor: status.color || '#6B7280' }}
-                />
-                {status.name}
-                {status.id === tasks.find(t => t.id === showStatusDropdown)?.statusId && (
-                  <span className="ml-auto text-blue-600">✓</span>
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+                  <div className="flex items-center space-x-1">
+                    {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                      const page = i + 1;
+                      return (
+                        <button
+                          key={page}
+                          onClick={() => {
+                            setCurrentPage(page);
+                            StatePersistenceManager.updateTaskState({ currentPage: page });
+                          }}
+                          className={`px-3 py-2 text-sm rounded-lg ${currentPage === page
+                            ? 'bg-blue-600 text-white'
+                            : 'text-gray-600 hover:bg-gray-50'
+                            }`}
+                        >
+                          {page}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-      {showNoteModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
-            <div className="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75" onClick={() => setShowNoteModal(null)} />
-
-            <div className="inline-block w-full max-w-md p-6 my-8 overflow-hidden text-left align-middle transition-all transform bg-white shadow-xl rounded-lg">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-medium text-gray-900 flex items-center gap-2">
-                  📝 Task Note
-                </h3>
-                <button
-                  onClick={() => setShowNoteModal(null)}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="mt-2">
-                <div className="p-4 bg-gray-50 rounded-lg">
-                  <p className="text-sm text-gray-700 whitespace-pre-wrap">
-                    {getNoteForTask(showNoteModal)}
-                  </p>
+                  <button
+                    onClick={() => {
+                      const newPage = Math.min(currentPage + 1, totalPages);
+                      setCurrentPage(newPage);
+                      StatePersistenceManager.updateTaskState({ currentPage: newPage });
+                    }}
+                    disabled={currentPage === totalPages}
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                  >
+                    Next
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
-
-              <div className="mt-5 flex justify-end">
-                <button
-                  onClick={() => setShowNoteModal(null)}
-                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
+            )}
           </div>
         </div>
-      )}
 
-      {showDeleteConfirm && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
-            <div className="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75" onClick={() => setShowDeleteConfirm(null)} />
+        <TaskModal
+          isOpen={isModalOpen}
+          onClose={handleModalClose}
+          onSuccess={handleModalSuccess}
+          task={selectedTask}
+          isLab={activeTab === 'lab'}
+          canEdit={selectedTask ? canEditTask(selectedTask) : canCreateTask()}
+          isMyTask={activeTab === 'my-tasks'}
+          currentUserId={currentUser?.id}
+          initialTab={taskModalInitialTab}
+        />
 
-            <div className="inline-block w-full max-w-md p-6 my-8 overflow-hidden text-left align-middle transition-all transform bg-white shadow-xl rounded-lg">
-              <div className="flex items-center justify-center w-12 h-12 mx-auto bg-red-100 rounded-full">
-                <Trash2 className="w-6 h-6 text-red-600" />
-              </div>
+        {showStatusDropdown && dropdownPosition && (
+          <div 
+            className="fixed z-50 w-48 bg-white border border-gray-200 rounded-lg shadow-lg status-dropdown"
+            style={{ 
+              top: dropdownPosition.top,
+              left: dropdownPosition.left,
+              zIndex: 1000 
+            }}
+          >
+            <div className="p-1">
+              {filteredTaskStatuses.map((status) => (
+                <button
+                  key={status.id}
+                  onClick={() => handleStatusSelect(tasks.find(t => t.id === showStatusDropdown)!, status.id)}
+                  className={`w-full text-left px-3 py-2 text-sm rounded hover:bg-gray-100 flex items-center ${
+                    status.id === tasks.find(t => t.id === showStatusDropdown)?.statusId ? 'bg-blue-50' : ''
+                  }`}
+                >
+                  <div
+                    className="w-3 h-3 rounded-full mr-2"
+                    style={{ backgroundColor: status.color || '#6B7280' }}
+                  />
+                  {status.name}
+                  {status.id === tasks.find(t => t.id === showStatusDropdown)?.statusId && (
+                    <span className="ml-auto text-blue-600">✓</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
-              <div className="mt-3 text-center">
-                <h3 className="text-lg font-medium text-gray-900">Delete Task</h3>
-                <div className="mt-2">
-                  <p className="text-sm text-gray-500">
-                    Are you sure you want to delete this task? This action cannot be undone.
-                  </p>
+        {showDeleteConfirm && (
+          <div className="fixed inset-0 z-50 overflow-y-auto">
+            <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+              <div className="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75" onClick={() => setShowDeleteConfirm(null)} />
+
+              <div className="inline-block w-full max-w-md p-6 my-8 overflow-hidden text-left align-middle transition-all transform bg-white shadow-xl rounded-lg">
+                <div className="flex items-center justify-center w-12 h-12 mx-auto bg-red-100 rounded-full">
+                  <Trash2 className="w-6 h-6 text-red-600" />
+                </div>
+
+                <div className="mt-3 text-center">
+                  <h3 className="text-lg font-medium text-gray-900">Delete Task</h3>
+                  <div className="mt-2">
+                    <p className="text-sm text-gray-500">
+                      Are you sure you want to delete this task? This action cannot be undone.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-5 flex justify-center space-x-3">
+                  <button
+                    onClick={() => setShowDeleteConfirm(null)}
+                    className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => handleDeleteTask(showDeleteConfirm)}
+                    className="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-lg hover:bg-red-700"
+                  >
+                    Delete Task
+                  </button>
                 </div>
               </div>
-
-              <div className="mt-5 flex justify-center space-x-3">
-                <button
-                  onClick={() => setShowDeleteConfirm(null)}
-                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => handleDeleteTask(showDeleteConfirm)}
-                  className="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-lg hover:bg-red-700"
-                >
-                  Delete Task
-                </button>
-              </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
-  );
+        )}
+      </>
+    );
+  }
 };
 
 export default TaskManagement;

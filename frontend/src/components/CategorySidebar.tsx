@@ -11,7 +11,8 @@ import {
   Settings,
   Eye,
   EyeOff,
-  X
+  X,
+  ClipboardList
 } from 'lucide-react';
 import { PromptTreeNode } from '../lib/api/services/openai.service';
 import { authService } from '../lib/api/services/auth.service';
@@ -29,6 +30,8 @@ interface CategorySidebarProps {
   onCategorySelect: (category: string) => void;
   categoryVisibility: CategoryVisibility;
   toggleCategoryVisibility: (categoryName: string) => void;
+  selectedView: 'ai-modules' | 'tasks';
+  onViewSelect: (view: 'ai-modules' | 'tasks') => void;
 }
 
 const CategorySidebar: React.FC<CategorySidebarProps> = ({
@@ -38,7 +41,9 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
   isLoading,
   onCategorySelect,
   categoryVisibility,
-  toggleCategoryVisibility
+  toggleCategoryVisibility,
+  selectedView,
+  onViewSelect
 }) => {
   const [showSettings, setShowSettings] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -141,89 +146,171 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
-              {visibleCategories.length === 0 ? (
-                <div className="text-center py-8">
-                  <p className="text-slate-500 text-sm">No categories visible</p>
-                  <button 
-                    onClick={() => setShowSettings(true)}
-                    className="mt-2 text-blue-600 hover:text-blue-800 text-sm underline"
-                  >
-                    Manage Categories
-                  </button>
-                </div>
-              ) : (
-                visibleCategories.map((category, index) => {
-                  const isSelected = selectedCategory === category.category;
-                  const moduleCount = category.prompts.length;
-                  const design = getCategoryDesign(category.category);
-                  
-                  return (
-                    <div
-                      key={index}
-                      className={`relative rounded-2xl overflow-hidden transition-all duration-500 transform hover:scale-[1.02] cursor-pointer ${
-                        isSelected ? 'scale-[1.02] shadow-2xl' : 'shadow-lg hover:shadow-xl'
-                      }`}
-                      onClick={() => onCategorySelect(category.category)}
+              {/* AI Modules Section */}
+              <div className="mb-6">
+                <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3 px-2">
+                  AI Modules
+                </h3>
+                {visibleCategories.length === 0 ? (
+                  <div className="text-center py-8">
+                    <p className="text-slate-500 text-sm">No categories visible</p>
+                    <button 
+                      onClick={() => setShowSettings(true)}
+                      className="mt-2 text-blue-600 hover:text-blue-800 text-sm underline"
                     >
-                      {/* Background Pattern */}
-                      <div 
-                        className="absolute inset-0 opacity-60"
-                        style={{ background: design.pattern }}
-                      ></div>
+                      Manage Categories
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {visibleCategories.map((category, index) => {
+                      const isSelected = selectedView === 'ai-modules' && selectedCategory === category.category;
+                      const moduleCount = category.prompts.length;
+                      const design = getCategoryDesign(category.category);
                       
-                      {/* Category Card */}
-                      <div className={`relative z-10 p-4 transition-all duration-300 ${
-                        isSelected
-                          ? `bg-gradient-to-br ${design.selectedGradient} text-white`
-                          : `${design.bgPattern} hover:bg-gradient-to-br hover:${design.bgPattern.replace('50', '100')} text-slate-800`
-                      }`}>
-                        
-                        {/* Top Section */}
-                        <div className="flex items-center justify-between mb-3">
-                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-300 ${
-                            isSelected 
-                              ? 'bg-white/20 text-white shadow-lg' 
-                              : `${design.iconBg} shadow-md`
-                          }`}>
-                            <div className="w-5 h-5">{design.icon}</div>
-                          </div>
+                      return (
+                        <div
+                          key={index}
+                          className={`relative rounded-2xl overflow-hidden transition-all duration-500 transform hover:scale-[1.02] cursor-pointer ${
+                            isSelected ? 'scale-[1.02] shadow-2xl' : 'shadow-lg hover:shadow-xl'
+                          }`}
+                          onClick={() => {
+                            onViewSelect('ai-modules');
+                            onCategorySelect(category.category);
+                          }}
+                        >
+                          {/* Background Pattern */}
+                          <div 
+                            className="absolute inset-0 opacity-60"
+                            style={{ background: design.pattern }}
+                          ></div>
                           
-                          {/* Module Count Badge */}
-                          <div className={`px-2 py-1 rounded-full text-xs font-medium transition-all duration-300 ${
+                          {/* Category Card */}
+                          <div className={`relative z-10 p-4 transition-all duration-300 ${
                             isSelected
-                              ? 'bg-white/20 text-white'
-                              : `bg-${design.accentColor}-100 text-${design.accentColor}-700`
+                              ? `bg-gradient-to-br ${design.selectedGradient} text-white`
+                              : `${design.bgPattern} hover:bg-gradient-to-br hover:${design.bgPattern.replace('50', '100')} text-slate-800`
                           }`}>
-                            {moduleCount}
+                            
+                            {/* Top Section */}
+                            <div className="flex items-center justify-between mb-3">
+                              <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-300 ${
+                                isSelected 
+                                  ? 'bg-white/20 text-white shadow-lg' 
+                                  : `${design.iconBg} shadow-md`
+                              }`}>
+                                <div className="w-5 h-5">{design.icon}</div>
+                              </div>
+                              
+                              {/* Module Count Badge */}
+                              <div className={`px-2 py-1 rounded-full text-xs font-medium transition-all duration-300 ${
+                                isSelected
+                                  ? 'bg-white/20 text-white'
+                                  : `bg-${design.accentColor}-100 text-${design.accentColor}-700`
+                              }`}>
+                                {moduleCount}
+                              </div>
+                            </div>
+
+                            {/* Content */}
+                            <div className="space-y-1">
+                              <h3 className={`font-semibold text-sm transition-colors duration-300 ${
+                                isSelected ? 'text-white' : 'text-slate-900'
+                              }`}>
+                                {formatCategoryName(category.category)}
+                              </h3>
+                              
+                              <p className={`text-xs transition-colors duration-300 ${
+                                isSelected ? 'text-white/80' : 'text-slate-600'
+                              }`}>
+                                {design.description}
+                              </p>
+                            </div>
+
+                            {/* Selection Indicator */}
+                            {isSelected && (
+                              <div className="absolute top-2 right-2">
+                                <div className="w-2 h-2 bg-white rounded-full shadow-lg animate-pulse"></div>
+                              </div>
+                            )}
                           </div>
                         </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
-                        {/* Content */}
-                        <div className="space-y-1">
-                          <h3 className={`font-semibold text-sm transition-colors duration-300 ${
-                            isSelected ? 'text-white' : 'text-slate-900'
-                          }`}>
-                            {formatCategoryName(category.category)}
-                          </h3>
-                          
-                          <p className={`text-xs transition-colors duration-300 ${
-                            isSelected ? 'text-white/80' : 'text-slate-600'
-                          }`}>
-                            {design.description}
-                          </p>
-                        </div>
-
-                        {/* Selection Indicator */}
-                        {isSelected && (
-                          <div className="absolute top-2 right-2">
-                            <div className="w-2 h-2 bg-white rounded-full shadow-lg animate-pulse"></div>
-                          </div>
-                        )}
+              {/* Tasks Section */}
+              <div>
+                <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3 px-2">
+                  Workflow
+                </h3>
+                <div
+                  className={`relative rounded-2xl overflow-hidden transition-all duration-500 transform hover:scale-[1.02] cursor-pointer ${
+                    selectedView === 'tasks' ? 'scale-[1.02] shadow-2xl' : 'shadow-lg hover:shadow-xl'
+                  }`}
+                  onClick={() => onViewSelect('tasks')}
+                >
+                  {/* Background Pattern */}
+                  <div 
+                    className="absolute inset-0 opacity-60"
+                    style={{ 
+                      background: 'radial-gradient(circle at 25% 25%, rgba(168, 85, 247, 0.1) 0%, transparent 50%), radial-gradient(circle at 75% 75%, rgba(139, 69, 219, 0.1) 0%, transparent 50%)'
+                    }}
+                  ></div>
+                  
+                  {/* Tasks Card */}
+                  <div className={`relative z-10 p-4 transition-all duration-300 ${
+                    selectedView === 'tasks'
+                      ? `bg-gradient-to-br from-purple-500 to-purple-700 text-white`
+                      : `bg-gradient-to-br from-purple-50 to-purple-100 hover:bg-gradient-to-br hover:from-purple-100 hover:to-purple-200 text-slate-800`
+                  }`}>
+                    
+                    {/* Top Section */}
+                    <div className="flex items-center justify-between mb-3">
+                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-300 ${
+                        selectedView === 'tasks'
+                          ? 'bg-white/20 text-white shadow-lg' 
+                          : `bg-purple-100 text-purple-600 shadow-md`
+                      }`}>
+                        <ClipboardList className="w-5 h-5" />
+                      </div>
+                      
+                      {/* Tasks Badge */}
+                      <div className={`px-2 py-1 rounded-full text-xs font-medium transition-all duration-300 ${
+                        selectedView === 'tasks'
+                          ? 'bg-white/20 text-white'
+                          : `bg-purple-100 text-purple-700`
+                      }`}>
+                        Tasks
                       </div>
                     </div>
-                  );
-                })
-              )}
+
+                    {/* Content */}
+                    <div className="space-y-1">
+                      <h3 className={`font-semibold text-sm transition-colors duration-300 ${
+                        selectedView === 'tasks' ? 'text-white' : 'text-slate-900'
+                      }`}>
+                        Task Management
+                      </h3>
+                      
+                      <p className={`text-xs transition-colors duration-300 ${
+                        selectedView === 'tasks' ? 'text-white/80' : 'text-slate-600'
+                      }`}>
+                        Organize & Track Workflow
+                      </p>
+                    </div>
+
+                    {/* Selection Indicator */}
+                    {selectedView === 'tasks' && (
+                      <div className="absolute top-2 right-2">
+                        <div className="w-2 h-2 bg-white rounded-full shadow-lg animate-pulse"></div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           )}
         </div>

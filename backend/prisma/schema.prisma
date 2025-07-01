@@ -189,7 +189,7 @@ model Task {
   patientName String?
   fileUrls    String[]  @default([])
   description String?
-  isLab       Boolean  @default(false)
+  category    Int      @default(0) // 0: General, 1: Lab, 2: Imaging
   taskTypeId  String   @db.ObjectId
   taskType    TaskType @relation(fields: [taskTypeId], references: [id])
   
@@ -239,7 +239,7 @@ model TaskStatus {
   name      String   
   color     String   
   isActive  Boolean  @default(true)
-  isLab     Boolean  @default(false)
+  category  Int      @default(0) // 0: General, 1: Lab, 2: Imaging
   
   tasks     Task[]
   
@@ -254,7 +254,7 @@ model TaskType {
   name      String   
   color     String   
   isActive  Boolean  @default(true)
-  isLab     Boolean  @default(false)
+  category  Int      @default(0) // 0: General, 1: Lab, 2: Imaging
   tasks     Task[]
   
   createdAt DateTime @default(now())

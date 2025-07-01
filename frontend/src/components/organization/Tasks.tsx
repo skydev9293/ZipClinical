@@ -17,7 +17,7 @@ import TaskFilters from './TaskFilters';
 import TaskTable from './TaskTable';
 import TaskModals from './TaskModals';
 
-type TabType = 'all-tasks' | 'lab' | 'non-lab' | 'my-tasks';
+type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks';
 
 interface TaskManagementProps {
   className?: string;
@@ -62,12 +62,18 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
 
   const filteredTaskStatuses = taskStatuses.filter(status => {
     if (activeTab === 'my-tasks' || activeTab === 'all-tasks') return true;
-    return activeTab === 'lab' ? status.isLab : !status.isLab;
+    if (activeTab === 'general') return status.category === 0;
+    if (activeTab === 'lab') return status.category === 1;
+    if (activeTab === 'imaging') return status.category === 2;
+    return true;
   });
 
   const filteredTaskTypes = taskTypes.filter(type => {
     if (activeTab === 'my-tasks' || activeTab === 'all-tasks') return true;
-    return activeTab === 'lab' ? type.isLab : !type.isLab;
+    if (activeTab === 'general') return type.category === 0;
+    if (activeTab === 'lab') return type.category === 1;
+    if (activeTab === 'imaging') return type.category === 2;
+    return true;
   });
 
   const filterTasks = (tasksToFilter: Task[]) => {
@@ -230,9 +236,12 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
           page: 1,
           limit: 1000,
           sortBy: 'createdAt',
-          sortOrder: 'desc',
-          isLab: activeTab === 'lab'
+          sortOrder: 'desc'
         };
+
+        if (activeTab === 'general') query.category = 0;
+        if (activeTab === 'lab') query.category = 1;
+        if (activeTab === 'imaging') query.category = 2;
 
         if (statusFilter !== 'all') {
           query.status = statusFilter;
@@ -291,7 +300,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
     if (!task.taskType) return filteredTaskStatuses;
     
     return taskStatuses.filter(status => {
-      return status.isLab === task.taskType?.isLab;
+      return status.category === task.taskType?.category;
     });
   };
 

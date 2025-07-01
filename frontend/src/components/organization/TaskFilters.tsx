@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { TaskStatus, TaskType } from '@/lib/api/services/taskmeta.service';
 
-type TabType = 'all-tasks' | 'lab' | 'non-lab' | 'my-tasks';
+type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks';
 
 interface TaskFiltersProps {
   activeTab: TabType;
@@ -63,10 +63,12 @@ const TaskFilters: React.FC<TaskFiltersProps> = ({
 }) => {
   const getTabTitle = () => {
     switch (activeTab) {
+      case 'general':
+        return 'General Tasks';
       case 'lab':
-        return 'Lab/Imaging Tasks';
-      case 'non-lab':
-        return 'Non-Lab Tasks';
+        return 'Lab Tasks';
+      case 'imaging':
+        return 'Imaging Tasks';
       case 'my-tasks':
         return 'My Tasks';
       case 'all-tasks':
@@ -80,52 +82,59 @@ const TaskFilters: React.FC<TaskFiltersProps> = ({
     <div className="bg-white rounded-lg shadow-sm">
       <div className="border-b border-gray-200">
         <nav className="flex space-x-8 px-6" aria-label="Tabs">
-          <button
-            onClick={() => onTabChange('my-tasks')}
-            className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
-              activeTab === 'my-tasks'
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-            }`}
-          >
-            <User className="w-4 h-4" />
-            My Tasks
-          </button>
-          <button
-            onClick={() => onTabChange('lab')}
-            className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
-              activeTab === 'lab'
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-            }`}
-          >
-            <FlaskConical className="w-4 h-4" />
-            Lab/Imaging Tasks
-          </button>
-          <button
-            onClick={() => onTabChange('non-lab')}
-            className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
-              activeTab === 'non-lab'
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-            }`}
-          >
-            <ClipboardList className="w-4 h-4" />
-            Non-Lab Tasks
-          </button>
           {!isPersonalAccount && (
             <button
               onClick={() => onTabChange('all-tasks')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
-                activeTab === 'all-tasks'
+              className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'all-tasks'
                   ? 'border-blue-500 text-blue-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
+                }`}
             >
               <Globe className="w-4 h-4" />
               All Tasks
             </button>
           )}
+          <button
+            onClick={() => onTabChange('my-tasks')}
+            className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'my-tasks'
+                ? 'border-blue-500 text-blue-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+              }`}
+          >
+            <User className="w-4 h-4" />
+            My Tasks
+          </button>
+          <button
+            onClick={() => onTabChange('general')}
+            className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'general'
+                ? 'border-blue-500 text-blue-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+              }`}
+          >
+            <ClipboardList className="w-4 h-4" />
+            General Tasks
+          </button>
+          <button
+            onClick={() => onTabChange('lab')}
+            className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'lab'
+                ? 'border-blue-500 text-blue-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+              }`}
+          >
+            <FlaskConical className="w-4 h-4" />
+            Lab Tasks
+          </button>
+          <button
+            onClick={() => onTabChange('imaging')}
+            className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'imaging'
+                ? 'border-blue-500 text-blue-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+              }`}
+          >
+            <Globe className="w-4 h-4" />
+            Imaging Tasks
+          </button>
+
         </nav>
       </div>
 
@@ -143,9 +152,8 @@ const TaskFilters: React.FC<TaskFiltersProps> = ({
                 placeholder="Search by patient, assignee, type, status, description, dates..."
                 value={searchTerm}
                 onChange={(e) => onSearchChange(e.target.value)}
-                className={`pl-10 pr-4 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 w-64 text-sm ${
-                  searchTerm ? 'border-blue-500 bg-blue-50' : 'border-gray-300'
-                }`}
+                className={`pl-10 pr-4 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 w-64 text-sm ${searchTerm ? 'border-blue-500 bg-blue-50' : 'border-gray-300'
+                  }`}
               />
               {searchTerm && (
                 <button
@@ -165,11 +173,10 @@ const TaskFilters: React.FC<TaskFiltersProps> = ({
             {/* Enhanced Filter Toggle */}
             <button
               onClick={onToggleAdvancedFilters}
-              className={`px-3 py-2 border rounded-lg flex items-center gap-2 text-sm ${
-                showAdvancedFilters
+              className={`px-3 py-2 border rounded-lg flex items-center gap-2 text-sm ${showAdvancedFilters
                   ? 'border-blue-500 bg-blue-50 text-blue-700'
                   : 'border-gray-300 text-gray-700 hover:bg-gray-50'
-              }`}
+                }`}
             >
               <Filter className="w-4 h-4" />
               Filters
@@ -179,11 +186,10 @@ const TaskFilters: React.FC<TaskFiltersProps> = ({
             {/* Create Task Button */}
             <button
               onClick={onCreateTask}
-              className={`px-4 py-2 rounded-lg flex items-center gap-2 shadow-sm ${
-                canCreateTask 
-                  ? 'bg-blue-600 hover:bg-blue-700 text-white' 
+              className={`px-4 py-2 rounded-lg flex items-center gap-2 shadow-sm ${canCreateTask
+                  ? 'bg-blue-600 hover:bg-blue-700 text-white'
                   : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-              }`}
+                }`}
               disabled={!canCreateTask}
               title={canCreateTask ? 'Create new task' : 'You do not have permission to create tasks'}
             >

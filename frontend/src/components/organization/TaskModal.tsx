@@ -26,7 +26,7 @@ interface TaskModalProps {
   onClose: () => void;
   onSuccess: () => void;
   task?: Task | null;
-  isLab: boolean;
+  category?: number; // 0: General, 1: Lab, 2: Imaging
   canEdit?: boolean;
   isMyTask?: boolean;
   currentUserId?: string;
@@ -43,7 +43,7 @@ interface FormData {
   description: string;
   taskTagIds: string[];
   fileUrls: string[];
-  isLabTask?: boolean;
+  taskCategory?: number; // 0: General, 1: Lab, 2: Imaging
 }
 
 const TaskModal: React.FC<TaskModalProps> = ({
@@ -51,7 +51,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
   onClose,
   onSuccess,
   task,
-  isLab,
+  category,
   canEdit = true,
   isMyTask = false,
   currentUserId,
@@ -79,7 +79,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
     description: '',
     taskTagIds: [],
     fileUrls: [],
-    isLabTask: undefined
+    taskCategory: undefined
   });
 
   const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
@@ -128,7 +128,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
         resetForm();
       }
     }
-  }, [isOpen, task, isLab, initialTab]);
+  }, [isOpen, task, category, initialTab]);
 
   const loadMetadata = async () => {
     setIsLoadingData(true);
@@ -145,10 +145,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
         filteredTypes = metadata.types;
       } else {
         filteredStatuses = metadata.statuses.filter(status =>
-          isLab ? status.isLab : !status.isLab
+          category !== undefined ? status.category === category : true
         );
         filteredTypes = metadata.types.filter(type =>
-          isLab ? type.isLab : !type.isLab
+          category !== undefined ? type.category === category : true
         );
       }
 
@@ -187,7 +187,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
       description: task.description || task.note || '',
       taskTagIds: task.tags?.map(tag => tag.id) || [],
       fileUrls: task.fileUrls || [],
-      isLabTask: task.taskType?.isLab
+      taskCategory: task.taskType?.category
     });
   };
 
@@ -210,7 +210,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
       description: '',
       taskTagIds: [],
       fileUrls: [],
-      isLabTask: isMyTask && !isEditMode ? undefined : (isLab || undefined)
+      taskCategory: isMyTask && !isEditMode ? undefined : category
     });
     setErrors({});
     setHasUploadingFiles(false);
@@ -222,11 +222,11 @@ const TaskModal: React.FC<TaskModalProps> = ({
       return taskTypes;
     }
     
-    if (formData.isLabTask === undefined) {
+    if (formData.taskCategory === undefined) {
       return [];
     }
     
-    return taskTypes.filter(type => type.isLab === formData.isLabTask);
+    return taskTypes.filter(type => type.category === formData.taskCategory);
   };
 
   const getFilteredTaskStatuses = () => {
@@ -234,11 +234,11 @@ const TaskModal: React.FC<TaskModalProps> = ({
       return taskStatuses;
     }
     
-    if (formData.isLabTask === undefined) {
+    if (formData.taskCategory === undefined) {
       return [];
     }
     
-    return taskStatuses.filter(status => status.isLab === formData.isLabTask);
+    return taskStatuses.filter(status => status.category === formData.taskCategory);
   };
 
   const formatDateForInput = (dateString: string) => {
@@ -249,8 +249,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
 
-    if (isMyTask && !isEditMode && formData.isLabTask === undefined) {
-      newErrors.isLabTask = 'Task category is required';
+    if (isMyTask && !isEditMode && formData.taskCategory === undefined) {
+      newErrors.taskCategory = 'Task category is required';
     }
 
     if (!formData.taskTypeId) {
@@ -350,7 +350,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
     }
   };
 
-  const handleInputChange = (field: keyof FormData, value: string | string[] | boolean) => {
+  const handleInputChange = (field: keyof FormData, value: string | string[] | number) => {
     if (!canEditField(field)) return;
 
     setFormData(prev => {
@@ -359,7 +359,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
         [field]: value
       };
       
-      if (field === 'isLabTask' && isMyTask && !isEditMode) {
+      if (field === 'taskCategory' && isMyTask && !isEditMode) {
         newData.taskTypeId = '';
         newData.statusId = '';
       }
@@ -504,20 +504,21 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         </label>
                         <div className="mt-1 relative">
                           <select
-                            value={formData.isLabTask === undefined ? '' : formData.isLabTask ? 'lab' : 'non-lab'}
-                            onChange={(e) => handleInputChange('isLabTask', e.target.value === 'lab')}
+                            value={formData.taskCategory === undefined ? '' : formData.taskCategory.toString()}
+                            onChange={(e) => handleInputChange('taskCategory', parseInt(e.target.value))}
                             className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
-                              errors.isLabTask ? 'border-red-300' : 'border-gray-300'
+                              errors.taskCategory ? 'border-red-300' : 'border-gray-300'
                             }`}
                           >
                             <option value="">Select category</option>
-                            <option value="lab">Lab/Imaging Tasks</option>
-                            <option value="non-lab">Non-Lab Tasks</option>
+                            <option value="0">General</option>
+                            <option value="1">Lab</option>
+                            <option value="2">Imaging</option>
                           </select>
-                          {errors.isLabTask && (
+                          {errors.taskCategory && (
                             <div className="flex items-center mt-1 text-sm text-red-600">
                               <AlertCircle className="w-4 h-4 mr-1" />
-                              {errors.isLabTask}
+                              {errors.taskCategory}
                             </div>
                           )}
                         </div>
@@ -532,13 +533,13 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         <select
                           value={formData.taskTypeId}
                           onChange={(e) => handleInputChange('taskTypeId', e.target.value)}
-                          disabled={!canEditField('taskTypeId') || (isMyTask && !isEditMode && formData.isLabTask === undefined)}
+                          disabled={!canEditField('taskTypeId') || (isMyTask && !isEditMode && formData.taskCategory === undefined)}
                           className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
                             errors.taskTypeId ? 'border-red-300' : 'border-gray-300'
-                          } ${(!canEditField('taskTypeId') || (isMyTask && !isEditMode && formData.isLabTask === undefined)) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                          } ${(!canEditField('taskTypeId') || (isMyTask && !isEditMode && formData.taskCategory === undefined)) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                         >
                           <option value="">
-                            {isMyTask && !isEditMode && formData.isLabTask === undefined 
+                            {isMyTask && !isEditMode && formData.taskCategory === undefined 
                               ? 'Select category first' 
                               : 'Select task type'
                             }
@@ -675,13 +676,13 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         <select
                           value={formData.statusId}
                           onChange={(e) => handleInputChange('statusId', e.target.value)}
-                          disabled={!canEditField('statusId') || (isMyTask && !isEditMode && formData.isLabTask === undefined)}
+                          disabled={!canEditField('statusId') || (isMyTask && !isEditMode && formData.taskCategory === undefined)}
                           className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
                             errors.statusId ? 'border-red-300' : 'border-gray-300'
-                          } ${(!canEditField('statusId') || (isMyTask && !isEditMode && formData.isLabTask === undefined)) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                          } ${(!canEditField('statusId') || (isMyTask && !isEditMode && formData.taskCategory === undefined)) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                         >
                           <option value="">
-                            {isMyTask && !isEditMode && formData.isLabTask === undefined 
+                            {isMyTask && !isEditMode && formData.taskCategory === undefined 
                               ? 'Select category first' 
                               : 'Select status'
                             }
@@ -702,7 +703,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Enhanced Notes Section */}
                   <div className="bg-gray-50 p-4 rounded-lg border">
                     <div className="flex items-center gap-2 mb-3">
                       <StickyNote className="w-5 h-5 text-orange-500" />
@@ -711,7 +711,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
                       </label>
                     </div>
                     
-                    {/* Show existing description if in edit mode */}
                     {isEditMode && (task?.description || task?.note) && (
                       <div className="mb-3 p-3 bg-white rounded border-l-4 border-blue-500">
                         <div className="flex items-start gap-2">

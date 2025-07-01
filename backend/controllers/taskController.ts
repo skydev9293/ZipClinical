@@ -45,7 +45,7 @@ interface GetTasksQuery {
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
   search?: string;
-  isLab?: string;
+  category?: string; // 0: General, 1: Lab, 2: Imaging
 }
 
 export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery>, res: Response): Promise<void> => {
@@ -59,7 +59,7 @@ export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery
     limit = '10',
     sortBy = 'createdAt',
     sortOrder = 'desc',
-    isLab
+    category
   } = req.query;
 
   const pageNum = parseInt(page);
@@ -79,10 +79,8 @@ export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery
   if (assignedTo) where.assignedToId = assignedTo;
   if (assignedBy) where.assignedById = assignedBy;
   
-  if (isLab !== undefined) {
-    where.taskType = {
-      isLab: isLab === 'true'
-    };
+  if (category !== undefined) {
+    where.category = parseInt(category);
   }
 
   if (search) {
@@ -188,7 +186,7 @@ export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery
     orderBy: { [sortBy]: sortOrder },
     include: {
       taskType: {
-        select: { id: true, name: true, color: true, isLab: true }
+        select: { id: true, name: true, color: true, category: true }
       },
       status: {
         select: { id: true, name: true, color: true }
@@ -256,7 +254,7 @@ export const getTask = catchAsync(async (req: Request, res: Response): Promise<v
     where,
     include: {
       taskType: {
-        select: { id: true, name: true, color: true, isLab: true }
+        select: { id: true, name: true, color: true, category: true }
       },
       status: {
         select: { id: true, name: true, color: true }
@@ -318,7 +316,7 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
   }
 
   const [taskType, assignedTo, status] = await Promise.all([
-    prisma.taskType.findUnique({ where: { id: taskTypeId } }),
+    prisma.taskType.findUnique({ where: { id: taskTypeId }, select: { id: true, name: true, color: true, category: true } }),
     assignedToId ? prisma.user.findUnique({ where: { id: assignedToId } }) : Promise.resolve(null),
     prisma.taskStatus.findUnique({ where: { id: statusId } })
   ]);
@@ -336,6 +334,7 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
   const task = await prisma.$transaction(async (tx) => {
     const taskData: any = {
       fileUrls,
+      category: taskType.category,
       taskTypeId,
       assignedById,
       statusId,
@@ -360,7 +359,7 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
     const newTask = await tx.task.create({
       data: taskData,
       include: {
-        taskType: { select: { id: true, name: true, color: true, isLab: true } },
+        taskType: { select: { id: true, name: true, color: true, category: true } },
         status: { select: { id: true, name: true, color: true } },
         assignedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
         assignedTo: { select: { id: true, firstName: true, lastName: true, email: true } }
@@ -382,7 +381,7 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
   const completeTask = await prisma.task.findUnique({
     where: { id: task.id },
     include: {
-      taskType: { select: { id: true, name: true, color: true, isLab: true } },
+      taskType: { select: { id: true, name: true, color: true, category: true } },
       status: { select: { id: true, name: true, color: true } },
       assignedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       assignedTo: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -435,7 +434,7 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
   const existingTask = await prisma.task.findFirst({
     where,
     include: {
-      taskType: { select: { id: true, name: true, color: true, isLab: true } },
+      taskType: { select: { id: true, name: true, color: true, category: true } },
       status: { select: { id: true, name: true, color: true } },
       assignedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       assignedTo: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -451,8 +450,12 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
     return responseHandler.notFound(res, 'Task not found');
   }
 
+  let taskType: { id: string, name: string, color: string, category: number } | null = null;
   if (taskTypeId) {
-    const taskType = await prisma.taskType.findUnique({ where: { id: taskTypeId } });
+    taskType = await prisma.taskType.findUnique({ 
+      where: { id: taskTypeId },
+      select: { id: true, name: true, color: true, category: true }
+    });
     if (!taskType) {
       return responseHandler.badRequest(res, 'Invalid task type');
     }
@@ -478,7 +481,10 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
     if (patientName) updateData.patientName = patientName;
     if (patientDob) updateData.patientDob = new Date(patientDob);
     if (fileUrls !== undefined) updateData.fileUrls = fileUrls;
-    if (taskTypeId) updateData.taskTypeId = taskTypeId;
+    if (taskTypeId) {
+      updateData.taskTypeId = taskTypeId;
+      updateData.category = taskType!.category;
+    }
     
     if (!req.user!.organizationId) {
       updateData.assignedToId = req.user!.userId;
@@ -517,7 +523,7 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
   const completeTask = await prisma.task.findUnique({
     where: { id },
     include: {
-      taskType: { select: { id: true, name: true, color: true, isLab: true } },
+      taskType: { select: { id: true, name: true, color: true, category: true } },
       status: { select: { id: true, name: true, color: true } },
       assignedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       assignedTo: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -619,7 +625,6 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
       );
     }
 
-    // Only log general update for fields that don't have specific logs
     const remainingChanges = Object.keys(changes).filter(key => !specificLogsCreated.has(key));
     
     if (remainingChanges.length > 0) {
@@ -660,7 +665,7 @@ export const deleteTask = catchAsync(async (req: Request, res: Response): Promis
   const existingTask = await prisma.task.findFirst({
     where,
     include: {
-      taskType: { select: { id: true, name: true, color: true, isLab: true } },
+      taskType: { select: { id: true, name: true, color: true, category: true } },
       status: { select: { id: true, name: true, color: true } },
       assignedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       assignedTo: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -729,7 +734,7 @@ export const getMyTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQue
     take: limitNum,
     orderBy: { [sortBy]: sortOrder },
     include: {
-      taskType: { select: { id: true, name: true, color: true, isLab: true } },
+      taskType: { select: { id: true, name: true, color: true, category: true } },
       status: { select: { id: true, name: true, color: true } },
       assignedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       assignedTo: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -894,7 +899,7 @@ export const getTaskStats = catchAsync(async (req: Request, res: Response): Prom
     
     prisma.task.count({
       where: {
-        status: { name: { in: ['Completed', 'Done', 'Finished'] } },
+        status: { name: { in: ['Results Given', 'Closed'] } },
         ...(req.user!.organizationId && { organizationId: req.user!.organizationId } as any)
       }
     }),
@@ -902,7 +907,7 @@ export const getTaskStats = catchAsync(async (req: Request, res: Response): Prom
     prisma.task.count({
       where: {
         dueDate: { lt: new Date() },
-        status: { name: { notIn: ['Completed', 'Done', 'Finished'] } },
+        status: { name: { notIn: ['Results Given', 'Closed'] } },
         ...(req.user!.organizationId && { organizationId: req.user!.organizationId } as any)
       }
     }),

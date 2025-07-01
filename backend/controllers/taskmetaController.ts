@@ -19,14 +19,14 @@ export const getTaskStatuses = async (req: Request, res: Response) => {
 
 export const createTaskStatus = async (req: Request, res: Response) => {
   try {
-    const { name, color, isActive = true, isLab = false } = req.body;
+    const { name, color, isActive = true, category = 0 } = req.body;
 
     if (!name || !color) {
       return responseHandler.success(res, 'Name and color are required', 400);
     }
 
     const status = await prisma.taskStatus.create({
-      data: { name, color, isActive, isLab }
+      data: { name, color, isActive, category }
     });
 
     return responseHandler.success(res, 'Task status created successfully', { status }, 201);
@@ -38,7 +38,7 @@ export const createTaskStatus = async (req: Request, res: Response) => {
 
 export const updateTaskStatus = async (req: Request, res: Response) => {
   try {
-    const { name, color, isActive, isLab, id } = req.body;
+    const { name, color, isActive, category, id } = req.body;
 
     const existingStatus = await prisma.taskStatus.findUnique({
       where: { id }
@@ -60,7 +60,7 @@ export const updateTaskStatus = async (req: Request, res: Response) => {
 
     const status = await prisma.taskStatus.update({
       where: { id },
-      data: { name, color, isActive, isLab }
+      data: { name, color, isActive, category }
     });
 
     return responseHandler.success(res, 'Task status updated successfully', { status });
@@ -133,14 +133,14 @@ export const getTaskTypes = async (req: Request, res: Response) => {
 
 export const createTaskType = async (req: Request, res: Response) => {
   try {
-    const { name, color, isActive = true, isLab = false } = req.body;
+    const { name, color, isActive = true, category = 0 } = req.body;
 
     if (!name || !color) {
       return responseHandler.badRequest(res, 'Name and color are required');
     }
 
     const type = await prisma.taskType.create({
-      data: { name, color, isActive, isLab }
+      data: { name, color, isActive, category }
     });
 
     return responseHandler.success(res, 'Task type created successfully', { type }, 201);
@@ -152,7 +152,7 @@ export const createTaskType = async (req: Request, res: Response) => {
 
 export const updateTaskType = async (req: Request, res: Response) => {
   try {
-    const { name, color, isActive, isLab, id } = req.body;
+    const { name, color, isActive, category, id } = req.body;
 
     const existingType = await prisma.taskType.findUnique({
       where: { id }
@@ -174,7 +174,7 @@ export const updateTaskType = async (req: Request, res: Response) => {
 
     const type = await prisma.taskType.update({
       where: { id },
-      data: { name, color, isActive, isLab }
+      data: { name, color, isActive, category }
     });
 
     return responseHandler.success(res, 'Task type updated successfully', { type });

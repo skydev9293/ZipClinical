@@ -18,7 +18,7 @@ interface TaskStatus {
   name: string;
   color: string;
   isActive: boolean;
-  isLab: boolean;
+  category: number; // 0: General, 1: Lab, 2: Imaging
   createdAt: string;
   updatedAt: string;
 }
@@ -27,13 +27,13 @@ interface TaskStatusForm {
   name: string;
   color: string;
   isActive: boolean;
-  isLab: boolean;
+  category: number; // 0: General, 1: Lab, 2: Imaging
 }
 
 const TaskStatuses: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [labFilter, setLabFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedTaskStatus, setSelectedTaskStatus] = useState<TaskStatus | null>(null);
@@ -41,7 +41,7 @@ const TaskStatuses: React.FC = () => {
     name: '',
     color: '#3B82F6',
     isActive: true,
-    isLab: false
+    category: 0
   });
   const [taskStatuses, setTaskStatuses] = useState<TaskStatus[]>([]);
 
@@ -95,7 +95,7 @@ const TaskStatuses: React.FC = () => {
       name: '',
       color: '#3B82F6',
       isActive: true,
-      isLab: false
+      category: 0
     });
   };
 
@@ -115,7 +115,7 @@ const TaskStatuses: React.FC = () => {
       name: taskStatus.name,
       color: taskStatus.color,
       isActive: taskStatus.isActive,
-      isLab: taskStatus.isLab
+      category: taskStatus.category
     });
     setShowEditModal(true);
   };
@@ -135,11 +135,12 @@ const TaskStatuses: React.FC = () => {
     const matchesStatus = statusFilter === 'all' || 
                          (statusFilter === 'active' && status.isActive) ||
                          (statusFilter === 'inactive' && !status.isActive);
-    const matchesLab = labFilter === 'all' ||
-                      (labFilter === 'lab' && status.isLab) ||
-                      (labFilter === 'non-lab' && !status.isLab);
+    const matchesCategory = categoryFilter === 'all' ||
+                           (categoryFilter === 'general' && status.category === 0) ||
+                           (categoryFilter === 'lab' && status.category === 1) ||
+                           (categoryFilter === 'imaging' && status.category === 2);
     
-    return matchesSearch && matchesStatus && matchesLab;
+    return matchesSearch && matchesStatus && matchesCategory;
   });
 
   return (
@@ -184,13 +185,14 @@ const TaskStatuses: React.FC = () => {
           </select>
 
           <select
-            value={labFilter}
-            onChange={(e) => setLabFilter(e.target.value)}
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
             className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
-            <option value="all">All Types</option>
-            <option value="lab">Lab Statuses</option>
-            <option value="non-lab">Non-Lab Statuses</option>
+            <option value="all">All Categories</option>
+            <option value="general">General Tasks</option>
+            <option value="lab">Lab Tasks</option>
+            <option value="imaging">Imaging Tasks</option>
           </select>
         </div>
       </div>
@@ -254,17 +256,19 @@ const TaskStatuses: React.FC = () => {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center">
-                      {status.isLab && (
+                      {status.category === 1 && (
                         <FlaskConical className="w-4 h-4 text-blue-600 mr-2"/>
                       )}
                       <span
                         className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                          status.isLab
+                          status.category === 0
+                            ? 'bg-gray-100 text-gray-800'
+                            : status.category === 1
                             ? 'bg-blue-100 text-blue-800'
-                            : 'bg-gray-100 text-gray-800'
+                            : 'bg-purple-100 text-purple-800'
                         }`}
                       >
-                        {status.isLab ? 'Lab' : 'Non-Lab'}
+                        {status.category === 0 ? 'General' : status.category === 1 ? 'Lab' : 'Imaging'}
                       </span>
                     </div>
                   </td>
@@ -390,18 +394,19 @@ const TaskStatuses: React.FC = () => {
                   </label>
                 </div>
 
-                <div className="flex items-center">
-                  <input
-                    type="checkbox"
-                    id="isLab"
-                    checked={formData.isLab}
-                    onChange={(e) => setFormData({...formData, isLab: e.target.checked})}
-                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                  />
-                  <label htmlFor="isLab" className="ml-2 block text-sm text-gray-900 flex items-center">
-                    <FlaskConical className="w-4 h-4 mr-1" />
-                    Lab Status
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Category
                   </label>
+                  <select
+                    value={formData.category}
+                    onChange={(e) => setFormData({...formData, category: parseInt(e.target.value)})}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  >
+                    <option value={0}>General Tasks</option>
+                    <option value={1}>Lab Tasks</option>
+                    <option value={2}>Imaging Tasks</option>
+                  </select>
                 </div>
               </div>
 

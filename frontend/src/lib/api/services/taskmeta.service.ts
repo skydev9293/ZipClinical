@@ -7,7 +7,7 @@ export interface TaskStatus {
   isActive: boolean
   createdAt: string
   updatedAt: string
-  isLab: boolean
+  category: number // 0: General, 1: Lab, 2: Imaging
 }
 
 export interface TaskType {
@@ -17,7 +17,7 @@ export interface TaskType {
   isActive: boolean
   createdAt: string
   updatedAt: string
-  isLab: boolean
+  category: number // 0: General, 1: Lab, 2: Imaging
 }
 
 export interface TaskTag {

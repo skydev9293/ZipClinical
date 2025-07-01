@@ -7,7 +7,7 @@ import { Task } from '@/lib/api/types';
 import { TaskStatus } from '@/lib/api/services/taskmeta.service';
 import TaskModal from './TaskModal';
 
-type TabType = 'all-tasks' | 'lab' | 'non-lab' | 'my-tasks';
+type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks';
 
 interface TaskModalsProps {
   // Task Modal props
@@ -61,7 +61,7 @@ const TaskModals: React.FC<TaskModalsProps> = ({
         onClose={onModalClose}
         onSuccess={onModalSuccess}
         task={selectedTask}
-        isLab={activeTab === 'lab'}
+        category={activeTab === 'general' ? 0 : activeTab === 'lab' ? 1 : activeTab === 'imaging' ? 2 : undefined}
         canEdit={selectedTask ? canEditTask(selectedTask) : canCreateTask()}
         isMyTask={activeTab === 'my-tasks'}
         currentUserId={currentUser?.id}

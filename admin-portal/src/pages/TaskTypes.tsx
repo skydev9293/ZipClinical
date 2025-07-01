@@ -18,7 +18,7 @@ interface TaskType {
   name: string;
   color: string;
   isActive: boolean;
-  isLab: boolean;
+  category: number; // 0: General, 1: Lab, 2: Imaging
   createdAt: string;
   updatedAt: string;
 }
@@ -27,7 +27,7 @@ interface TaskTypeForm {
   name: string;
   color: string;
   isActive: boolean;
-  isLab: boolean;
+  category: number; // 0: General, 1: Lab, 2: Imaging
 }
 
 const TaskTypes: React.FC = () => {
@@ -41,7 +41,7 @@ const TaskTypes: React.FC = () => {
     name: '',
     color: '#10B981',
     isActive: true,
-    isLab: false
+    category: 0
   });
   const [taskTypes, setTaskTypes] = useState<TaskType[]>([]);
 
@@ -95,7 +95,7 @@ const TaskTypes: React.FC = () => {
       name: '',
       color: '#10B981',
       isActive: true,
-      isLab: false
+      category: 0
     });
   };
 
@@ -115,7 +115,7 @@ const TaskTypes: React.FC = () => {
       name: taskType.name,
       color: taskType.color,
       isActive: taskType.isActive,
-      isLab: taskType.isLab
+      category: taskType.category
     });
     setShowEditModal(true);
   };
@@ -135,11 +135,12 @@ const TaskTypes: React.FC = () => {
     const matchesStatus = statusFilter === 'all' ||
       (statusFilter === 'active' && type.isActive) ||
       (statusFilter === 'inactive' && !type.isActive);
-    const matchesLab = labFilter === 'all' ||
-      (labFilter === 'lab' && type.isLab) ||
-      (labFilter === 'non-lab' && !type.isLab);
+    const matchesCategory = labFilter === 'all' ||
+      (labFilter === 'general' && type.category === 0) ||
+      (labFilter === 'lab' && type.category === 1) ||
+      (labFilter === 'imaging' && type.category === 2);
 
-    return matchesSearch && matchesStatus && matchesLab;
+    return matchesSearch && matchesStatus && matchesCategory;
   });
 
   return (
@@ -188,9 +189,10 @@ const TaskTypes: React.FC = () => {
               onChange={(e) => setLabFilter(e.target.value)}
               className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
             >
-              <option value="all">All Types</option>
-              <option value="lab">Lab Types</option>
-              <option value="non-lab">Non-Lab Types</option>
+              <option value="all">All Categories</option>
+              <option value="general">General</option>
+              <option value="lab">Lab</option>
+              <option value="imaging">Imaging</option>
             </select>
           </div>
         </div>
@@ -254,16 +256,18 @@ const TaskTypes: React.FC = () => {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center">
-                        {type.isLab && (
+                        {type.category === 1 && (
                           <FlaskConical className="w-4 h-4 text-green-600 mr-2" />
                         )}
                         <span
-                          className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${type.isLab
-                              ? 'bg-green-100 text-green-800'
-                              : 'bg-gray-100 text-gray-800'
-                            }`}
+                          className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                            type.category === 0 ? 'bg-gray-100 text-gray-800' :
+                            type.category === 1 ? 'bg-green-100 text-green-800' :
+                            'bg-blue-100 text-blue-800'
+                          }`}
                         >
-                          {type.isLab ? 'Lab' : 'Non-Lab'}
+                          {type.category === 0 ? 'General' : 
+                           type.category === 1 ? 'Lab' : 'Imaging'}
                         </span>
                       </div>
                     </td>
@@ -388,18 +392,19 @@ const TaskTypes: React.FC = () => {
                   </label>
                 </div>
 
-                <div className="flex items-center">
-                  <input
-                    type="checkbox"
-                    id="isLab"
-                    checked={formData.isLab}
-                    onChange={(e) => setFormData({ ...formData, isLab: e.target.checked })}
-                    className="h-4 w-4 text-green-600 focus:ring-green-500 border-gray-300 rounded"
-                  />
-                  <label htmlFor="isLab" className="ml-2 block text-sm text-gray-900 flex items-center">
-                    <FlaskConical className="w-4 h-4 mr-1" />
-                    Lab Type
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Category
                   </label>
+                  <select
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: parseInt(e.target.value) })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
+                  >
+                    <option value={0}>General</option>
+                    <option value={1}>Lab</option>
+                    <option value={2}>Imaging</option>
+                  </select>
                 </div>
               </div>
 

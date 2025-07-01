@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { Task } from '@/lib/api/types';
 
-type TabType = 'all-tasks' | 'lab' | 'non-lab' | 'my-tasks';
+type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks';
 
 interface TaskTableProps {
   tasks: Task[];
@@ -74,10 +74,12 @@ const TaskTable: React.FC<TaskTableProps> = ({
 
   const getEmptyStateMessage = () => {
     switch (activeTab) {
+      case 'general':
+        return 'No general tasks found';
       case 'lab':
         return 'No lab tasks found';
-      case 'non-lab':
-        return 'No non-lab tasks found';
+      case 'imaging':
+        return 'No imaging tasks found';
       case 'my-tasks':
         return 'No tasks assigned to you';
       case 'all-tasks':
@@ -130,31 +132,31 @@ const TaskTable: React.FC<TaskTableProps> = ({
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '100px'}}>
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '10%'}}>
                 Date
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '96px'}}>
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '8%'}}>
                 Type
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '128px'}}>
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '12%'}}>
                 Patient
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '80px'}}>
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '8%'}}>
                 Author
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '80px'}}>
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '8%'}}>
                 Assignee
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '100px'}}>
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '8%'}}>
                 Due
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '12%'}}>
                 Status
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '320px'}}>
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '22%'}}>
                 Description
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '120px'}}>
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '12%'}}>
                 Actions
               </th>
             </tr>
@@ -246,7 +248,7 @@ const TaskTable: React.FC<TaskTableProps> = ({
                         {updatingStatus === task.id ? (
                           <Loader2 className="w-3 h-3 animate-spin mr-1" />
                         ) : null}
-                        {truncateText(task.status?.name || 'Unknown', 12)}
+                        {task.status?.name || 'Unknown'}
                         {updatingStatus !== task.id && (
                           <ChevronDown className="w-3 h-3 ml-1" />
                         )}

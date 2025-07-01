@@ -199,11 +199,12 @@ export interface Task {
   createdAt: string
   updatedAt: string
   patientDob?: string
+  category: number // 0: General, 1: Lab, 2: Imaging
   taskType: {
     id: string
     name: string
     color: string
-    isLab: boolean
+    category: number // 0: General, 1: Lab, 2: Imaging
   }
   status: {
     id: string
@@ -289,7 +290,7 @@ export interface GetTasksQuery {
   sortBy?: string
   sortOrder?: 'asc' | 'desc'
   search?: string
-  isLab?: boolean
+  category?: number // 0: General, 1: Lab, 2: Imaging
 }
 
 export interface TaskStats {

@@ -7,7 +7,7 @@ import { ActivityLogger } from '../utils/activityLogger';
 const prisma = new PrismaClient();
 
 interface CreateTaskRequest {
-  patientName: string;
+  patientName?: string;
   patientDob?: string;
   fileUrls?: string[];
   taskTypeId: string;
@@ -59,13 +59,13 @@ export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery
     limit = '10',
     sortBy = 'createdAt',
     sortOrder = 'desc',
-    isLab = 'false'
+    isLab
   } = req.query;
 
   const pageNum = parseInt(page);
   const limitNum = parseInt(limit);
   const skip = (pageNum - 1) * limitNum;
-
+  console.log('query', req.query);
   const where: any = {};
   
   if (req.user!.organizationId) {
@@ -178,7 +178,7 @@ export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery
   }
 
   const totalTasks = await prisma.task.count({ where });
-
+  console.log('totalTasks', totalTasks);
   const tasks = await prisma.task.findMany({
     where,
     skip,
@@ -311,8 +311,8 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
   
   const assignedById = req.user!.userId;
 
-  if (!patientName || !taskTypeId || !statusId) {
-    return responseHandler.badRequest(res, 'Missing required fields: patientName, taskTypeId, statusId');
+  if (!taskTypeId || !statusId) {
+    return responseHandler.badRequest(res, 'Missing required fields: taskTypeId, statusId');
   }
 
   const [taskType, assignedTo, status] = await Promise.all([
@@ -333,13 +333,14 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
 
   const task = await prisma.$transaction(async (tx) => {
     const taskData: any = {
-      patientName,
       fileUrls,
       taskTypeId,
       assignedById,
       statusId,
       note
     };
+    
+    if (patientName) taskData.patientName = patientName;
     
     if (patientDob) taskData.patientDob = new Date(patientDob);
     if (assignedToId) taskData.assignedToId = assignedToId;

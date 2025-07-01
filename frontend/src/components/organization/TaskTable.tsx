@@ -15,6 +15,7 @@ import {
   ChevronDown
 } from 'lucide-react';
 import { Task } from '@/lib/api/types';
+import Tooltip from '../Tooltip';
 
 type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks';
 
@@ -99,12 +100,36 @@ const TaskTable: React.FC<TaskTableProps> = ({
     const truncated = truncateText(fullName, maxLength);
     if (truncated !== fullName) {
       return (
-        <span title={fullName} className="cursor-help">
-          {truncated}
-        </span>
+        <Tooltip content={fullName}>
+          <span className="cursor-help">
+            {truncated}
+          </span>
+        </Tooltip>
       );
     }
     return fullName;
+  };
+
+  // Format due date according to util.text requirements: Jul 1, 2025 format
+  const formatDueDate = (dateString?: string | null) => {
+    if (!dateString) {
+      return {
+        display: '—', // em dash
+        tooltip: 'No due date assigned'
+      };
+    }
+    
+    const date = new Date(dateString);
+    const formatted = date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
+    
+    return {
+      display: formatted,
+      tooltip: null
+    };
   };
 
   // Format name as "F. Lastname" according to spec
@@ -118,9 +143,11 @@ const TaskTable: React.FC<TaskTableProps> = ({
     const truncated = truncateText(fullFormatted, maxLength);
     if (truncated !== fullFormatted) {
       return (
-        <span title={`${firstName || ''} ${lastName || ''}`.trim()} className="cursor-help">
-          {truncated}
-        </span>
+        <Tooltip content={`${firstName || ''} ${lastName || ''}`.trim()}>
+          <span className="cursor-help">
+            {truncated}
+          </span>
+        </Tooltip>
       );
     }
     return fullFormatted;
@@ -193,28 +220,28 @@ const TaskTable: React.FC<TaskTableProps> = ({
                       </div>
                     </td>
                     <td className="px-2 py-3 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium ${isCompleted ? 'line-through' : ''}`}
-                        style={{
-                          backgroundColor: task.taskType?.color ? hexToRgba(task.taskType.color, 0.15) : hexToRgba('#6B7280', 0.15),
-                          color: task.taskType?.color || '#6B7280'
-                        }}
-                        title={task.taskType?.name || 'Unknown'}
-                      >
-                        {truncateText(task.taskType?.name || 'Unknown', 12)}
-                      </span>
+                      <Tooltip content={task.taskType?.name || 'Unknown'}>
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium cursor-help ${isCompleted ? 'line-through' : ''}`}
+                          style={{
+                            backgroundColor: task.taskType?.color ? hexToRgba(task.taskType.color, 0.15) : hexToRgba('#6B7280', 0.15),
+                            color: task.taskType?.color || '#6B7280'
+                          }}
+                        >
+                          {truncateText(task.taskType?.name || 'Unknown', 12)}
+                        </span>
+                      </Tooltip>
                     </td>
                     <td className="px-2 py-3 whitespace-nowrap">
                       <div className="flex items-center">
                         <div className={`text-sm font-medium text-gray-900 flex items-center gap-1 ${isCompleted ? 'line-through' : ''}`}>
                           {createNameDisplay(patientName, 16)}
                           {task.patientDob && (
-                            <span
-                              className="cursor-help"
-                              title={`Birthday: ${formatDate(task.patientDob)}`}
-                            >
-                              <img src="/birth.png" alt="DOB" className="w-3 h-3 object-contain" />
-                            </span>
+                            <Tooltip content={`Birthday: ${formatDate(task.patientDob)}`}>
+                              <span className="cursor-help">
+                                <img src="/birth.png" alt="DOB" className="w-3 h-3 object-contain" />
+                              </span>
+                            </Tooltip>
                           )}
                         </div>
                       </div>
@@ -231,38 +258,49 @@ const TaskTable: React.FC<TaskTableProps> = ({
                     <td className={`px-2 py-3 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
                       <div className="flex items-center text-xs">
                         <Clock className="h-3 w-3 text-gray-400 mr-1" />
-                        {task.dueDate ? formatDate(task.dueDate) : 'Not assigned'}
+                        {(() => {
+                          const dueDateInfo = formatDueDate(task.dueDate);
+                          return dueDateInfo.tooltip ? (
+                            <Tooltip content={dueDateInfo.tooltip}>
+                              <span className="cursor-help">{dueDateInfo.display}</span>
+                            </Tooltip>
+                          ) : (
+                            dueDateInfo.display
+                          );
+                        })()}
                       </div>
                     </td>
                     <td className="px-2 py-3 whitespace-nowrap relative status-dropdown-container" style={{ overflow: 'visible' }}>
-                      <button
-                        onClick={(e) => onStatusClick(task, e)}
-                        disabled={updatingStatus === task.id}
-                        className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity disabled:opacity-50"
-                        style={{
-                          backgroundColor: task.status?.color ? hexToRgba(task.status.color, 0.15) : hexToRgba('#6B7280', 0.15),
-                          color: task.status?.color || '#6B7280'
-                        }}
-                        title={task.status?.name || 'Unknown'}
-                      >
-                        {updatingStatus === task.id ? (
-                          <Loader2 className="w-3 h-3 animate-spin mr-1" />
-                        ) : null}
-                        {task.status?.name || 'Unknown'}
-                        {updatingStatus !== task.id && (
-                          <ChevronDown className="w-3 h-3 ml-1" />
-                        )}
-                      </button>
+                      <Tooltip content={task.status?.name || 'Unknown'}>
+                        <button
+                          onClick={(e) => onStatusClick(task, e)}
+                          disabled={updatingStatus === task.id}
+                          className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity disabled:opacity-50"
+                          style={{
+                            backgroundColor: task.status?.color ? hexToRgba(task.status.color, 0.15) : hexToRgba('#6B7280', 0.15),
+                            color: task.status?.color || '#6B7280'
+                          }}
+                        >
+                          {updatingStatus === task.id ? (
+                            <Loader2 className="w-3 h-3 animate-spin mr-1" />
+                          ) : null}
+                          {task.status?.name || 'Unknown'}
+                          {updatingStatus !== task.id && (
+                            <ChevronDown className="w-3 h-3 ml-1" />
+                          )}
+                        </button>
+                      </Tooltip>
                     </td>
                     <td className={`px-2 py-3 text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`} style={{maxWidth: '320px'}}>
                       {description ? (
-                        <div 
-                          className="truncate cursor-help" 
-                          title={description}
-                          style={{maxWidth: '300px'}}
-                        >
-                          {truncateText(description, 40)}
-                        </div>
+                        <Tooltip content={description}>
+                          <div 
+                            className="truncate cursor-help" 
+                            style={{maxWidth: '300px'}}
+                          >
+                            {truncateText(description, 40)}
+                          </div>
+                        </Tooltip>
                       ) : (
                         <span className="text-gray-400 italic text-xs">No description</span>
                       )}
@@ -271,67 +309,73 @@ const TaskTable: React.FC<TaskTableProps> = ({
                       <div className="flex items-center space-x-2 justify-start">
                         {/* Edit Action */}
                         {canEditTask(task) && (
-                          <button
-                            onClick={() => onEditTask(task)}
-                            className="text-blue-600 hover:text-blue-900"
-                            title="Edit Task"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
+                          <Tooltip content="Edit Task">
+                            <button
+                              onClick={() => onEditTask(task)}
+                              className="text-blue-600 hover:text-blue-900"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                          </Tooltip>
                         )}
 
                         {/* Delete Action */}
                         {canDeleteTask(task) && (
-                          <button
-                            onClick={() => onDeleteTask(task.id)}
-                            className="text-red-600 hover:text-red-900"
-                            title="Delete Task"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <Tooltip content="Delete Task">
+                            <button
+                              onClick={() => onDeleteTask(task.id)}
+                              className="text-red-600 hover:text-red-900"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </Tooltip>
                         )}
 
                         {/* PDF/File Icons if attached */}
                         {hasFiles && (
                           <div className="flex items-center space-x-1">
                             {task.fileUrls!.slice(0, 3).map((url, index) => (
-                              <button
-                                key={index}
-                                onClick={() => handleFileDownload(url)}
-                                className="hover:scale-110 transition-transform"
-                                title={`Download ${url.split('/').pop()}`}
-                              >
-                                {getFileIcon(url)}
-                              </button>
+                              <Tooltip key={index} content={`Download ${url.split('/').pop()}`}>
+                                <button
+                                  onClick={() => handleFileDownload(url)}
+                                  className="hover:scale-110 transition-transform"
+                                >
+                                  {getFileIcon(url)}
+                                </button>
+                              </Tooltip>
                             ))}
                             {task.fileUrls!.length > 3 && (
-                              <span className="text-xs text-gray-500" title={`${task.fileUrls!.length - 3} more files`}>
-                                +{task.fileUrls!.length - 3}
-                              </span>
+                              <Tooltip content={`${task.fileUrls!.length - 3} more files`}>
+                                <span className="text-xs text-gray-500 cursor-help">
+                                  +{task.fileUrls!.length - 3}
+                                </span>
+                              </Tooltip>
                             )}
                           </div>
                         )}
 
                         {/* Comments/Notes indicator */}
                         {(task.description || task.note || (task._count && task._count.comments > 0)) && (
-                          <button
-                            onClick={() => onViewComments(task)}
-                            className="text-blue-600 hover:text-blue-900"
-                            title="View Comments/Notes"
-                          >
-                            <img src="/note.png" alt="Notes" className="w-4 h-4 object-contain" />
-                          </button>
+                          <Tooltip content="View Comments/Notes">
+                            <button
+                              onClick={() => onViewComments(task)}
+                              className="text-blue-600 hover:text-blue-900"
+                            >
+                              <img src="/note.png" alt="Notes" className="w-4 h-4 object-contain" />
+                            </button>
+                          </Tooltip>
                         )}
 
                         {/* Assign to Self Action - Only show if needed */}
                         {showAssignToSelfButton(task) && (
-                          <button
-                            onClick={() => onAssignToSelf(task)}
-                            className="text-green-600 hover:text-green-900 text-xs px-1 py-0.5 border border-green-300 rounded hover:bg-green-50"
-                            title="Assign to me"
-                          >
-                            Assign
-                          </button>
+                          <Tooltip content="Assign to me">
+                            <button
+                              onClick={() => onAssignToSelf(task)}
+                              className="text-green-600 hover:text-green-900 text-xs px-1 py-0.5 border border-green-300 rounded hover:bg-green-50"
+                            >
+                              Assign
+                            </button>
+                          </Tooltip>
                         )}
                       </div>
                     </td>

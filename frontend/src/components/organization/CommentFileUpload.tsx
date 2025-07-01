@@ -131,7 +131,6 @@ const CompactFileUpload: React.FC<CompactFileUploadProps> = ({
 
   return (
     <div className="flex items-center space-x-2">
-      {/* File Input */}
       <input
         ref={fileInputRef}
         type="file"
@@ -142,7 +141,6 @@ const CompactFileUpload: React.FC<CompactFileUploadProps> = ({
         disabled={disabled || isUploading}
       />
 
-      {/* Attach Button */}
       <button
         type="button"
         onClick={handleFileSelect}
@@ -163,7 +161,6 @@ const CompactFileUpload: React.FC<CompactFileUploadProps> = ({
         )}
       </button>
 
-      {/* Current Files Display */}
       {currentFiles.length > 0 && (
         <div className="flex items-center space-x-1">
           {currentFiles.map((fileUrl, index) => {

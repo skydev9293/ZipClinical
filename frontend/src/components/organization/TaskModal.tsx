@@ -711,19 +711,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
                       </label>
                     </div>
                     
-                    {isEditMode && (task?.description || task?.note) && (
-                      <div className="mb-3 p-3 bg-white rounded border-l-4 border-blue-500">
-                        <div className="flex items-start gap-2">
-                          <FileText className="w-4 h-4 text-blue-500 mt-0.5 flex-shrink-0" />
-                          <div className="flex-1">
-                            <p className="text-sm font-medium text-gray-700 mb-1">Original Task Description:</p>
-                            <p className="text-sm text-gray-600 whitespace-pre-wrap">{task.description || task.note}</p>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                    
-                    {/* Note input area */}
                     <div className="space-y-3">
                       <textarea
                         value={formData.description}

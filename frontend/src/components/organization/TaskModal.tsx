@@ -763,16 +763,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         }
                       />
                       
-                      {/* Note features */}
-                      <div className="flex items-center justify-between text-xs text-gray-500">
-                        <div className="flex items-center gap-4">
-                          <span>📄 Supports rich text formatting</span>
-                          <span>📎 Attach files below</span>
-                        </div>
-                        <span>{formData.note.length} characters</span>
-                      </div>
-                      
-                      {/* Quick note templates for common scenarios */}
                       {!isEditMode && (
                         <div className="flex flex-wrap gap-2">
                           <button

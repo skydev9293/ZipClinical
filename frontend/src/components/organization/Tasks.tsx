@@ -42,6 +42,7 @@ interface TaskManagementProps {
 const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard = false }) => {
   const { addNotification } = useNotification();
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [allTasks, setAllTasks] = useState<Task[]>([]);
   const [taskStatuses, setTaskStatuses] = useState<TaskStatus[]>([]);
   const [taskTypes, setTaskTypes] = useState<TaskType[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -67,19 +68,71 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   const [showStatusDropdown, setShowStatusDropdown] = useState<string | null>(null);
   const [dropdownPosition, setDropdownPosition] = useState<{ top: number; left: number } | null>(null);
 
-  // Search debounce effect
+  const filterTasks = (tasksToFilter: Task[]) => {
+    let filtered = [...tasksToFilter];
+
+    if (searchTerm.trim()) {
+      const searchLower = searchTerm.toLowerCase().trim();
+      filtered = filtered.filter(task => {
+        const patientName = task.patientName?.toLowerCase() || '';
+        const assignedBy = task.assignedBy ? `${task.assignedBy.firstName} ${task.assignedBy.lastName}`.toLowerCase() : '';
+        const assignedTo = task.assignedTo ? `${task.assignedTo.firstName} ${task.assignedTo.lastName}`.toLowerCase() : '';
+        const taskType = task.taskType?.name?.toLowerCase() || '';
+        const taskStatus = task.status?.name?.toLowerCase() || '';
+        const note = task.note?.toLowerCase() || '';
+        const createdAt = formatDate(task.createdAt).toLowerCase();
+        const dueDate = task.dueDate ? formatDate(task.dueDate).toLowerCase() : '';
+        
+        // Check if search term matches any file names
+        const fileNames = task.fileUrls ? task.fileUrls.map(url => 
+          url.split('/').pop()?.toLowerCase() || ''
+        ).join(' ') : '';
+
+        return patientName.includes(searchLower) ||
+               assignedBy.includes(searchLower) ||
+               assignedTo.includes(searchLower) ||
+               taskType.includes(searchLower) ||
+               taskStatus.includes(searchLower) ||
+               note.includes(searchLower) ||
+               createdAt.includes(searchLower) ||
+               dueDate.includes(searchLower) ||
+               fileNames.includes(searchLower);
+      });
+    }
+
+    return filtered;
+  };
+
   useEffect(() => {
     const delayedSearch = setTimeout(() => {
-      if (searchTerm !== '') {
+      if (allTasks.length > 0) {
+        const filteredTasks = filterTasks(allTasks);
+        
+        const startIndex = (1 - 1) * itemsPerPage;
+        const endIndex = startIndex + itemsPerPage;
+        const paginatedTasks = filteredTasks.slice(startIndex, endIndex);
+        
+        setTasks(paginatedTasks);
         setCurrentPage(1);
-        fetchData();
-      } else if (searchTerm === '') {
-        fetchData();
+        setTotalPages(Math.ceil(filteredTasks.length / itemsPerPage));
+        setTotalTasks(filteredTasks.length);
       }
     }, 300);
 
     return () => clearTimeout(delayedSearch);
-  }, [searchTerm]);
+  }, [searchTerm, allTasks]);
+
+  useEffect(() => {
+    if (allTasks.length > 0) {
+      const filteredTasks = filterTasks(allTasks);
+      
+      const startIndex = (currentPage - 1) * itemsPerPage;
+      const endIndex = startIndex + itemsPerPage;
+      const paginatedTasks = filteredTasks.slice(startIndex, endIndex);
+      
+      setTasks(paginatedTasks);
+    }
+  }, [currentPage]);
 
   const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
   const currentUser = user ? JSON.parse(user) : null;
@@ -97,14 +150,12 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
     return activeTab === 'lab' ? type.isLab : !type.isLab;
   });
 
-  // Helper function to check if task is completed
   const isTaskCompleted = (task: Task) => {
     return task.status?.name?.toLowerCase().includes('completed') || 
            task.status?.name?.toLowerCase().includes('done') ||
            task.status?.name?.toLowerCase().includes('finished');
   };
-
-  // Helper function to check if task should be hidden (completed past midnight)
+  
   const shouldHideCompletedTask = (task: Task) => {
     if (!isTaskCompleted(task)) return false;
     
@@ -117,7 +168,6 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   };
 
   useEffect(() => {
-    // Restore task state on component mount
     const savedState = StatePersistenceManager.loadState();
     if (savedState.taskState) {
       setActiveTab(savedState.taskState.activeTab);
@@ -132,13 +182,14 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
 
   useEffect(() => {
     fetchData();
-  }, [currentPage, statusFilter, typeFilter, activeTab]);
+  }, [statusFilter, typeFilter, activeTab]); // Removed currentPage since pagination is now client-side
 
   useEffect(() => {
-    // Reset filters when tab changes, but persist the new state
+    // Reset filters and search when tab changes, but persist the new state
     setStatusFilter('all');
     setTypeFilter('all');
     setCurrentPage(1);
+    setSearchTerm('');
     
     StatePersistenceManager.updateTaskState({
       activeTab,
@@ -172,8 +223,8 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
       
       if (activeTab === 'my-tasks') {
         const query: Omit<GetTasksQuery, 'assignedTo' | 'assignedBy'> = {
-          page: currentPage,
-          limit: itemsPerPage,
+          page: 1,
+          limit: 1000,
           sortBy: 'createdAt',
           sortOrder: 'desc'
         };
@@ -184,17 +235,13 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
 
         if (typeFilter !== 'all') {
           query.type = typeFilter;
-        }
-
-        if (searchTerm.trim()) {
-          query.search = searchTerm.trim();
         }
 
         response = await taskService.getMyTasks(query);
       } else if (activeTab === 'all-tasks') {
         const query: GetTasksQuery = {
-          page: currentPage,
-          limit: itemsPerPage,
+          page: 1, // Always fetch first page to get all data
+          limit: 1000, // Fetch a large number to get all tasks for client-side filtering
           sortBy: 'createdAt',
           sortOrder: 'desc'
         };
@@ -207,15 +254,11 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
           query.type = typeFilter;
         }
 
-        if (searchTerm.trim()) {
-          query.search = searchTerm.trim();
-        }
-
         response = await taskService.getTasks(query);
       } else {
         const query: GetTasksQuery = {
-          page: currentPage,
-          limit: itemsPerPage,
+          page: 1,
+          limit: 1000,
           sortBy: 'createdAt',
           sortOrder: 'desc',
           isLab: activeTab === 'lab'
@@ -229,30 +272,13 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
           query.type = typeFilter;
         }
 
-        if (searchTerm.trim()) {
-          query.search = searchTerm.trim();
-        }
-
         response = await taskService.getTasks(query);
       }
 
-      // Filter out completed tasks that should be hidden (past midnight)
       const filteredTasks = response.items.filter(task => !shouldHideCompletedTask(task));
       
-      // Debug logging for all-tasks tab
-      if (activeTab === 'all-tasks') {
-        console.log('All Tasks Debug:', {
-          totalReceived: response.items.length,
-          afterFiltering: filteredTasks.length,
-          rawTasks: response.items,
-          filteredTasks,
-          totalFromAPI: response.total
-        });
-      }
-      
-      setTasks(filteredTasks);
-      setTotalPages(response.totalPages);
-      setTotalTasks(response.total);
+      // Store all tasks for client-side filtering and pagination
+      setAllTasks(filteredTasks);
     } catch (error) {
       console.error('Error fetching tasks:', error);
       addNotification({
@@ -303,6 +329,13 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
     try {
       await taskService.updateTask(task.id, { statusId: newStatus.id });
 
+      setAllTasks(prevAllTasks =>
+        prevAllTasks.map(t =>
+          t.id === task.id
+            ? { ...t, statusId: newStatus.id, status: newStatus }
+            : t
+        )
+      );
       setTasks(prevTasks =>
         prevTasks.map(t =>
           t.id === task.id
@@ -377,7 +410,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
         message: 'Task has been assigned to you successfully.'
       });
       
-      fetchData(); // Refresh the list
+      fetchData();
     } catch (error) {
       console.error('Error assigning task to self:', error);
       addNotification({
@@ -396,7 +429,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
         title: 'Task Deleted',
         message: 'Task has been deleted successfully.'
       });
-      fetchData(); // Refresh the list
+      fetchData();
     } catch (error) {
       console.error('Error deleting task:', error);
       addNotification({
@@ -444,7 +477,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
     const extension = url.split('.').pop()?.toLowerCase();
     switch (extension) {
       case 'pdf':
-        return <FileText className="w-4 h-4 text-gray-600" />;
+        return <img src="/pdf.png" alt="PDF" className="w-4 h-4 object-contain" />;
       case 'doc':
       case 'docx':
         return <FileText className="w-4 h-4 text-blue-600" />;
@@ -668,10 +701,12 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
                   <input
                     type="text"
-                    placeholder="Search tasks, patients, assignees..."
+                    placeholder="Search by patient, assignee, type, status, notes, dates..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 w-64 text-sm"
+                    className={`pl-10 pr-4 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 w-64 text-sm ${
+                      searchTerm ? 'border-blue-500 bg-blue-50' : 'border-gray-300'
+                    }`}
                   />
                   {searchTerm && (
                     <button
@@ -680,6 +715,11 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
                     >
                       <X className="h-4 w-4" />
                     </button>
+                  )}
+                  {searchTerm && (
+                    <div className="absolute top-full left-0 mt-1 px-2 py-1 bg-gray-800 text-white text-xs rounded shadow-lg whitespace-nowrap z-10">
+                      {totalTasks} result{totalTasks !== 1 ? 's' : ''} found
+                    </div>
                   )}
                 </div>
 
@@ -847,7 +887,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
                                     className="cursor-help"
                                     title={`Birthday: ${formatDate(task.patientDob)}`}
                                   >
-                                    🎂
+                                    <img src="/birth.png" alt="DOB" className="w-4 h-4 object-contain" />
                                   </span>
                                 )}
                               </div>
@@ -886,7 +926,6 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
                         </td>
                         <td className="px-3 py-4 whitespace-nowrap text-sm font-medium">
                           <div className="flex items-center space-x-2 justify-start">
-                            {/* Notes/Comments Action */}
                             {(task.note || (task._count && task._count.comments > 0)) && (
                               <button
                                 onClick={() => {
@@ -897,7 +936,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
                                 className="text-blue-600 hover:text-blue-900"
                                 title="View Comments/Notes"
                               >
-                                <StickyNote className="w-4 h-4" />
+                                <img src="/note.png" alt="Notes" className="w-4 h-4 object-contain" />
                               </button>
                             )}
                             

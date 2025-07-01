@@ -1,10 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   Plus,
-  Trash2,
-  Loader2,
-  ChevronDown,
-  X,
   ClipboardList,
   File,
   FileText,
@@ -17,7 +13,6 @@ import { Task, GetTasksQuery } from '@/lib/api/types';
 import { useNotification } from '../NotificationContainer';
 import { taskMetaService, TaskStatus, TaskType } from '@/lib/api/services/taskmeta.service';
 import { taskService } from '@/lib/api/services/task.service';
-import TaskModal from './TaskModal';
 import TaskFilters from './TaskFilters';
 import TaskTable from './TaskTable';
 import TaskModals from './TaskModals';

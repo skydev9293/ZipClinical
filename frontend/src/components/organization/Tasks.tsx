@@ -29,7 +29,6 @@ import { Task, GetTasksQuery } from '@/lib/api/types';
 import { useNotification } from '../NotificationContainer';
 import { taskMetaService, TaskStatus, TaskType } from '@/lib/api/services/taskmeta.service';
 import { taskService } from '@/lib/api/services/task.service';
-import { StatePersistenceManager } from '@/lib/utils/statePersistence';
 import TaskModal from './TaskModal';
 
 type TabType = 'all-tasks' | 'lab' | 'non-lab' | 'my-tasks';
@@ -105,40 +104,39 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
 
   useEffect(() => {
     const delayedSearch = setTimeout(() => {
-      if (allTasks.length > 0) {
-        const filteredTasks = filterTasks(allTasks);
-        
-        const startIndex = (1 - 1) * itemsPerPage;
-        const endIndex = startIndex + itemsPerPage;
-        const paginatedTasks = filteredTasks.slice(startIndex, endIndex);
-        
-        setTasks(paginatedTasks);
-        setCurrentPage(1);
-        setTotalPages(Math.ceil(filteredTasks.length / itemsPerPage));
-        setTotalTasks(filteredTasks.length);
-      }
-    }, 300);
-
-    return () => clearTimeout(delayedSearch);
-  }, [searchTerm, allTasks]);
-
-  useEffect(() => {
-    if (allTasks.length > 0) {
       const filteredTasks = filterTasks(allTasks);
       
-      const startIndex = (currentPage - 1) * itemsPerPage;
+      const startIndex = (1 - 1) * itemsPerPage;
       const endIndex = startIndex + itemsPerPage;
       const paginatedTasks = filteredTasks.slice(startIndex, endIndex);
       
       setTasks(paginatedTasks);
-    }
-  }, [currentPage]);
+      setCurrentPage(1);
+      setTotalPages(Math.ceil(filteredTasks.length / itemsPerPage));
+      setTotalTasks(filteredTasks.length);
+      
+    }, 300);
+
+    return () => clearTimeout(delayedSearch);
+  }, [searchTerm, allTasks, activeTab]);
+
+  useEffect(() => {
+    const filteredTasks = filterTasks(allTasks);
+    
+    const startIndex = (currentPage - 1) * itemsPerPage;
+    const endIndex = startIndex + itemsPerPage;
+    const paginatedTasks = filteredTasks.slice(startIndex, endIndex);
+    
+    setTasks(paginatedTasks);
+    
+  }, [currentPage, allTasks]);
 
   const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
   const currentUser = user ? JSON.parse(user) : null;
   const isOwner = currentUser?.role?.name === 'owner';
   const isAdmin = currentUser?.role?.name === 'admin';
   const canManageAllTasks = isOwner || isAdmin;
+  const isPersonalAccount = !currentUser?.organizationId;
 
   const filteredTaskStatuses = taskStatuses.filter(status => {
     if (activeTab === 'my-tasks' || activeTab === 'all-tasks') return true;
@@ -168,19 +166,12 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   };
 
   useEffect(() => {
-    const savedState = StatePersistenceManager.loadState();
-    if (savedState.taskState) {
-      setActiveTab(savedState.taskState.activeTab);
-      setStatusFilter(savedState.taskState.statusFilter);
-      setTypeFilter(savedState.taskState.typeFilter);
-      setCurrentPage(savedState.taskState.currentPage);
-    }
-    
-    fetchData();
     fetchMetadata();
   }, []);
 
   useEffect(() => {
+    setAllTasks([]);
+    setTasks([]);
     fetchData();
   }, [statusFilter, typeFilter, activeTab]);
 
@@ -189,13 +180,8 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
     setTypeFilter('all');
     setCurrentPage(1);
     setSearchTerm('');
-    
-    StatePersistenceManager.updateTaskState({
-      activeTab,
-      statusFilter: 'all',
-      typeFilter: 'all',
-      currentPage: 1
-    });
+    setTotalTasks(0);
+    setTotalPages(1);
   }, [activeTab]);
 
   useEffect(() => {
@@ -276,10 +262,10 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
 
       const filteredTasks = response.items.filter(task => !shouldHideCompletedTask(task));
       
-      // Store all tasks for client-side filtering and pagination
       setAllTasks(filteredTasks);
     } catch (error) {
-      console.error('Error fetching tasks:', error);
+      setAllTasks([]);
+      setTasks([]);
       addNotification({
         type: 'error',
         title: 'Error fetching tasks',
@@ -366,21 +352,11 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   const handleStatusFilter = (statusId: string) => {
     setStatusFilter(statusId);
     setCurrentPage(1);
-    
-    StatePersistenceManager.updateTaskState({
-      statusFilter: statusId,
-      currentPage: 1
-    });
   };
 
   const handleTypeFilter = (typeId: string) => {
     setTypeFilter(typeId);
     setCurrentPage(1);
-    
-    StatePersistenceManager.updateTaskState({
-      typeFilter: typeId,
-      currentPage: 1
-    });
   };
 
   const handleTabChange = (tab: TabType) => {
@@ -685,16 +661,18 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
                 <ClipboardList className="w-4 h-4" />
                 Non-Lab Tasks
               </button>
-              <button
-                onClick={() => handleTabChange('all-tasks')}
-                className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'all-tasks'
-                  ? 'border-blue-500 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                  }`}
-              >
-                <Globe className="w-4 h-4" />
-                All Tasks
-              </button>
+              {!isPersonalAccount && (
+                <button
+                  onClick={() => handleTabChange('all-tasks')}
+                  className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'all-tasks'
+                    ? 'border-blue-500 text-blue-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                    }`}
+                >
+                  <Globe className="w-4 h-4" />
+                  All Tasks
+                </button>
+              )}
             </nav>
           </div>
 
@@ -1016,7 +994,6 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
                     onClick={() => {
                       const newPage = Math.max(currentPage - 1, 1);
                       setCurrentPage(newPage);
-                      StatePersistenceManager.updateTaskState({ currentPage: newPage });
                     }}
                     disabled={currentPage === 1}
                     className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
@@ -1033,7 +1010,6 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
                           key={page}
                           onClick={() => {
                             setCurrentPage(page);
-                            StatePersistenceManager.updateTaskState({ currentPage: page });
                           }}
                           className={`px-3 py-2 text-sm rounded-lg ${currentPage === page
                             ? 'bg-blue-600 text-white'
@@ -1050,7 +1026,6 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
                     onClick={() => {
                       const newPage = Math.min(currentPage + 1, totalPages);
                       setCurrentPage(newPage);
-                      StatePersistenceManager.updateTaskState({ currentPage: newPage });
                     }}
                     disabled={currentPage === totalPages}
                     className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"

@@ -70,6 +70,8 @@ export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery
   
   if (req.user!.organizationId) {
     where.organizationId = req.user!.organizationId;
+  } else {
+    where.assignedById = req.user!.userId;
   }
   
   if (status) where.statusId = status;
@@ -519,7 +521,6 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
     taskTags: undefined
   };
 
-  // Track changes for activity logging
   const changes: any = {};
   if (patientName && patientName !== existingTask.patientName) {
     changes.patientName = { old: existingTask.patientName, new: patientName };
@@ -556,11 +557,9 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
     }
   }
 
-  // Log activity if there were changes
   if (Object.keys(changes).length > 0) {
     const specificLogsCreated = new Set<string>();
 
-    // Log specific activities for assignment and status changes first
     if (changes.assignedTo) {
       specificLogsCreated.add('assignedTo');
       if (changes.assignedTo.old && !changes.assignedTo.new) {

@@ -1,31 +1,60 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Building,
   Users,
   CreditCard,
   CheckSquare,
   Home,
-  ArrowLeft
+  ArrowLeft,
+  User
 } from 'lucide-react';
 
 import Members from '@/components/organization/Members';
 import Subscription from '@/components/organization/Subscription';
 import Tasks from '@/components/organization/Tasks';
+import Profile from '@/components/organization/Profile';
 import { useRouter } from 'next/navigation';
 import { NotificationProvider } from '@/components/NotificationContainer';
 
 const OrganizationManagement: React.FC = () => {
   
   const navigate = useRouter();
-  const [activeSection, setActiveSection] = useState<'members' | 'subscription' | 'tasks'>('members');
+  const [activeSection, setActiveSection] = useState<'members' | 'subscription' | 'tasks' | 'profile'>('profile');
+  const [isPersonalAccount, setIsPersonalAccount] = useState(false);
+  
+  useEffect(() => {
+    const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
+    const currentUser = user ? JSON.parse(user) : null;
+    const isPersonal = !currentUser?.organizationId;
+    setIsPersonalAccount(isPersonal);
+    
+    if (isPersonal) {
+      setActiveSection('profile');
+    } else {
+      setActiveSection('members');
+    }
+  }, []);
 
-  const sidebarItems = [
-    { id: 'members', label: 'Members', icon: Users },
-    { id: 'subscription', label: 'Subscription', icon: CreditCard },
-    { id: 'tasks', label: 'Tasks', icon: CheckSquare }
-  ];
+  const getSidebarItems = () => {
+    const baseItems = [
+      { id: 'profile', label: 'Profile', icon: User },
+      { id: 'tasks', label: 'Tasks', icon: CheckSquare },
+      { id: 'subscription', label: 'Subscription', icon: CreditCard },
+    ];
+    
+    if (!isPersonalAccount) {
+      return [
+        ...baseItems,
+        { id: 'members', label: 'Members', icon: Users }
+      ];
+    } else {
+      return baseItems;
+    }
+  };
+
+  const sidebarItems = getSidebarItems();
 
   const handleDashboardNavigation = () => {
     window.location.href = '/dashboard';
@@ -40,8 +69,10 @@ const OrganizationManagement: React.FC = () => {
         return <Subscription />;
       case 'tasks':
         return <Tasks />;
+      case 'profile':
+        return <Profile />;
       default:
-        return <Members />;
+        return isPersonalAccount ? <Profile /> : <Members />;
     }
   };
 
@@ -52,10 +83,16 @@ const OrganizationManagement: React.FC = () => {
           <div className="p-6 border-b border-gray-200">
             <div className="flex items-center space-x-3">
               <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-xl flex items-center justify-center">
-                <Building className="w-6 h-6 text-white" />
+                {isPersonalAccount ? (
+                  <User className="w-6 h-6 text-white" />
+                ) : (
+                  <Building className="w-6 h-6 text-white" />
+                )}
               </div>
               <div>
-                <h2 className="text-lg font-semibold text-gray-900">Organization</h2>
+                <h2 className="text-lg font-semibold text-gray-900">
+                  {isPersonalAccount ? 'Account' : 'Organization'}
+                </h2>
                 <p className="text-sm text-gray-500">Management</p>
               </div>
             </div>

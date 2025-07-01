@@ -33,7 +33,7 @@ const deleteUser = catchAsync(async (req: Request, res: Response): Promise<void>
 });
 
 const getOneUser = catchAsync(async (req: Request, res: Response): Promise<void> => {
-  const userId = req.params.id;
+  const userId = req.user!.userId;
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
@@ -99,35 +99,9 @@ const getUsers = catchAsync(async (req: Request, res: Response): Promise<void> =
 const getProfile = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const user = await prisma.user.findUnique({
     where: { id: req.user!.userId },
-    select: {
-      id: true,
-      email: true,
-      firstName: true,
-      lastName: true,
-      avatar: true,
-      isActive: true,
-      isAdmin: true,
-      createdAt: true,
-      updatedAt: true,
-      company: {
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          website: true,
-          logo: true,
-          plan: true
-        }
-      },
-      role: {
-        select: {
-          id: true,
-          name: true,
-          displayName: true,
-          description: true,
-          permissions: true
-        }
-      }
+    include: {
+      organization: true,
+      role: true
     }
   });
 
@@ -199,6 +173,72 @@ const changePassword = catchAsync(async (req: Request<{}, {}, ChangePasswordRequ
   responseHandler.success(res, MESSAGES.SUCCESS.PASSWORD_RESET);
 });
 
+const transferToOrganization = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { companyName, companyDescription } = req.body;
+  const userId = req.user!.userId;
+
+  if (!companyName) {
+    return responseHandler.badRequest(res, 'Company name is required');
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      organization: true,
+      role: true
+    }
+  });
+
+  if (!user) {
+    return responseHandler.notFound(res, MESSAGES.ERROR.USER_NOT_FOUND);
+  }
+
+  if (user.organizationId) {
+    return responseHandler.badRequest(res, 'User is already part of an organization');
+  }
+
+  // Get the owner role
+  const ownerRole = await prisma.role.findUnique({
+    where: { name: 'owner' }
+  });
+
+  if (!ownerRole) {
+    return responseHandler.error(res, 'Owner role not found. Please seed the database.');
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    // Create the organization
+    const organization = await tx.organization.create({
+      data: {
+        name: companyName,
+        description: companyDescription || ''
+      }
+    });
+
+    // Update the user to be owner of the new organization
+    const updatedUser = await tx.user.update({
+      where: { id: userId },
+      data: {
+        organizationId: organization.id,
+        roleId: ownerRole.id
+      },
+      include: {
+        organization: true,
+        role: true
+      }
+    });
+
+    return { user: updatedUser, organization };
+  });
+
+  const { password: _, verificationToken, resetToken, ...userResponse } = result.user;
+
+  responseHandler.success(res, 'Successfully transferred to organization account', {
+    user: userResponse,
+    organization: result.organization
+  });
+});
+
 const deleteAccount = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const userId = req.user!.userId;
   const user = await prisma.user.findUnique({
@@ -245,6 +285,7 @@ export {
   getProfile,
   updateProfile,
   changePassword,
+  transferToOrganization,
   deleteAccount,
   getUsers,
   getOneUser,

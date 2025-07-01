@@ -49,6 +49,19 @@ export class UserService {
     await apiClient.delete(`/auth/team/members/${memberId}`)
   }
 
+  async transferToOrganization(companyName: string, companyDescription?: string): Promise<User> {
+    const response = await apiClient.post<{ user: User, organization: any }>('/users/transfer-to-organization', { 
+      companyName, 
+      companyDescription 
+    })
+    
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('user', JSON.stringify(response.data!.user))
+    }
+    
+    return response.data!.user
+  }
+
   async refreshUserData(): Promise<User> {
     try {
       const user = await this.getProfile()

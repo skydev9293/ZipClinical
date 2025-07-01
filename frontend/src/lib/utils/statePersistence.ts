@@ -3,12 +3,6 @@ export interface DashboardState {
   selectedCategory: string | null;
   selectedPromptId: string | null;
   showChat: boolean;
-  taskState?: {
-    activeTab: 'all-tasks' | 'lab' | 'non-lab' | 'my-tasks';
-    statusFilter: string;
-    typeFilter: string;
-    currentPage: number;
-  };
   categoryVisibility: { [key: string]: boolean };
 }
 
@@ -47,17 +41,7 @@ export class StatePersistenceManager {
     }
   }
 
-  static updateTaskState(taskState: Partial<DashboardState['taskState']>): void {
-    const currentState = this.loadState();
-    const currentTaskState = currentState.taskState || {
-      activeTab: 'my-tasks' as const,
-      statusFilter: 'all',
-      typeFilter: 'all',
-      currentPage: 1
-    };
-    const updatedTaskState = { ...currentTaskState, ...taskState };
-    this.saveState({ taskState: updatedTaskState });
-  }
+
 
   static clearState(): void {
     try {
@@ -70,7 +54,6 @@ export class StatePersistenceManager {
   static initializeWithDefaults(defaultCategory?: string): DashboardState {
     const state = this.loadState();
     
-    // If no saved state and we have a default category, use it
     if (!state.selectedCategory && defaultCategory) {
       const initialState = {
         ...state,

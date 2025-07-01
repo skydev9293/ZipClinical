@@ -247,10 +247,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
       newErrors.isLabTask = 'Task category is required';
     }
 
-    if (!formData.patientName.trim()) {
-      newErrors.patientName = 'Patient name is required';
-    }
-
     if (!formData.taskTypeId) {
       newErrors.taskTypeId = 'Task type is required';
     }
@@ -583,7 +579,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
 
                     <div>
                       <label className="block text-sm font-medium text-gray-700">
-                        Patient Name *
+                        Patient Name
                       </label>
                       <div className="mt-1 relative">
                         <input

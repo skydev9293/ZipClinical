@@ -1,3 +1,79 @@
-Please add a Description column to the task table so users can quickly see context without needing to click into each task. To make room, shorten column headers (e.g., “Author,” “Assignee”), limit staff names to 10 characters and patient names to 16 characters (including ellipsis), and use tooltips to display full names on hover. This keeps the layout clean while making the most important details immediately visible.
+Column
 
-Also Lets make the left menu bar skinnier to make more room for the zipTasks page. The left menu bar doesn’t have to be so wide
+Label
+
+Format / Behavior
+
+Max Display
+
+date
+
+Date
+
+Jul 1, 2025 (full year)
+
+12-13 chars
+
+taskType
+
+Type
+
+Short text (e.g., "Imaging")
+
+~12 chars
+
+patient
+
+Patient
+
+Full name, truncate to 16 chars max incl. ellipsis (..)
+
+16 chars
+
+author
+
+Author
+
+F. Lastname, truncate to 10 chars incl. ..
+
+10 chars
+
+assignee
+
+Assignee
+
+Same as Author
+
+10 chars
+
+due
+
+Due
+
+Jul 5, 2025 or if not assigned
+
+12-13 chars
+
+status
+
+Status
+
+Status badge or label (e.g., "Test Ordered")
+
+Auto
+
+description
+
+Description
+
+~40 visible chars, truncate with text on hover full
+
+~40 chars
+
+actions
+
+Actions
+
+(Edit), (Delete), (PDF icon if attached)
+
+Fixed icons

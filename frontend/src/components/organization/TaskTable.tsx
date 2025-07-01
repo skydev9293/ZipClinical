@@ -105,37 +105,56 @@ const TaskTable: React.FC<TaskTableProps> = ({
     return fullName;
   };
 
+  // Format name as "F. Lastname" according to spec
+  const formatNameAsInitialLastname = (firstName?: string, lastName?: string, maxLength: number = 10) => {
+    if (!firstName && !lastName) return 'System';
+    
+    const initial = firstName ? firstName.charAt(0).toUpperCase() + '.' : '';
+    const lastNamePart = lastName || '';
+    const fullFormatted = initial ? `${initial} ${lastNamePart}` : lastNamePart;
+    
+    const truncated = truncateText(fullFormatted, maxLength);
+    if (truncated !== fullFormatted) {
+      return (
+        <span title={`${firstName || ''} ${lastName || ''}`.trim()} className="cursor-help">
+          {truncated}
+        </span>
+      );
+    }
+    return fullFormatted;
+  };
+
   return (
     <div>
       <div className="overflow-x-auto overflow-y-visible">
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-24">
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '100px'}}>
                 Date
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-28">
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '96px'}}>
                 Type
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-32">
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '128px'}}>
                 Patient
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-24">
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '80px'}}>
                 Author
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-24">
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '80px'}}>
                 Assignee
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-40">
-                Description
-              </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-24">
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '100px'}}>
                 Due
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-28">
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Status
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-32">
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '320px'}}>
+                Description
+              </th>
+              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '120px'}}>
                 Actions
               </th>
             </tr>
@@ -159,22 +178,21 @@ const TaskTable: React.FC<TaskTableProps> = ({
             ) : (
               tasks.map((task) => {
                 const isCompleted = isTaskCompleted(task);
-                const authorName = task.assignedBy ? `${task.assignedBy.firstName} ${task.assignedBy.lastName}` : 'System';
-                const assigneeName = task.assignedTo ? `${task.assignedTo.firstName} ${task.assignedTo.lastName}` : 'Staff of the Day';
                 const patientName = task.patientName || 'N/A';
                 const description = task.description || task.note || '';
+                const hasFiles = task.fileUrls && task.fileUrls.length > 0;
 
                 return (
                   <tr key={task.id} className={`hover:bg-gray-50 ${isCompleted ? 'opacity-75' : ''}`}>
-                    <td className={`px-4 py-3 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
-                      <div className="flex items-center gap-2">
-                        {isCompleted && <CheckCircle2 className="w-4 h-4 text-green-500" />}
-                        {formatDate(task.createdAt)}
+                    <td className={`px-2 py-3 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
+                      <div className="flex items-center gap-1">
+                        {isCompleted && <CheckCircle2 className="w-3 h-3 text-green-500" />}
+                        <span className="text-xs">{formatDate(task.createdAt)}</span>
                       </div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-2 py-3 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${isCompleted ? 'line-through' : ''}`}
+                        className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium ${isCompleted ? 'line-through' : ''}`}
                         style={{
                           backgroundColor: task.taskType?.color ? hexToRgba(task.taskType.color, 0.15) : hexToRgba('#6B7280', 0.15),
                           color: task.taskType?.color || '#6B7280'
@@ -184,43 +202,37 @@ const TaskTable: React.FC<TaskTableProps> = ({
                         {truncateText(task.taskType?.name || 'Unknown', 12)}
                       </span>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-2 py-3 whitespace-nowrap">
                       <div className="flex items-center">
-                        <div className={`text-sm font-medium text-gray-900 flex items-center gap-2 ${isCompleted ? 'line-through' : ''}`}>
+                        <div className={`text-sm font-medium text-gray-900 flex items-center gap-1 ${isCompleted ? 'line-through' : ''}`}>
                           {createNameDisplay(patientName, 16)}
                           {task.patientDob && (
                             <span
                               className="cursor-help"
                               title={`Birthday: ${formatDate(task.patientDob)}`}
                             >
-                              <img src="/birth.png" alt="DOB" className="w-4 h-4 object-contain" />
+                              <img src="/birth.png" alt="DOB" className="w-3 h-3 object-contain" />
                             </span>
                           )}
                         </div>
                       </div>
                     </td>
-                    <td className={`px-4 py-3 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
-                      {createNameDisplay(authorName, 10)}
+                    <td className={`px-2 py-3 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
+                      {formatNameAsInitialLastname(task.assignedBy?.firstName, task.assignedBy?.lastName, 10)}
                     </td>
-                    <td className={`px-4 py-3 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
-                      {createNameDisplay(assigneeName, 10)}
+                    <td className={`px-2 py-3 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
+                      {task.assignedTo ? 
+                        formatNameAsInitialLastname(task.assignedTo.firstName, task.assignedTo.lastName, 10) : 
+                        'Unassigned'
+                      }
                     </td>
-                    <td className={`px-4 py-3 max-w-xs text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
-                      {description ? (
-                        <div className="truncate" title={description}>
-                          {truncateText(description, 15)}
-                        </div>
-                      ) : (
-                        <span className="text-gray-400 italic">No description</span>
-                      )}
-                    </td>
-                    <td className={`px-4 py-3 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
-                      <div className="flex items-center">
-                        <Clock className="h-4 w-4 text-gray-400 mr-1" />
-                        {task.dueDate ? formatDate(task.dueDate) : 'No due date'}
+                    <td className={`px-2 py-3 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
+                      <div className="flex items-center text-xs">
+                        <Clock className="h-3 w-3 text-gray-400 mr-1" />
+                        {task.dueDate ? formatDate(task.dueDate) : 'Not assigned'}
                       </div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap relative status-dropdown-container" style={{ overflow: 'visible' }}>
+                    <td className="px-2 py-3 whitespace-nowrap relative status-dropdown-container" style={{ overflow: 'visible' }}>
                       <button
                         onClick={(e) => onStatusClick(task, e)}
                         disabled={updatingStatus === task.id}
@@ -234,40 +246,27 @@ const TaskTable: React.FC<TaskTableProps> = ({
                         {updatingStatus === task.id ? (
                           <Loader2 className="w-3 h-3 animate-spin mr-1" />
                         ) : null}
-                        {truncateText(task.status?.name || 'Unknown', 10)}
+                        {truncateText(task.status?.name || 'Unknown', 12)}
                         {updatingStatus !== task.id && (
                           <ChevronDown className="w-3 h-3 ml-1" />
                         )}
                       </button>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
+                    <td className={`px-2 py-3 text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`} style={{maxWidth: '320px'}}>
+                      {description ? (
+                        <div 
+                          className="truncate cursor-help" 
+                          title={description}
+                          style={{maxWidth: '300px'}}
+                        >
+                          {truncateText(description, 40)}
+                        </div>
+                      ) : (
+                        <span className="text-gray-400 italic text-xs">No description</span>
+                      )}
+                    </td>
+                    <td className="px-2 py-3 whitespace-nowrap text-sm font-medium">
                       <div className="flex items-center space-x-2 justify-start">
-                        {(task.description || task.note || (task._count && task._count.comments > 0)) && (
-                          <button
-                            onClick={() => onViewComments(task)}
-                            className="text-blue-600 hover:text-blue-900"
-                            title="View Comments/Notes"
-                          >
-                            <img src="/note.png" alt="Notes" className="w-4 h-4 object-contain" />
-                          </button>
-                        )}
-
-                        {/* File Downloads */}
-                        {task.fileUrls && task.fileUrls.length > 0 && (
-                          <div className="flex items-center space-x-1">
-                            {task.fileUrls.map((url, index) => (
-                              <button
-                                key={index}
-                                onClick={() => handleFileDownload(url)}
-                                className="hover:scale-110 transition-transform"
-                                title={`Download ${url.split('/').pop()}`}
-                              >
-                                {getFileIcon(url)}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-
                         {/* Edit Action */}
                         {canEditTask(task) && (
                           <button
@@ -290,14 +289,46 @@ const TaskTable: React.FC<TaskTableProps> = ({
                           </button>
                         )}
 
-                        {/* Assign to Self Action */}
+                        {/* PDF/File Icons if attached */}
+                        {hasFiles && (
+                          <div className="flex items-center space-x-1">
+                            {task.fileUrls!.slice(0, 3).map((url, index) => (
+                              <button
+                                key={index}
+                                onClick={() => handleFileDownload(url)}
+                                className="hover:scale-110 transition-transform"
+                                title={`Download ${url.split('/').pop()}`}
+                              >
+                                {getFileIcon(url)}
+                              </button>
+                            ))}
+                            {task.fileUrls!.length > 3 && (
+                              <span className="text-xs text-gray-500" title={`${task.fileUrls!.length - 3} more files`}>
+                                +{task.fileUrls!.length - 3}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Comments/Notes indicator */}
+                        {(task.description || task.note || (task._count && task._count.comments > 0)) && (
+                          <button
+                            onClick={() => onViewComments(task)}
+                            className="text-blue-600 hover:text-blue-900"
+                            title="View Comments/Notes"
+                          >
+                            <img src="/note.png" alt="Notes" className="w-4 h-4 object-contain" />
+                          </button>
+                        )}
+
+                        {/* Assign to Self Action - Only show if needed */}
                         {showAssignToSelfButton(task) && (
                           <button
                             onClick={() => onAssignToSelf(task)}
-                            className="text-green-600 hover:text-green-900 text-xs px-2 py-1 border border-green-300 rounded hover:bg-green-50"
+                            className="text-green-600 hover:text-green-900 text-xs px-1 py-0.5 border border-green-300 rounded hover:bg-green-50"
                             title="Assign to me"
                           >
-                            Assign to me
+                            Assign
                           </button>
                         )}
                       </div>

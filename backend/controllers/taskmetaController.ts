@@ -50,7 +50,7 @@ export const updateTaskStatus = async (req: Request, res: Response) => {
 
     if (name && name !== existingStatus.name) {
       const duplicateStatus = await prisma.taskStatus.findUnique({
-        where: { name }
+        where: { id: id }
       });
 
       if (duplicateStatus && duplicateStatus.id !== id) {
@@ -164,7 +164,7 @@ export const updateTaskType = async (req: Request, res: Response) => {
 
     if (name && name !== existingType.name) {
       const duplicateType = await prisma.taskType.findUnique({
-        where: { name }
+        where: { id: id }
       });
 
       if (duplicateType && duplicateType.id !== id) {

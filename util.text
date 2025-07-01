@@ -1,10 +1,3 @@
-What features are suggested for improving the task management interface?
-ai image
-Here are some suggested features for improving the task management interface:
+Please add a Description column to the task table so users can quickly see context without needing to click into each task. To make room, shorten column headers (e.g., “Author,” “Assignee”), limit staff names to 10 characters and patient names to 16 characters (including ellipsis), and use tooltips to display full names on hover. This keeps the layout clean while making the most important details immediately visible.
 
-Global View: Implement a global view that allows users to see all tasks with a single click.
-Search Functionality: Introduce a search bar so users can quickly find specific tasks by typing in keywords (e.g., names).
-Task Completion Indication: Completed tasks should be crossed out with a striking mechanism that retains visibility until midnight, after which they are removed.
-Enhanced Filtering Options: Provide better filtering capabilities to manage a growing number of tasks effectively.
-Note-Taking Capability: Allow users to add notes, including the option to attach files like PDFs, to each task.
-These features would enhance usability and improve task management efficiency.
+Also Lets make the left menu bar skinnier to make more room for the zipTasks page. The left menu bar doesn’t have to be so wide

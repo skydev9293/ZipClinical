@@ -15,7 +15,7 @@ interface CreateTaskRequest {
   statusId: string;
   dueDate: string;
   taskTagIds?: string[];
-  note?: string;
+  description?: string;
 }
 
 interface UpdateTaskRequest {
@@ -27,7 +27,7 @@ interface UpdateTaskRequest {
   statusId?: string;
   dueDate?: string;
   taskTagIds?: string[];
-  note?: string;
+  description?: string;
 }
 
 interface CreateCommentRequest {
@@ -308,7 +308,7 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
     statusId,
     dueDate,
     taskTagIds = [],
-    note
+    description
   } = req.body;
   
   const assignedById = req.user!.userId;
@@ -339,13 +339,21 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
       taskTypeId,
       assignedById,
       statusId,
-      note
+      description
     };
     
     if (patientName) taskData.patientName = patientName;
     
     if (patientDob) taskData.patientDob = new Date(patientDob);
-    if (assignedToId) taskData.assignedToId = assignedToId;
+    
+    // For personal accounts (no organizationId), always assign to the current user
+    // For organization accounts, use the provided assignedToId or leave null
+    if (!req.user!.organizationId) {
+      taskData.assignedToId = req.user!.userId;
+    } else if (assignedToId) {
+      taskData.assignedToId = assignedToId;
+    }
+    
     if (req.user!.organizationId) taskData.organizationId = req.user!.organizationId;
     if (dueDate) taskData.dueDate = new Date(dueDate);
 
@@ -414,7 +422,7 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
     statusId,
     dueDate,
     taskTagIds,
-    note
+    description
   } = req.body;
 
   const where: any = { id };
@@ -471,11 +479,17 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
     if (patientDob) updateData.patientDob = new Date(patientDob);
     if (fileUrls !== undefined) updateData.fileUrls = fileUrls;
     if (taskTypeId) updateData.taskTypeId = taskTypeId;
-    if (assignedToId !== undefined) updateData.assignedToId = assignedToId;
-    if (assignedToId === "") updateData.assignedToId = null;
+    
+    if (!req.user!.organizationId) {
+      updateData.assignedToId = req.user!.userId;
+    } else {
+      if (assignedToId !== undefined) updateData.assignedToId = assignedToId;
+      if (assignedToId === "") updateData.assignedToId = null;
+    }
+    
     if (statusId) updateData.statusId = statusId;
     if (dueDate) updateData.dueDate = new Date(dueDate);
-    if (note !== undefined) updateData.note = note;
+    if (description !== undefined) updateData.description = description;
 
     const task = await tx.task.update({
       where: { id },
@@ -543,8 +557,8 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
   if (dueDate && new Date(dueDate).getTime() !== existingTask.dueDate?.getTime()) {
     changes.dueDate = { old: existingTask.dueDate, new: new Date(dueDate) };
   }
-  if (note !== undefined && note !== existingTask.note) {
-    changes.note = { old: existingTask.note, new: note };
+  if (description !== undefined && description !== existingTask.description) {
+    changes.description = { old: existingTask.description, new: description };
   }
   if (taskTagIds !== undefined) {
     const oldTagIds = existingTask.taskTags.map(tt => tt.taskTagId).sort();

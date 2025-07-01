@@ -188,7 +188,7 @@ model Task {
   id          String   @id @default(auto()) @map("_id") @db.ObjectId
   patientName String?
   fileUrls    String[]  @default([])
-  note        String?
+  description String?
   isLab       Boolean  @default(false)
   taskTypeId  String   @db.ObjectId
   taskType    TaskType @relation(fields: [taskTypeId], references: [id])

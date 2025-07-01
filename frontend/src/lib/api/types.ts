@@ -194,7 +194,8 @@ export interface Task {
   assignedToId: string
   statusId: string
   dueDate: string
-  note?: string
+  description?: string
+  note?: string // Backward compatibility - will be removed after migration
   createdAt: string
   updatedAt: string
   patientDob?: string
@@ -240,7 +241,7 @@ export interface CreateTaskData {
   statusId: string
   dueDate: string
   taskTagIds?: string[]
-  note?: string
+  description?: string
   patientDob?: string
 }
 
@@ -252,7 +253,7 @@ export interface UpdateTaskData {
   statusId?: string
   dueDate?: string
   taskTagIds?: string[]
-  note?: string
+  description?: string
   patientDob?: string
 }
 

@@ -40,7 +40,7 @@ interface FormData {
   assignedToId: string;
   statusId: string;
   dueDate: string;
-  note: string;
+  description: string;
   taskTagIds: string[];
   fileUrls: string[];
   isLabTask?: boolean;
@@ -76,7 +76,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
     assignedToId: '',
     statusId: '',
     dueDate: '',
-    note: '',
+    description: '',
     taskTagIds: [],
     fileUrls: [],
     isLabTask: undefined
@@ -87,6 +87,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
   const isOwner = currentUser?.role?.name === 'owner';
   const isAdmin = currentUser?.role?.name === 'admin';
   const canManageAllTasks = isOwner || isAdmin;
+  const isPersonalAccount = !currentUser?.organizationId;
 
   const isEditMode = !!task;
   const isViewOnlyMode = !canEdit && isEditMode;
@@ -183,7 +184,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
       assignedToId: task.assignedToId || '',
       statusId: task.statusId || '',
       dueDate: task.dueDate ? formatDateForInput(task.dueDate) : '',
-      note: task.note || '',
+      description: task.description || task.note || '',
       taskTagIds: task.tags?.map(tag => tag.id) || [],
       fileUrls: task.fileUrls || [],
       isLabTask: task.taskType?.isLab
@@ -191,8 +192,13 @@ const TaskModal: React.FC<TaskModalProps> = ({
   };
 
   const resetForm = () => {
-    const shouldAutoAssign = !canManageAllTasks && !isMyTask && currentUserId;
-    const defaultAssignedTo = (isMyTask && currentUserId) || (shouldAutoAssign ? currentUserId : '');
+    let defaultAssignedTo = '';
+    if (isPersonalAccount && currentUserId) {
+      defaultAssignedTo = currentUserId;
+    } else {
+      const shouldAutoAssign = !canManageAllTasks && !isMyTask && currentUserId;
+      defaultAssignedTo = (isMyTask && currentUserId) || (shouldAutoAssign ? currentUserId : '');
+    }
     
     setFormData({
       patientName: '',
@@ -201,7 +207,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
       assignedToId: defaultAssignedTo,
       statusId: '',
       dueDate: '',
-      note: '',
+      description: '',
       taskTagIds: [],
       fileUrls: [],
       isLabTask: isMyTask && !isEditMode ? undefined : (isLab || undefined)
@@ -294,10 +300,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
           patientName: formData.patientName,
           patientDob: formData.patientDob || undefined,
           taskTypeId: formData.taskTypeId,
-          assignedToId: formData.assignedToId,
+          assignedToId: isPersonalAccount ? (currentUserId || '') : formData.assignedToId,
           statusId: formData.statusId,
           dueDate: formData.dueDate,
-          note: formData.note || undefined,
+          description: formData.description || undefined,
           taskTagIds: formData.taskTagIds.length > 0 ? formData.taskTagIds : undefined,
           fileUrls: formData.fileUrls.length > 0 ? formData.fileUrls : undefined
         };
@@ -313,46 +319,21 @@ const TaskModal: React.FC<TaskModalProps> = ({
           patientName: formData.patientName,
           patientDob: formData.patientDob || undefined,
           taskTypeId: formData.taskTypeId,
-          assignedToId: formData.assignedToId,
+          assignedToId: isPersonalAccount ? (currentUserId || '') : formData.assignedToId,
           statusId: formData.statusId,
           dueDate: formData.dueDate,
+          description: formData.description || undefined,
           taskTagIds: formData.taskTagIds.length > 0 ? formData.taskTagIds : undefined,
           fileUrls: formData.fileUrls.length > 0 ? formData.fileUrls : undefined
         };
 
         const newTask = await taskService.createTask(createData);
         
-        // If there's a note, create a comment for the task
-        if (formData.note && formData.note.trim()) {
-          try {
-            await commentService.createComment({
-              description: formData.note.trim(),
-              taskId: newTask.id
-            });
-          } catch (commentError) {
-            console.error('Error creating comment:', commentError);
-            // Don't fail the task creation if comment creation fails
-            addNotification({
-              type: 'warning',
-              title: 'Task Created',
-              message: 'Task was created successfully, but failed to add the note as a comment.'
-            });
-          }
-        }
-        
-        if (!formData.note || !formData.note.trim()) {
-          addNotification({
-            type: 'success',
-            title: 'Task Created',
-            message: 'Task has been created successfully.'
-          });
-        } else {
-          addNotification({
-            type: 'success',
-            title: 'Task Created',
-            message: 'Task has been created successfully with initial comment.'
-          });
-        }
+        addNotification({
+          type: 'success',
+          title: 'Task Created',
+          message: 'Task has been created successfully.'
+        });
       }
 
       onSuccess();
@@ -624,41 +605,44 @@ const TaskModal: React.FC<TaskModalProps> = ({
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">
-                        Assigned To *
-                        {!canEditField('assignedToId') && isMyTask && (
-                          <span className="text-xs text-gray-500 ml-1">(Cannot reassign your own tasks)</span>
-                        )}
-                        {!canEditField('assignedToId') && !isMyTask && !canManageAllTasks && (
-                          <span className="text-xs text-gray-500 ml-1">(Auto-assigned to you)</span>
-                        )}
-                      </label>
-                      <div className="mt-1 relative">
-                        <select
-                          value={formData.assignedToId}
-                          onChange={(e) => handleInputChange('assignedToId', e.target.value)}
-                          disabled={!canEditField('assignedToId')}
-                          className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
-                            errors.assignedToId ? 'border-red-300' : 'border-gray-300'
-                          } ${!canEditField('assignedToId') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
-                        >
-                          <option value="">Staff Of the Day</option>
-                          {users.map((user) => (
-                            <option key={user.id} value={user.id}>
-                              {user.firstName} {user.lastName}
-                              {user.id === currentUserId ? ' (You)' : ''}
-                            </option>
-                          ))}
-                        </select>
-                        {errors.assignedToId && (
-                          <div className="flex items-center mt-1 text-sm text-red-600">
-                            <AlertCircle className="w-4 h-4 mr-1" />
-                            {errors.assignedToId}
-                          </div>
-                        )}
+                    {/* Hide Assigned To field for personal accounts */}
+                    {!isPersonalAccount && (
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700">
+                          Assigned To *
+                          {!canEditField('assignedToId') && isMyTask && (
+                            <span className="text-xs text-gray-500 ml-1">(Cannot reassign your own tasks)</span>
+                          )}
+                          {!canEditField('assignedToId') && !isMyTask && !canManageAllTasks && (
+                            <span className="text-xs text-gray-500 ml-1">(Auto-assigned to you)</span>
+                          )}
+                        </label>
+                        <div className="mt-1 relative">
+                          <select
+                            value={formData.assignedToId}
+                            onChange={(e) => handleInputChange('assignedToId', e.target.value)}
+                            disabled={!canEditField('assignedToId')}
+                            className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
+                              errors.assignedToId ? 'border-red-300' : 'border-gray-300'
+                            } ${!canEditField('assignedToId') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                          >
+                            <option value="">Staff Of the Day</option>
+                            {users.map((user) => (
+                              <option key={user.id} value={user.id}>
+                                {user.firstName} {user.lastName}
+                                {user.id === currentUserId ? ' (You)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                          {errors.assignedToId && (
+                            <div className="flex items-center mt-1 text-sm text-red-600">
+                              <AlertCircle className="w-4 h-4 mr-1" />
+                              {errors.assignedToId}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     <div>
                       <label className="block text-sm font-medium text-gray-700">
@@ -723,21 +707,18 @@ const TaskModal: React.FC<TaskModalProps> = ({
                     <div className="flex items-center gap-2 mb-3">
                       <StickyNote className="w-5 h-5 text-orange-500" />
                       <label className="block text-sm font-medium text-gray-700">
-                        Task Notes
+                        Task Description
                       </label>
-                      {isEditMode && (
-                        <span className="text-xs text-gray-500">(Will be added as a comment)</span>
-                      )}
                     </div>
                     
-                    {/* Show existing note if in edit mode */}
-                    {isEditMode && task?.note && (
+                    {/* Show existing description if in edit mode */}
+                    {isEditMode && (task?.description || task?.note) && (
                       <div className="mb-3 p-3 bg-white rounded border-l-4 border-blue-500">
                         <div className="flex items-start gap-2">
                           <FileText className="w-4 h-4 text-blue-500 mt-0.5 flex-shrink-0" />
                           <div className="flex-1">
-                            <p className="text-sm font-medium text-gray-700 mb-1">Original Task Note:</p>
-                            <p className="text-sm text-gray-600 whitespace-pre-wrap">{task.note}</p>
+                            <p className="text-sm font-medium text-gray-700 mb-1">Original Task Description:</p>
+                            <p className="text-sm text-gray-600 whitespace-pre-wrap">{task.description || task.note}</p>
                           </div>
                         </div>
                       </div>
@@ -746,16 +727,16 @@ const TaskModal: React.FC<TaskModalProps> = ({
                     {/* Note input area */}
                     <div className="space-y-3">
                       <textarea
-                        value={formData.note}
-                        onChange={(e) => handleInputChange('note', e.target.value)}
-                        disabled={!canEditField('note')}
+                        value={formData.description}
+                        onChange={(e) => handleInputChange('description', e.target.value)}
+                        disabled={!canEditField('description')}
                         rows={4}
                         className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 resize-none ${
-                          !canEditField('note') ? 'bg-gray-50 cursor-not-allowed' : 'bg-white'
+                          !canEditField('description') ? 'bg-gray-50 cursor-not-allowed' : 'bg-white'
                         }`}
                         placeholder={isEditMode 
-                          ? "Add additional notes or updates to this task..." 
-                          : "Add detailed notes, instructions, or observations for this task..."
+                          ? "Add additional description or updates to this task..." 
+                          : "Add detailed description, instructions, or observations for this task..."
                         }
                       />
                       
@@ -763,28 +744,28 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
-                            onClick={() => handleInputChange('note', 'Priority: High\nReason: ')}
+                            onClick={() => handleInputChange('description', 'Priority: High\nReason: ')}
                             className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
                           >
                             🚨 Priority Task
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleInputChange('note', 'Follow-up required:\nNext steps: ')}
+                            onClick={() => handleInputChange('description', 'Follow-up required:\nNext steps: ')}
                             className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
                           >
                             📋 Follow-up
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleInputChange('note', 'Lab results needed:\nSpecific tests: ')}
+                            onClick={() => handleInputChange('description', 'Lab results needed:\nSpecific tests: ')}
                             className="px-2 py-1 text-xs bg-green-100 text-green-700 rounded hover:bg-green-200"
                           >
                             🧪 Lab Request
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleInputChange('note', 'Patient contacted:\nDiscussion: ')}
+                            onClick={() => handleInputChange('description', 'Patient contacted:\nDiscussion: ')}
                             className="px-2 py-1 text-xs bg-purple-100 text-purple-700 rounded hover:bg-purple-200"
                           >
                             📞 Patient Contact

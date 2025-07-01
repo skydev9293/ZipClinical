@@ -117,14 +117,13 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
     return promptCategories.reduce((total, category) => total + category.prompts.length, 0);
   };
 
-  // Filter categories based on visibility settings
   const visibleCategories = promptCategories.filter(category => 
     categoryVisibility[category.category] !== false
   );
 
   return (
     <>
-      <div className={`${sidebarOpen ? 'w-80' : 'w-0'} transition-all duration-300 bg-white shadow-xl border-r border-slate-200 flex flex-col overflow-hidden`}>
+      <div className={`${sidebarOpen ? 'w-64' : 'w-0'} transition-all duration-300 bg-white shadow-xl border-r border-slate-200 flex flex-col overflow-hidden`}>
         <div className="relative border-b border-slate-200 overflow-hidden h-32">
           <div 
             className="absolute inset-0 bg-center bg-cover bg-no-repeat"
@@ -137,7 +136,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
 
         </div>
 
-        {/* Categories List */}
         <div className="flex-1 overflow-y-auto p-4">
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-12">
@@ -146,7 +144,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
-              {/* AI Modules Section */}
               <div className="mb-6">
                 <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3 px-2">
                   AI Modules
@@ -179,20 +176,17 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                             onCategorySelect(category.category);
                           }}
                         >
-                          {/* Background Pattern */}
                           <div 
                             className="absolute inset-0 opacity-60"
                             style={{ background: design.pattern }}
                           ></div>
                           
-                          {/* Category Card */}
                           <div className={`relative z-10 p-4 transition-all duration-300 ${
                             isSelected
                               ? `bg-gradient-to-br ${design.selectedGradient} text-white`
                               : `${design.bgPattern} hover:bg-gradient-to-br hover:${design.bgPattern.replace('50', '100')} text-slate-800`
                           }`}>
                             
-                            {/* Top Section */}
                             <div className="flex items-center justify-between mb-3">
                               <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-300 ${
                                 isSelected 
@@ -202,7 +196,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                                 <div className="w-5 h-5">{design.icon}</div>
                               </div>
                               
-                              {/* Module Count Badge */}
                               <div className={`px-2 py-1 rounded-full text-xs font-medium transition-all duration-300 ${
                                 isSelected
                                   ? 'bg-white/20 text-white'
@@ -212,7 +205,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                               </div>
                             </div>
 
-                            {/* Content */}
                             <div className="space-y-1">
                               <h3 className={`font-semibold text-sm transition-colors duration-300 ${
                                 isSelected ? 'text-white' : 'text-slate-900'
@@ -241,7 +233,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                 )}
               </div>
 
-              {/* Tasks Section */}
               <div>
                 <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3 px-2">
                   Workflow
@@ -252,7 +243,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                   }`}
                   onClick={() => onViewSelect('tasks')}
                 >
-                  {/* Background Pattern */}
                   <div 
                     className="absolute inset-0 opacity-60"
                     style={{ 
@@ -260,14 +250,12 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                     }}
                   ></div>
                   
-                  {/* Tasks Card */}
                   <div className={`relative z-10 p-4 transition-all duration-300 ${
                     selectedView === 'tasks'
                       ? `bg-gradient-to-br from-purple-500 to-purple-700 text-white`
                       : `bg-gradient-to-br from-purple-50 to-purple-100 hover:bg-gradient-to-br hover:from-purple-100 hover:to-purple-200 text-slate-800`
                   }`}>
                     
-                    {/* Top Section */}
                     <div className="flex items-center justify-between mb-3">
                       <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-300 ${
                         selectedView === 'tasks'
@@ -277,7 +265,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                         <ClipboardList className="w-5 h-5" />
                       </div>
                       
-                      {/* Tasks Badge */}
                       <div className={`px-2 py-1 rounded-full text-xs font-medium transition-all duration-300 ${
                         selectedView === 'tasks'
                           ? 'bg-white/20 text-white'
@@ -287,7 +274,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                       </div>
                     </div>
 
-                    {/* Content */}
                     <div className="space-y-1">
                       <h3 className={`font-semibold text-sm transition-colors duration-300 ${
                         selectedView === 'tasks' ? 'text-white' : 'text-slate-900'
@@ -322,9 +308,9 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
             </div>
             <div className="flex-1" onClick={() => navigate.push('/organization-management')}>
                              <p className="text-sm font-semibold text-slate-900">
-                 {isClient && currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : 'Healthcare Professional'}
+                 {isClient && currentUser ? `${currentUser.firstName}` : 'Healthcare Professional'}
                </p>
-              <p className="text-xs text-slate-500">Account Management</p>
+              <p className="text-xs text-slate-500">Account Manage</p>
             </div>
             <button 
               onClick={handleLogout}

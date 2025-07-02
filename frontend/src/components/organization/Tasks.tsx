@@ -91,9 +91,17 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
         const createdAt = formatDate(task.createdAt).toLowerCase();
         const dueDate = task.dueDate ? formatDate(task.dueDate).toLowerCase() : '';
         
-        const fileNames = task.fileUrls ? task.fileUrls.map(url => 
+        // Search in both task files and comment files
+        const taskFileNames = task.fileUrls ? task.fileUrls.map(url => 
           url.split('/').pop()?.toLowerCase() || ''
         ).join(' ') : '';
+        
+        const commentFileNames = task.comments ? task.comments
+          .filter(comment => comment.fileUrl)
+          .map(comment => comment.fileUrl!.split('/').pop()?.toLowerCase() || '')
+          .join(' ') : '';
+        
+        const fileNames = taskFileNames + ' ' + commentFileNames;
 
         return patientName.includes(searchLower) ||
                assignedBy.includes(searchLower) ||

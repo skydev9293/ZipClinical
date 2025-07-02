@@ -1,7 +1,5 @@
-Format: Jul 1, 2025 (always 4-digit year)
+we cannot have two different areas for attachments. all attachments whether by comments or when creating the task, need to show up in one centralized location
 
-If due is blank/null: display em dash
+im thinking maybe description can show up as the first “comment” too so that when someone clicks the comments, everything that was free typed by users can be see with time stamps
 
-Tooltip (optional): "No due date assigned"
-
--
+I don’t want users jumping  all over the place to find files , comments / free type

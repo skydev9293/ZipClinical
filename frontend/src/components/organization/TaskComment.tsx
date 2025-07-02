@@ -166,13 +166,22 @@ const TaskComment: React.FC<TaskCommentProps> = ({
 
             {comment.fileUrl && (
               <div className="mt-3">
-                <button
-                  onClick={handleFileDownload}
-                  className="inline-flex items-center px-2.5 py-1.5 text-xs font-medium text-blue-600 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 hover:border-blue-300 transition-colors"
-                >
-                  <Paperclip className="w-3 h-3 mr-1.5" />
-                  View Attachment
-                </button>
+                <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-2">
+                      <Paperclip className="w-4 h-4 text-gray-500" />
+                      <span className="text-sm text-gray-700 font-medium">
+                        {comment.fileUrl.split('/').pop() || 'Attachment'}
+                      </span>
+                    </div>
+                    <button
+                      onClick={handleFileDownload}
+                      className="text-xs text-blue-600 hover:text-blue-800 font-medium transition-colors"
+                    >
+                      Download
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </>

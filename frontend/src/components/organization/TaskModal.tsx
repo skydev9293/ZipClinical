@@ -60,7 +60,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingData, setIsLoadingData] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [hasUploadingFiles, setHasUploadingFiles] = useState(false);
+
   const [activeTab, setActiveTab] = useState<'details' | 'comments' | 'activity'>(initialTab);
 
   const [taskStatuses, setTaskStatuses] = useState<TaskStatus[]>([]);
@@ -212,8 +212,44 @@ const TaskModal: React.FC<TaskModalProps> = ({
       taskCategory: isMyTask && !isEditMode ? undefined : category
     });
     setErrors({});
-    setHasUploadingFiles(false);
     setActiveTab(initialTab);
+  };
+
+  const handleFilesChange = (fileUrls: string[]) => {
+    if (canEditField('fileUrls')) {
+      setFormData(prev => ({
+        ...prev,
+        fileUrls
+      }));
+    }
+  };
+
+  const handleFileUpload = async (files: File[]): Promise<{ fileUrls: string[] }> => {
+    if (!canEditField('fileUrls')) {
+      throw new Error('You do not have permission to upload files');
+    }
+    
+    try {
+      const response = await fileService.uploadFiles(files);
+      return response;
+    } catch (error) {
+      throw error;
+    }
+  };
+
+  const handleFileDelete = async (fileUrl: string): Promise<void> => {
+    if (!canEditField('fileUrls')) {
+      throw new Error('You do not have permission to delete files');
+    }
+    return await fileService.deleteFile(fileUrl);
+  };
+
+  const handleFileNotification = (notification: {
+    type: 'success' | 'error' | 'warning';
+    title: string;
+    message: string;
+  }) => {
+    addNotification(notification);
   };
 
   const getFilteredTaskTypes = () => {
@@ -283,14 +319,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
       return;
     }
 
-    if (hasUploadingFiles) {
-      addNotification({
-        type: 'warning',
-        title: 'Files Uploading',
-        message: 'Please wait for all files to finish uploading before submitting.'
-      });
-      return;
-    }
+
 
     setIsLoading(true);
     try {
@@ -374,45 +403,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
     }
   };
 
-  const handleFilesChange = (fileUrls: string[]) => {
-    if (canEditField('fileUrls')) {
-      setFormData(prev => ({
-        ...prev,
-        fileUrls
-      }));
-    }
-  };
 
-  const handleFileUpload = async (files: File[]): Promise<{ fileUrls: string[] }> => {
-    if (!canEditField('fileUrls')) {
-      throw new Error('You do not have permission to upload files');
-    }
-    
-    setHasUploadingFiles(true);
-    try {
-      const response = await fileService.uploadFiles(files);
-      setHasUploadingFiles(false);
-      return response;
-    } catch (error) {
-      setHasUploadingFiles(false);
-      throw error;
-    }
-  };
-
-  const handleFileDelete = async (fileUrl: string): Promise<void> => {
-    if (!canEditField('fileUrls')) {
-      throw new Error('You do not have permission to delete files');
-    }
-    return await fileService.deleteFile(fileUrl);
-  };
-
-  const handleFileNotification = (notification: {
-    type: 'success' | 'error' | 'warning';
-    title: string;
-    message: string;
-  }) => {
-    addNotification(notification);
-  };
 
   if (!isOpen) return null;
 
@@ -769,10 +760,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
                     uploadFunction={handleFileUpload}
                     deleteFunction={handleFileDelete}
                     onNotification={handleFileNotification}
-                    maxFiles={10}
-                    maxSize={50 * 1024 * 1024}
-                    label="Attachments"
-                    description="Images, PDFs, Office documents"
+                    maxFiles={1}
+                    maxSize={10 * 1024 * 1024}
+                    label="Attachment"
+                    description="Single file that will appear with description as first comment"
                     disabled={isLoading || !canEditField('fileUrls')}
                   />
 
@@ -787,12 +778,11 @@ const TaskModal: React.FC<TaskModalProps> = ({
                     {!isViewOnlyMode && (
                       <button
                         type="submit"
-                        disabled={isLoading || hasUploadingFiles}
+                        disabled={isLoading}
                         className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                       >
                         {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-                        {hasUploadingFiles ? 'Uploading files...' : 
-                         isEditMode ? 'Update Task' : 'Create Task'}
+                        {isEditMode ? 'Update Task' : 'Create Task'}
                       </button>
                     )}
                   </div>

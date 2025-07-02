@@ -375,6 +375,18 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
       });
     }
 
+    // Create initial comment with description and first attachment
+    if (description || (fileUrls && fileUrls.length > 0)) {
+      await tx.comment.create({
+        data: {
+          description: description || 'File attachment',
+          fileUrl: fileUrls && fileUrls.length > 0 ? fileUrls[0] : undefined,
+          taskId: newTask.id,
+          createdById: assignedById
+        }
+      });
+    }
+
     return newTask;
   });
 
@@ -515,6 +527,18 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
           }))
         });
       }
+    }
+
+    // Add new description or file attachment as single comment if provided
+    if (description || (fileUrls && fileUrls.length > 0)) {
+      await tx.comment.create({
+        data: {
+          description: description || 'File attachment',
+          fileUrl: fileUrls && fileUrls.length > 0 ? fileUrls[0] : undefined,
+          taskId: id,
+          createdById: req.user!.userId
+        }
+      });
     }
 
     return task;

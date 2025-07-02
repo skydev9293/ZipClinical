@@ -7,7 +7,6 @@ import {
   Loader2,
   MessageCircle,
   History,
-  StickyNote,
   FileText
 } from 'lucide-react';
 import { Task, CreateTaskData, UpdateTaskData } from '@/lib/api/types';
@@ -704,11 +703,13 @@ const TaskModal: React.FC<TaskModalProps> = ({
                   </div>
 
                   <div className="bg-gray-50 p-4 rounded-lg border">
-                    <div className="flex items-center gap-2 mb-3">
-                      <StickyNote className="w-5 h-5 text-orange-500" />
+                    <div className="flex items-center justify-between mb-3">
                       <label className="block text-sm font-medium text-gray-700">
                         Task Description
                       </label>
+                      <span className="text-xs text-gray-500">
+                        {formData.description.length}/55
+                      </span>
                     </div>
                     
                     <div className="space-y-3">
@@ -716,6 +717,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         value={formData.description}
                         onChange={(e) => handleInputChange('description', e.target.value)}
                         disabled={!canEditField('description')}
+                        maxLength={55}
                         rows={4}
                         className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 resize-none ${
                           !canEditField('description') ? 'bg-gray-50 cursor-not-allowed' : 'bg-white'

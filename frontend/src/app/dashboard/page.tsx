@@ -60,12 +60,27 @@ const AIAssistantPlatform: React.FC = () => {
   useEffect(() => {
     if (promptCategories.length > 0) {
       // Load saved state from StatePersistenceManager
-      const savedState = StatePersistenceManager.initializeWithDefaults(promptCategories[0]?.category);
+      const savedState = StatePersistenceManager.loadState();
       
-      // Restore dashboard state
-      setSelectedView(savedState.selectedView);
-      setSelectedCategory(savedState.selectedCategory);
-      setShowChat(savedState.showChat);
+      // Restore dashboard state with proper fallbacks
+      setSelectedView(savedState.selectedView || 'ai-modules');
+      
+      // Only set default category if no saved state exists
+      if (savedState.selectedCategory) {
+        setSelectedCategory(savedState.selectedCategory);
+      } else if (savedState.selectedView === 'ai-modules') {
+        // Only set default category for ai-modules view
+        setSelectedCategory(promptCategories[0]?.category || null);
+        StatePersistenceManager.saveState({ 
+          selectedCategory: promptCategories[0]?.category || null,
+          selectedView: 'ai-modules'
+        });
+      } else {
+        // For tasks view, don't set any category
+        setSelectedCategory(null);
+      }
+      
+      setShowChat(savedState.showChat || false);
       
       // Handle category visibility
       if (Object.keys(savedState.categoryVisibility).length > 0) {
@@ -120,9 +135,7 @@ const AIAssistantPlatform: React.FC = () => {
       const promptTree = await openaiService.getPromptsTree();
       setPromptCategories(promptTree);
 
-      if (promptTree.length > 0 && !selectedCategory) {
-        setSelectedCategory(promptTree[0].category);
-      }
+      // Don't set default category here - let the state restoration handle it
     } catch (error) {
       console.error('Error fetching prompt categories:', error);
       setError('Failed to load modules. Please try refreshing the page.');
@@ -152,7 +165,8 @@ const AIAssistantPlatform: React.FC = () => {
 
   const handleViewSelect = (view: 'ai-modules' | 'tasks') => {
     setSelectedView(view);
-    setSelectedCategory(null);
+    
+    // Reset chat-related state
     setSelectedPrompt(null);
     setShowChat(false);
     setMessages([]);
@@ -162,13 +176,28 @@ const AIAssistantPlatform: React.FC = () => {
       fileInputRef.current.value = '';
     }
     
-    // Persist state
-    StatePersistenceManager.saveState({
-      selectedView: view,
-      selectedCategory: null,
-      selectedPromptId: null,
-      showChat: false
-    });
+    // Handle category selection based on view
+    if (view === 'tasks') {
+      setSelectedCategory(null);
+      // Persist state for tasks view
+      StatePersistenceManager.saveState({
+        selectedView: view,
+        selectedCategory: null,
+        selectedPromptId: null,
+        showChat: false
+      });
+    } else {
+      // For ai-modules view, keep the current category or set to first available
+      const categoryToSet = selectedCategory || promptCategories[0]?.category || null;
+      setSelectedCategory(categoryToSet);
+      // Persist state for ai-modules view
+      StatePersistenceManager.saveState({
+        selectedView: view,
+        selectedCategory: categoryToSet,
+        selectedPromptId: null,
+        showChat: false
+      });
+    }
   };
 
   const handleModuleSelect = async (promptId: string): Promise<void> => {

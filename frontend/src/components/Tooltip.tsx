@@ -1,4 +1,5 @@
-import React, { ReactNode, useState } from 'react';
+import React, { ReactNode, useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 interface TooltipProps {
   content: string;
@@ -16,7 +17,10 @@ const Tooltip: React.FC<TooltipProps> = ({
   className = ''
 }) => {
   const [isVisible, setIsVisible] = useState(false);
+  const [tooltipPosition, setTooltipPosition] = useState({ top: 0, left: 0 });
+  const [actualPosition, setActualPosition] = useState(position);
   const [timeoutId, setTimeoutId] = useState<NodeJS.Timeout | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const showTooltip = () => {
     if (timeoutId) {
@@ -39,54 +43,106 @@ const Tooltip: React.FC<TooltipProps> = ({
     setIsVisible(false);
   };
 
-  const getPositionClasses = () => {
-    switch (position) {
-      case 'top':
-        return 'bottom-full left-1/2 transform -translate-x-1/2 mb-1';
-      case 'bottom':
-        return 'top-full left-1/2 transform -translate-x-1/2 mt-1';
-      case 'left':
-        return 'right-full top-1/2 transform -translate-y-1/2 mr-1';
-      case 'right':
-        return 'left-full top-1/2 transform -translate-y-1/2 ml-1';
-      default:
-        return 'bottom-full left-1/2 transform -translate-x-1/2 mb-1';
+  // Calculate tooltip position when it becomes visible
+  useEffect(() => {
+    if (isVisible && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+      const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+      
+      let top = 0;
+      let left = 0;
+      let finalPosition = position;
+
+      // Calculate position based on preferred position
+      switch (position) {
+        case 'top':
+          top = rect.top + scrollTop - 8;
+          left = rect.left + scrollLeft + rect.width / 2;
+          // Check if tooltip would go off screen
+          if (rect.top < 40) {
+            finalPosition = 'bottom';
+            top = rect.bottom + scrollTop + 8;
+          }
+          break;
+        case 'bottom':
+          top = rect.bottom + scrollTop + 8;
+          left = rect.left + scrollLeft + rect.width / 2;
+          if (window.innerHeight - rect.bottom < 40) {
+            finalPosition = 'top';
+            top = rect.top + scrollTop - 8;
+          }
+          break;
+        case 'left':
+          top = rect.top + scrollTop + rect.height / 2;
+          left = rect.left + scrollLeft - 8;
+          if (rect.left < 150) {
+            finalPosition = 'right';
+            left = rect.right + scrollLeft + 8;
+          }
+          break;
+        case 'right':
+          top = rect.top + scrollTop + rect.height / 2;
+          left = rect.right + scrollLeft + 8;
+          if (window.innerWidth - rect.right < 150) {
+            finalPosition = 'left';
+            left = rect.left + scrollLeft - 8;
+          }
+          break;
+      }
+
+      setTooltipPosition({ top, left });
+      setActualPosition(finalPosition);
     }
+  }, [isVisible, position]);
+
+  const getTooltipStyle = () => {
+    let transform = '';
+    
+    switch (actualPosition) {
+      case 'top':
+        transform = 'translate(-50%, -100%)';
+        break;
+      case 'bottom':
+        transform = 'translate(-50%, 0)';
+        break;
+      case 'left':
+        transform = 'translate(-100%, -50%)';
+        break;
+      case 'right':
+        transform = 'translate(0, -50%)';
+        break;
+    }
+
+    return {
+      position: 'absolute' as const,
+      top: tooltipPosition.top,
+      left: tooltipPosition.left,
+      transform,
+      zIndex: 9999
+    };
   };
 
-  const getArrowClasses = () => {
-    switch (position) {
-      case 'top':
-        return 'top-full left-1/2 transform -translate-x-1/2 border-l-transparent border-r-transparent border-b-transparent border-t-gray-800';
-      case 'bottom':
-        return 'bottom-full left-1/2 transform -translate-x-1/2 border-l-transparent border-r-transparent border-t-transparent border-b-gray-800';
-      case 'left':
-        return 'left-full top-1/2 transform -translate-y-1/2 border-t-transparent border-b-transparent border-r-transparent border-l-gray-800';
-      case 'right':
-        return 'right-full top-1/2 transform -translate-y-1/2 border-t-transparent border-b-transparent border-l-transparent border-r-gray-800';
-      default:
-        return 'top-full left-1/2 transform -translate-x-1/2 border-l-transparent border-r-transparent border-b-transparent border-t-gray-800';
-    }
-  };
+     const tooltip = isVisible && content ? (
+     <div style={getTooltipStyle()} className="pointer-events-none">
+       <div className="bg-gray-800 text-white text-xs rounded-md px-2 py-1 shadow-lg max-w-xs break-words">
+         {content}
+       </div>
+     </div>
+   ) : null;
 
   return (
-    <div 
-      className={`relative inline-block ${className}`}
-      onMouseEnter={showTooltip}
-      onMouseLeave={hideTooltip}
-    >
-      {children}
-      {isVisible && content && (
-        <div className={`absolute z-50 ${getPositionClasses()}`}>
-          <div className="bg-gray-800 text-white text-xs rounded-md px-3 py-2 shadow-lg break-words">
-            {content}
-          </div>
-          <div 
-            className={`absolute w-0 h-0 border-4 ${getArrowClasses()}`}
-          />
-        </div>
-      )}
-    </div>
+    <>
+      <div 
+        ref={containerRef}
+        className={`relative inline-block ${className}`}
+        onMouseEnter={showTooltip}
+        onMouseLeave={hideTooltip}
+      >
+        {children}
+      </div>
+      {tooltip && createPortal(tooltip, document.body)}
+    </>
   );
 };
 

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Task } from '@/lib/api/types';
 import Tooltip from '../Tooltip';
+import { formatDueDateForDisplay, shouldHideCompletedTask, getTaskStatusColor } from '@/utils/dateTimeUtils';
 
 type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks';
 
@@ -108,24 +109,7 @@ const TaskTable: React.FC<TaskTableProps> = ({
   };
 
   const formatDueDate = (dateString?: string | null) => {
-    if (!dateString) {
-      return {
-        display: '—', // em dash
-        tooltip: 'No due date assigned'
-      };
-    }
-    
-    const date = new Date(dateString);
-    const formatted = date.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-    
-    return {
-      display: formatted,
-      tooltip: null
-    };
+    return formatDueDateForDisplay(dateString);
   };
 
   // Format name as "F. Lastname" according to spec
@@ -261,12 +245,20 @@ const TaskTable: React.FC<TaskTableProps> = ({
                         <Clock className="h-3 w-3 text-gray-400 mr-1" />
                         {(() => {
                           const dueDateInfo = formatDueDate(task.dueDate);
+                          const colorClass = isCompleted 
+                            ? 'text-green-600' // Green for completed
+                            : dueDateInfo.color === 'danger' 
+                              ? 'text-red-600' // Red for overdue
+                              : dueDateInfo.color === 'warning'
+                                ? 'text-yellow-600' // Yellow for within 4 hours
+                                : 'text-gray-900'; // Default color
+                          
                           return dueDateInfo.tooltip ? (
                             <Tooltip content={dueDateInfo.tooltip}>
-                              <span>{dueDateInfo.display}</span>
+                              <span className={colorClass}>{dueDateInfo.display}</span>
                             </Tooltip>
                           ) : (
-                            dueDateInfo.display
+                            <span className={colorClass}>{dueDateInfo.display}</span>
                           );
                         })()}
                       </div>

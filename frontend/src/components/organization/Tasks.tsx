@@ -16,6 +16,7 @@ import { taskService } from '@/lib/api/services/task.service';
 import TaskFilters from './TaskFilters';
 import TaskTable from './TaskTable';
 import TaskModals from './TaskModals';
+import { shouldHideCompletedTask as shouldHideTask } from '@/utils/dateTimeUtils';
 
 type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks';
 
@@ -78,6 +79,9 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
 
   const filterTasks = (tasksToFilter: Task[]) => {
     let filtered = [...tasksToFilter];
+
+    // Filter out completed tasks that should be hidden after midnight
+    filtered = filtered.filter(task => !shouldHideTask(task.updatedAt, task.status?.name));
 
     if (searchTerm.trim()) {
       const searchLower = searchTerm.toLowerCase().trim();

@@ -246,7 +246,7 @@ export interface CreateTaskData {
   taskTypeId: string
   assignedToId: string
   statusId: string
-  dueDate: string
+  dueDate?: string
   taskTagIds?: string[]
   description?: string
   patientDob?: string

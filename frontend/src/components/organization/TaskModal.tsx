@@ -19,13 +19,14 @@ import { CompanyMember, organizationService } from '@/lib/api/services/organizat
 import FileUpload from '../FileUpload';
 import TaskComments from './TaskComments';
 import TaskActivityLogs from './TaskActivityLogs';
+import { parseDateTimeForInput, calculateDefaultDueTime, combineDateTime, OrganizationHours, isWeekend } from '@/utils/dateTimeUtils';
 
 interface TaskModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
   task?: Task | null;
-  category?: number; // 0: General, 1: Lab, 2: Imaging
+  category?: number;
   canEdit?: boolean;
   isMyTask?: boolean;
   currentUserId?: string;
@@ -39,6 +40,7 @@ interface FormData {
   assignedToId: string;
   statusId: string;
   dueDate: string;
+  dueTime: string;
   description: string;
   taskTagIds: string[];
   fileUrls: string[];
@@ -67,6 +69,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
   const [taskTypes, setTaskTypes] = useState<TaskType[]>([]);
   const [taskTags, setTaskTags] = useState<TaskTag[]>([]);
   const [users, setUsers] = useState<CompanyMember[]>([]);
+  const [organizationHours, setOrganizationHours] = useState<OrganizationHours>({});
 
   const [formData, setFormData] = useState<FormData>({
     patientName: '',
@@ -75,6 +78,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
     assignedToId: '',
     statusId: '',
     dueDate: '',
+    dueTime: '',
     description: '',
     taskTagIds: [],
     fileUrls: [],
@@ -120,6 +124,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
     if (isOpen) {
       loadMetadata();
       loadUsers();
+      loadOrganizationHours();
       setActiveTab(initialTab);
       if (task) {
         populateFormData(task);
@@ -175,14 +180,34 @@ const TaskModal: React.FC<TaskModalProps> = ({
     }
   };
 
+  const loadOrganizationHours = async () => {
+    try {
+      if (!isPersonalAccount && currentUser?.organizationId) {
+        const org = await organizationService.getOrganizationProfile();
+        setOrganizationHours({
+          weekdayStartTime: org.weekdayStartTime,
+          weekdayEndTime: org.weekdayEndTime,
+          weekendStartTime: org.weekendStartTime,
+          weekendEndTime: org.weekendEndTime,
+          timezone: org.timezone,
+          defaultDueTimeOffset: org.defaultDueTimeOffset
+        });
+      }
+    } catch (error) {
+      console.error('Error loading organization hours:', error);
+    }
+  };
+
   const populateFormData = (task: Task) => {
+    const dueDateTimeInfo = task.dueDate ? parseDateTimeForInput(task.dueDate) : { date: '', time: '' };
     setFormData({
       patientName: task.patientName || '',
       patientDob: task.patientDob ? formatDateForInput(task.patientDob) : '',
       taskTypeId: task.taskTypeId || '',
       assignedToId: task.assignedToId || '',
       statusId: task.statusId || '',
-      dueDate: task.dueDate ? formatDateForInput(task.dueDate) : '',
+      dueDate: dueDateTimeInfo.date,
+      dueTime: dueDateTimeInfo.time,
       description: task.description || task.note || '',
       taskTagIds: task.tags?.map(tag => tag.id) || [],
       fileUrls: task.fileUrls || [],
@@ -206,6 +231,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
       assignedToId: defaultAssignedTo,
       statusId: '',
       dueDate: '',
+      dueTime: '',
       description: '',
       taskTagIds: [],
       fileUrls: [],
@@ -300,8 +326,23 @@ const TaskModal: React.FC<TaskModalProps> = ({
       newErrors.patientDob = 'Date of birth cannot be in the future';
     }
 
-    if (formData.dueDate && new Date(formData.dueDate) < new Date()) {
-      newErrors.dueDate = 'Due date cannot be in the past';
+    if (formData.dueDate) {
+      // Validate that due date is not in the past
+      const dueDateOnly = new Date(formData.dueDate + 'T00:00:00');
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      if (dueDateOnly < today) {
+        newErrors.dueDate = 'Due date cannot be in the past';
+      }
+      
+      // If due time is provided, validate the combined date-time
+      if (formData.dueTime) {
+        const combinedDateTime = new Date(combineDateTime(formData.dueDate, formData.dueTime));
+        if (combinedDateTime < new Date()) {
+          newErrors.dueTime = 'Due time cannot be in the past';
+        }
+      }
     }
 
     setErrors(newErrors);
@@ -323,6 +364,18 @@ const TaskModal: React.FC<TaskModalProps> = ({
 
     setIsLoading(true);
     try {
+      // Calculate the final due date/time
+      let finalDueDate = '';
+      if (formData.dueDate) {
+        if (formData.dueTime) {
+          // Use provided date and time
+          finalDueDate = combineDateTime(formData.dueDate, formData.dueTime);
+        } else {
+          const defaultTime = calculateDefaultDueTime(formData.dueDate, organizationHours);
+          finalDueDate = combineDateTime(formData.dueDate, defaultTime);
+        }
+      }
+
       if (isEditMode) {
         const updateData: UpdateTaskData = {
           patientName: formData.patientName,
@@ -330,7 +383,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
           taskTypeId: formData.taskTypeId,
           assignedToId: isPersonalAccount ? (currentUserId || '') : formData.assignedToId,
           statusId: formData.statusId,
-          dueDate: formData.dueDate,
+          dueDate: finalDueDate || undefined,
           description: formData.description || undefined,
           taskTagIds: formData.taskTagIds.length > 0 ? formData.taskTagIds : undefined,
           fileUrls: formData.fileUrls.length > 0 ? formData.fileUrls : undefined
@@ -349,7 +402,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
           taskTypeId: formData.taskTypeId,
           assignedToId: isPersonalAccount ? (currentUserId || '') : formData.assignedToId,
           statusId: formData.statusId,
-          dueDate: formData.dueDate,
+          dueDate: finalDueDate || undefined,
           description: formData.description || undefined,
           taskTagIds: formData.taskTagIds.length > 0 ? formData.taskTagIds : undefined,
           fileUrls: formData.fileUrls.length > 0 ? formData.fileUrls : undefined
@@ -635,26 +688,69 @@ const TaskModal: React.FC<TaskModalProps> = ({
                       </div>
                     )}
 
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">
-                        Due Date
-                      </label>
-                      <div className="mt-1 relative">
-                        <input
-                          type="date"
-                          value={formData.dueDate}
-                          onChange={(e) => handleInputChange('dueDate', e.target.value)}
-                          disabled={!canEditField('dueDate')}
-                          className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
-                            errors.dueDate ? 'border-red-300' : 'border-gray-300'
-                          } ${!canEditField('dueDate') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
-                        />
-                        {errors.dueDate && (
-                          <div className="flex items-center mt-1 text-sm text-red-600">
-                            <AlertCircle className="w-4 h-4 mr-1" />
-                            {errors.dueDate}
-                          </div>
-                        )}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700">
+                          Due Date
+                        </label>
+                        <div className="mt-1 relative">
+                          <input
+                            type="date"
+                            value={formData.dueDate}
+                            onChange={(e) => {
+                              handleInputChange('dueDate', e.target.value);
+                              // Clear due time when date is cleared
+                              if (!e.target.value) {
+                                handleInputChange('dueTime', '');
+                              }
+                            }}
+                            disabled={!canEditField('dueDate')}
+                            className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
+                              errors.dueDate ? 'border-red-300' : 'border-gray-300'
+                            } ${!canEditField('dueDate') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                          />
+                          {errors.dueDate && (
+                            <div className="flex items-center mt-1 text-sm text-red-600">
+                              <AlertCircle className="w-4 h-4 mr-1" />
+                              {errors.dueDate}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700">
+                          Due Time
+                          <span className="text-xs text-gray-500 ml-1">
+                            (Optional)
+                          </span>
+                        </label>
+                        <div className="mt-1 relative">
+                          <input
+                            type="time"
+                            value={formData.dueTime}
+                            onChange={(e) => handleInputChange('dueTime', e.target.value)}
+                            disabled={!canEditField('dueTime') || !formData.dueDate}
+                            className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
+                              errors.dueTime ? 'border-red-300' : 'border-gray-300'
+                            } ${(!canEditField('dueTime') || !formData.dueDate) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                            placeholder="HH:MM"
+                          />
+                          {errors.dueTime && (
+                            <div className="flex items-center mt-1 text-sm text-red-600">
+                              <AlertCircle className="w-4 h-4 mr-1" />
+                              {errors.dueTime}
+                            </div>
+                          )}
+                          {formData.dueDate && !formData.dueTime && organizationHours.weekdayEndTime && (
+                            <div className="mt-1 text-xs text-gray-500">
+                              Will default to {isWeekend(new Date(formData.dueDate)) 
+                                ? organizationHours.weekendEndTime || '17:00' 
+                                : organizationHours.weekdayEndTime || '20:00'}
+                              {organizationHours.defaultDueTimeOffset ? ` minus ${organizationHours.defaultDueTimeOffset} minutes` : ''}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -718,39 +814,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                           : "Add detailed description, instructions, or observations for this task..."
                         }
                       />
-                      
-                      {!isEditMode && (
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleInputChange('description', 'Priority: High\nReason: ')}
-                            className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
-                          >
-                            🚨 Priority Task
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleInputChange('description', 'Follow-up required:\nNext steps: ')}
-                            className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
-                          >
-                            📋 Follow-up
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleInputChange('description', 'Lab results needed:\nSpecific tests: ')}
-                            className="px-2 py-1 text-xs bg-green-100 text-green-700 rounded hover:bg-green-200"
-                          >
-                            🧪 Lab Request
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleInputChange('description', 'Patient contacted:\nDiscussion: ')}
-                            className="px-2 py-1 text-xs bg-purple-100 text-purple-700 rounded hover:bg-purple-200"
-                          >
-                            📞 Patient Contact
-                          </button>
-                        </div>
-                      )}
+
                     </div>
                   </div>
 

@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Trash2,
-  Loader2
 } from 'lucide-react';
 import { Task } from '@/lib/api/types';
 import { TaskStatus } from '@/lib/api/services/taskmeta.service';
@@ -10,7 +9,6 @@ import TaskModal from './TaskModal';
 type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks';
 
 interface TaskModalsProps {
-  // Task Modal props
   isModalOpen: boolean;
   selectedTask: Task | null;
   activeTab: TabType;
@@ -21,14 +19,12 @@ interface TaskModalsProps {
   onModalClose: () => void;
   onModalSuccess: () => void;
   
-  // Status Dropdown props
   showStatusDropdown: string | null;
   dropdownPosition: { top: number; left: number } | null;
   tasks: Task[];
   getTaskSpecificStatuses: (task: Task) => TaskStatus[];
   onStatusSelect: (task: Task, statusId: string) => void;
   
-  // Delete Confirmation props
   showDeleteConfirm: string | null;
   onDeleteConfirm: (taskId: string) => void;
   onDeleteCancel: () => void;
@@ -55,7 +51,6 @@ const TaskModals: React.FC<TaskModalsProps> = ({
 }) => {
   return (
     <>
-      {/* Task Modal */}
       <TaskModal
         isOpen={isModalOpen}
         onClose={onModalClose}
@@ -68,7 +63,6 @@ const TaskModals: React.FC<TaskModalsProps> = ({
         initialTab={taskModalInitialTab}
       />
 
-      {/* Status Dropdown */}
       {showStatusDropdown && dropdownPosition && (() => {
         const currentTask = tasks.find(t => t.id === showStatusDropdown);
         const taskSpecificStatuses = currentTask ? getTaskSpecificStatuses(currentTask) : [];

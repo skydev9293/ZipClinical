@@ -19,6 +19,12 @@ interface SignupRequest {
   companyName: string;
   companyDescription?: string;
   accountType: 'organization' | 'personal';
+  weekdayStartTime?: string;
+  weekdayEndTime?: string;
+  weekendStartTime?: string;
+  weekendEndTime?: string;
+  timezone?: string;
+  defaultDueTimeOffset?: number;
 }
 
 interface SigninRequest {
@@ -69,7 +75,13 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
     lastName,
     companyName,
     companyDescription,
-    accountType
+    accountType,
+    weekdayStartTime,
+    weekdayEndTime,
+    weekendStartTime,
+    weekendEndTime,
+    timezone,
+    defaultDueTimeOffset
   } = req.body;
 
   const existingUser = await prisma.user.findUnique({
@@ -101,7 +113,13 @@ const signup = catchAsync(async (req: Request<{}, {}, SignupRequest>, res: Respo
       organization = await tx.organization.create({
         data: {
           name: companyName,
-          description: companyDescription
+          description: companyDescription,
+          weekdayStartTime,
+          weekdayEndTime,
+          weekendStartTime,
+          weekendEndTime,
+          timezone,
+          defaultDueTimeOffset
         }
       });
     }

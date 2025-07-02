@@ -157,6 +157,14 @@ model Organization {
   name        String
   description String?
   
+  // Office hours and time settings
+  weekdayStartTime    String?  // "09:00" format (24-hour)
+  weekdayEndTime      String?  // "20:00" format (24-hour)  
+  weekendStartTime    String?  // "09:00" format (24-hour)
+  weekendEndTime      String?  // "17:00" format (24-hour)
+  timezone            String?  // "America/New_York" format
+  defaultDueTimeOffset Int?    @default(0) // Minutes before end time for default due time
+  
   isActive    Boolean  @default(true)
   
   createdAt   DateTime @default(now())

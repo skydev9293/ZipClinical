@@ -1,5 +1,8 @@
-we cannot have two different areas for attachments. all attachments whether by comments or when creating the task, need to show up in one centralized location
+For the ZipTasks interface, tasks can have an optional due date, and the default due time will align with the office's end-of-day hours. For example, if an office, like MedCove, closes at 8 PM on weekdays, the default due time will be 8 PM, and on weekends, if the office closes at 5 PM, the default due time will be 5 PM. Users can adjust the due time if needed, but it's not required. Status bar forTasks will turn yellow within four hours of their due time and red if not completed by that due time. Once a task is completed, it will turn green, have a strikethrough, and remain visible until midnight of that day. After which the completed task goes into the history where all completed and deleted tasks go for administrative review
 
-im thinking maybe description can show up as the first “comment” too so that when someone clicks the comments, everything that was free typed by users can be see with time stamps
 
-I don’t want users jumping  all over the place to find files , comments / free type
+[4:37 pm, 2/7/2025] Welcome: So all tasks correlate with business hours?
+[4:41 pm, 2/7/2025] +1 (626) 253-0579: Not necessarily. Only if a due date is inputted.
+[4:41 pm, 2/7/2025] +1 (626) 253-0579: That’s why due dates are optional
+[4:42 pm, 2/7/2025] +1 (626) 253-0579: Some do not need a hard due date
+[4:42 pm, 2/7/2025] +1 (626) 253-0579: Thank you for seeking clarification

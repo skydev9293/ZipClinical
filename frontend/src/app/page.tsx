@@ -15,6 +15,12 @@ export default function Home() {
   const [companyName, setCompanyName] = useState('')
   const [companyDescription, setCompanyDescription] = useState('')
   const [password, setPassword] = useState('')
+  const [weekdayStartTime, setWeekdayStartTime] = useState('09:00')
+  const [weekdayEndTime, setWeekdayEndTime] = useState('17:00')
+  const [weekendStartTime, setWeekendStartTime] = useState('09:00')
+  const [weekendEndTime, setWeekendEndTime] = useState('17:00')
+  const [timezone, setTimezone] = useState('America/New_York')
+  const [defaultDueTimeOffset, setDefaultDueTimeOffset] = useState(0)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -38,6 +44,12 @@ export default function Home() {
     setCompanyName('')
     setCompanyDescription('')
     setPassword('')
+    setWeekdayStartTime('09:00')
+    setWeekdayEndTime('17:00')
+    setWeekendStartTime('09:00')
+    setWeekendEndTime('17:00')
+    setTimezone('America/New_York')
+    setDefaultDueTimeOffset(0)
     setAccountType('personal')
   }
 
@@ -76,7 +88,15 @@ export default function Home() {
           password,
           companyName: accountType === 'organization' ? companyName : `${firstName} ${lastName}`,
           companyDescription: accountType === 'organization' ? companyDescription : undefined,
-          accountType
+          accountType,
+          ...(accountType === 'organization' && {
+            weekdayStartTime,
+            weekdayEndTime,
+            weekendStartTime,
+            weekendEndTime,
+            timezone,
+            defaultDueTimeOffset
+          })
         }
 
         await authService.signUp(signUpData)
@@ -375,6 +395,84 @@ export default function Home() {
                           className="w-full px-3 sm:px-5 py-3 sm:py-4 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-base sm:text-lg"
                           placeholder="WebSite URL"
                         />
+                      </div>
+                    )}
+                    {accountType === 'organization' && (
+                      <div className="border-t border-white/20 pt-4">
+                        <label className="block text-white/80 text-sm font-medium mb-3">Office Hours Configuration</label>
+                        
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-4">
+                          <div>
+                            <label className="block text-white/60 text-xs font-medium mb-2">Weekday Start Time</label>
+                            <input
+                              type="time"
+                              value={weekdayStartTime}
+                              onChange={(e) => setWeekdayStartTime(e.target.value)}
+                              className="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-white/60 text-xs font-medium mb-2">Weekday End Time</label>
+                            <input
+                              type="time"
+                              value={weekdayEndTime}
+                              onChange={(e) => setWeekdayEndTime(e.target.value)}
+                              className="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-white/60 text-xs font-medium mb-2">Weekend Start Time</label>
+                            <input
+                              type="time"
+                              value={weekendStartTime}
+                              onChange={(e) => setWeekendStartTime(e.target.value)}
+                              className="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-white/60 text-xs font-medium mb-2">Weekend End Time</label>
+                            <input
+                              type="time"
+                              value={weekendEndTime}
+                              onChange={(e) => setWeekendEndTime(e.target.value)}
+                              className="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-sm"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                          <div>
+                            <label className="block text-white/60 text-xs font-medium mb-2">Timezone</label>
+                            <select
+                              value={timezone}
+                              onChange={(e) => setTimezone(e.target.value)}
+                              className="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-sm"
+                            >
+                              <option value="America/New_York" className="bg-gray-800">Eastern Time (ET)</option>
+                              <option value="America/Chicago" className="bg-gray-800">Central Time (CT)</option>
+                              <option value="America/Denver" className="bg-gray-800">Mountain Time (MT)</option>
+                              <option value="America/Los_Angeles" className="bg-gray-800">Pacific Time (PT)</option>
+                              <option value="America/Anchorage" className="bg-gray-800">Alaska Time (AKT)</option>
+                              <option value="Pacific/Honolulu" className="bg-gray-800">Hawaii Time (HST)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-white/60 text-xs font-medium mb-2">Due Time Offset (minutes)</label>
+                            <input
+                              type="number"
+                              min="0"
+                              max="480"
+                              value={defaultDueTimeOffset}
+                              onChange={(e) => setDefaultDueTimeOffset(parseInt(e.target.value) || 0)}
+                              className="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-transparent backdrop-blur-sm text-sm"
+                              placeholder="0"
+                            />
+                          </div>
+                        </div>
+                        
+                        <p className="text-white/50 text-xs mt-2">
+                          Configure your office hours for task due time calculations. Tasks will be due at closing time minus the offset.
+                        </p>
                       </div>
                     )}
                   </>

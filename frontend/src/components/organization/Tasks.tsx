@@ -91,7 +91,6 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
         const createdAt = formatDate(task.createdAt).toLowerCase();
         const dueDate = task.dueDate ? formatDate(task.dueDate).toLowerCase() : '';
         
-        // Search in both task files and comment files
         const taskFileNames = task.fileUrls ? task.fileUrls.map(url => 
           url.split('/').pop()?.toLowerCase() || ''
         ).join(' ') : '';

@@ -12,6 +12,12 @@ interface CreateOrganizationRequest {
   name: string;
   description?: string;
   isActive?: boolean;
+  weekdayStartTime?: string;
+  weekdayEndTime?: string;
+  weekendStartTime?: string;
+  weekendEndTime?: string;
+  timezone?: string;
+  defaultDueTimeOffset?: number;
 }
 
 interface UpdateOrganizationRequest extends CreateOrganizationRequest {
@@ -27,6 +33,12 @@ const getOrganizationProfile = catchAsync(async (req: Request, res: Response): P
       id: true,
       name: true,
       description: true,
+      weekdayStartTime: true,
+      weekdayEndTime: true,
+      weekendStartTime: true,
+      weekendEndTime: true,
+      timezone: true,
+      defaultDueTimeOffset: true,
       isActive: true,
       createdAt: true,
     }
@@ -102,7 +114,13 @@ const createOrganization = catchAsync(async (req: Request<{}, {}, CreateOrganiza
   const {
     name,
     description,
-    isActive = true
+    isActive = true,
+    weekdayStartTime,
+    weekdayEndTime,
+    weekendStartTime,
+    weekendEndTime,
+    timezone,
+    defaultDueTimeOffset
   } = req.body;
 
 
@@ -110,7 +128,13 @@ const createOrganization = catchAsync(async (req: Request<{}, {}, CreateOrganiza
     data: {
       name,
       description,
-      isActive
+      isActive,
+      weekdayStartTime,
+      weekdayEndTime,
+      weekendStartTime,
+      weekendEndTime,
+      timezone,
+      defaultDueTimeOffset
     },
     include: {
       _count: {
@@ -401,7 +425,16 @@ const getOrganizationRoles = catchAsync(async (req: Request, res: Response): Pro
 });
 
 const updateOrganizationProfile = catchAsync(async (req: Request, res: Response): Promise<void> => {
-  const { name, description } = req.body;
+  const { 
+    name, 
+    description, 
+    weekdayStartTime,
+    weekdayEndTime,
+    weekendStartTime,
+    weekendEndTime,
+    timezone,
+    defaultDueTimeOffset
+  } = req.body;
   const { organizationId, roleName } = req.user!;
 
   // Only organization owners can update profile
@@ -413,12 +446,24 @@ const updateOrganizationProfile = catchAsync(async (req: Request, res: Response)
     where: { id: organizationId },
     data: {
       ...(name && { name }),
-      ...(description !== undefined && { description })
+      ...(description !== undefined && { description }),
+      ...(weekdayStartTime !== undefined && { weekdayStartTime }),
+      ...(weekdayEndTime !== undefined && { weekdayEndTime }),
+      ...(weekendStartTime !== undefined && { weekendStartTime }),
+      ...(weekendEndTime !== undefined && { weekendEndTime }),
+      ...(timezone !== undefined && { timezone }),
+      ...(defaultDueTimeOffset !== undefined && { defaultDueTimeOffset })
     },
     select: {
       id: true,
       name: true,
       description: true,
+      weekdayStartTime: true,
+      weekdayEndTime: true,
+      weekendStartTime: true,
+      weekendEndTime: true,
+      timezone: true,
+      defaultDueTimeOffset: true,
       isActive: true,
       createdAt: true,
       updatedAt: true

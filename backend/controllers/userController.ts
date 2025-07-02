@@ -174,7 +174,16 @@ const changePassword = catchAsync(async (req: Request<{}, {}, ChangePasswordRequ
 });
 
 const transferToOrganization = catchAsync(async (req: Request, res: Response): Promise<void> => {
-  const { companyName, companyDescription } = req.body;
+  const { 
+    companyName, 
+    companyDescription,
+    weekdayStartTime,
+    weekdayEndTime,
+    weekendStartTime,
+    weekendEndTime,
+    timezone,
+    defaultDueTimeOffset
+  } = req.body;
   const userId = req.user!.userId;
 
   if (!companyName) {
@@ -211,7 +220,13 @@ const transferToOrganization = catchAsync(async (req: Request, res: Response): P
     const organization = await tx.organization.create({
       data: {
         name: companyName,
-        description: companyDescription || ''
+        description: companyDescription || '',
+        weekdayStartTime,
+        weekdayEndTime,
+        weekendStartTime,
+        weekendEndTime,
+        timezone,
+        defaultDueTimeOffset
       }
     });
 

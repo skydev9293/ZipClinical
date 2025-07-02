@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { userService, UpdateProfileData } from '@/lib/api/services';
 import { authService } from '@/lib/api/services/auth.service';
+import { organizationService } from '@/lib/api/services/organization.service';
 import { ApiError } from '@/lib/api/types';
 import { useNotification } from '../NotificationContainer';
 
@@ -26,10 +27,12 @@ const Profile: React.FC<ProfileProps> = ({ onBack }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [isUpdatingOrganization, setIsUpdatingOrganization] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showTimeSettingsForm, setShowTimeSettingsForm] = useState(false);
 
   const [profile, setProfile] = useState({
     firstName: '',
@@ -45,7 +48,22 @@ const Profile: React.FC<ProfileProps> = ({ onBack }) => {
 
   const [transferForm, setTransferForm] = useState({
     companyName: '',
-    companyDescription: ''
+    companyDescription: '',
+    weekdayStartTime: '09:00',
+    weekdayEndTime: '17:00',
+    weekendStartTime: '09:00',
+    weekendEndTime: '17:00',
+    timezone: 'America/New_York',
+    defaultDueTimeOffset: 0
+  });
+
+  const [organizationSettings, setOrganizationSettings] = useState({
+    weekdayStartTime: '',
+    weekdayEndTime: '',
+    weekendStartTime: '',
+    weekendEndTime: '',
+    timezone: '',
+    defaultDueTimeOffset: 0
   });
 
   const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
@@ -54,6 +72,9 @@ const Profile: React.FC<ProfileProps> = ({ onBack }) => {
 
   useEffect(() => {
     loadProfile();
+    if (!isPersonalAccount) {
+      loadOrganizationSettings();
+    }
   }, []);
 
   const loadProfile = async () => {
@@ -84,6 +105,29 @@ const Profile: React.FC<ProfileProps> = ({ onBack }) => {
       }
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const loadOrganizationSettings = async () => {
+    try {
+      const orgData = await organizationService.getOrganizationProfile();
+      setOrganizationSettings({
+        weekdayStartTime: orgData.weekdayStartTime || '',
+        weekdayEndTime: orgData.weekdayEndTime || '',
+        weekendStartTime: orgData.weekendStartTime || '',
+        weekendEndTime: orgData.weekendEndTime || '',
+        timezone: orgData.timezone || '',
+        defaultDueTimeOffset: orgData.defaultDueTimeOffset || 0
+      });
+    } catch (error) {
+      console.error('Error loading organization settings:', error);
+      if (error instanceof ApiError) {
+        addNotification({
+          type: 'error',
+          title: 'Failed to load organization settings',
+          message: error.message
+        });
+      }
     }
   };
 
@@ -180,6 +224,46 @@ const Profile: React.FC<ProfileProps> = ({ onBack }) => {
     }
   };
 
+  const handleOrganizationSettingsUpdate = async () => {
+    setIsUpdatingOrganization(true);
+    try {
+      await organizationService.updateOrganizationProfile({
+        name: '', // We're not updating name here
+        weekdayStartTime: organizationSettings.weekdayStartTime,
+        weekdayEndTime: organizationSettings.weekdayEndTime,
+        weekendStartTime: organizationSettings.weekendStartTime,
+        weekendEndTime: organizationSettings.weekendEndTime,
+        timezone: organizationSettings.timezone,
+        defaultDueTimeOffset: organizationSettings.defaultDueTimeOffset
+      });
+      
+      setShowTimeSettingsForm(false);
+      
+      addNotification({
+        type: 'success',
+        title: 'Success',
+        message: 'Organization time settings updated successfully'
+      });
+    } catch (error) {
+      console.error('Error updating organization settings:', error);
+      if (error instanceof ApiError) {
+        addNotification({
+          type: 'error',
+          title: 'Error updating settings',
+          message: error.message
+        });
+      } else {
+        addNotification({
+          type: 'error',
+          title: 'Error',
+          message: 'Failed to update organization settings'
+        });
+      }
+    } finally {
+      setIsUpdatingOrganization(false);
+    }
+  };
+
   const handleTransferToOrganization = async () => {
     if (!transferForm.companyName.trim()) {
       addNotification({
@@ -193,7 +277,15 @@ const Profile: React.FC<ProfileProps> = ({ onBack }) => {
     try {
       const updatedUser = await userService.transferToOrganization(
         transferForm.companyName,
-        transferForm.companyDescription
+        transferForm.companyDescription,
+        {
+          weekdayStartTime: transferForm.weekdayStartTime,
+          weekdayEndTime: transferForm.weekdayEndTime,
+          weekendStartTime: transferForm.weekendStartTime,
+          weekendEndTime: transferForm.weekendEndTime,
+          timezone: transferForm.timezone,
+          defaultDueTimeOffset: transferForm.defaultDueTimeOffset
+        }
       );
 
       // Force page reload to update the UI with new organization status
@@ -227,7 +319,13 @@ const Profile: React.FC<ProfileProps> = ({ onBack }) => {
       setShowTransferModal(false);
       setTransferForm({
         companyName: '',
-        companyDescription: ''
+        companyDescription: '',
+        weekdayStartTime: '09:00',
+        weekdayEndTime: '17:00',
+        weekendStartTime: '09:00',
+        weekendEndTime: '17:00',
+        timezone: 'America/New_York',
+        defaultDueTimeOffset: 0
       });
     }
   };
@@ -421,6 +519,157 @@ const Profile: React.FC<ProfileProps> = ({ onBack }) => {
             )}
           </div>
 
+          {!isPersonalAccount && (
+            <div className="border-t border-gray-200 pt-6">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h3 className="text-lg font-medium text-gray-900">Organization Time Settings</h3>
+                  <p className="text-sm text-gray-500">Configure office hours and default due times for tasks</p>
+                </div>
+                <button
+                  onClick={() => setShowTimeSettingsForm(!showTimeSettingsForm)}
+                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center space-x-2"
+                >
+                  <Building className="w-4 h-4" />
+                  <span>Manage Time Settings</span>
+                </button>
+              </div>
+
+              {showTimeSettingsForm && (
+                <div className="bg-gray-50 rounded-lg p-4 space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Weekday Start Time
+                      </label>
+                      <input
+                        type="time"
+                        value={organizationSettings.weekdayStartTime}
+                        onChange={(e) => setOrganizationSettings({ 
+                          ...organizationSettings, 
+                          weekdayStartTime: e.target.value 
+                        })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Weekday End Time
+                      </label>
+                      <input
+                        type="time"
+                        value={organizationSettings.weekdayEndTime}
+                        onChange={(e) => setOrganizationSettings({ 
+                          ...organizationSettings, 
+                          weekdayEndTime: e.target.value 
+                        })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Weekend Start Time
+                      </label>
+                      <input
+                        type="time"
+                        value={organizationSettings.weekendStartTime}
+                        onChange={(e) => setOrganizationSettings({ 
+                          ...organizationSettings, 
+                          weekendStartTime: e.target.value 
+                        })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Weekend End Time
+                      </label>
+                      <input
+                        type="time"
+                        value={organizationSettings.weekendEndTime}
+                        onChange={(e) => setOrganizationSettings({ 
+                          ...organizationSettings, 
+                          weekendEndTime: e.target.value 
+                        })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Timezone
+                      </label>
+                      <select
+                        value={organizationSettings.timezone}
+                        onChange={(e) => setOrganizationSettings({ 
+                          ...organizationSettings, 
+                          timezone: e.target.value 
+                        })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      >
+                        <option value="">Select Timezone</option>
+                        <option value="America/New_York">Eastern Time (ET)</option>
+                        <option value="America/Chicago">Central Time (CT)</option>
+                        <option value="America/Denver">Mountain Time (MT)</option>
+                        <option value="America/Los_Angeles">Pacific Time (PT)</option>
+                        <option value="America/Anchorage">Alaska Time (AKT)</option>
+                        <option value="Pacific/Honolulu">Hawaii Time (HST)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Default Due Time Offset (minutes before end time)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="480"
+                        value={organizationSettings.defaultDueTimeOffset}
+                        onChange={(e) => setOrganizationSettings({ 
+                          ...organizationSettings, 
+                          defaultDueTimeOffset: parseInt(e.target.value) || 0
+                        })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        placeholder="0"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">
+                        Tasks will be due this many minutes before office closing time
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex space-x-3">
+                    <button
+                      onClick={handleOrganizationSettingsUpdate}
+                      disabled={isUpdatingOrganization}
+                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+                    >
+                      {isUpdatingOrganization ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Save className="w-4 h-4" />
+                      )}
+                      <span>{isUpdatingOrganization ? 'Saving...' : 'Save Settings'}</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowTimeSettingsForm(false);
+                        loadOrganizationSettings(); // Reset to original values
+                      }}
+                      className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {isPersonalAccount && (
             <div className="border-t border-gray-200 pt-6">
               <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg p-6">
@@ -454,7 +703,7 @@ const Profile: React.FC<ProfileProps> = ({ onBack }) => {
 
       {showTransferModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+          <div className="bg-white rounded-lg p-6 w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">
               Upgrade to Organization Account
             </h3>
@@ -485,6 +734,95 @@ const Profile: React.FC<ProfileProps> = ({ onBack }) => {
                   placeholder="Briefly describe your company (optional)"
                 />
               </div>
+
+              <div className="border-t border-gray-200 pt-4">
+                <h4 className="text-md font-medium text-gray-900 mb-3">Office Hours Configuration</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Weekday Start Time *
+                    </label>
+                    <input
+                      type="time"
+                      value={transferForm.weekdayStartTime}
+                      onChange={(e) => setTransferForm({ ...transferForm, weekdayStartTime: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Weekday End Time *
+                    </label>
+                    <input
+                      type="time"
+                      value={transferForm.weekdayEndTime}
+                      onChange={(e) => setTransferForm({ ...transferForm, weekdayEndTime: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Weekend Start Time *
+                    </label>
+                    <input
+                      type="time"
+                      value={transferForm.weekendStartTime}
+                      onChange={(e) => setTransferForm({ ...transferForm, weekendStartTime: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Weekend End Time *
+                    </label>
+                    <input
+                      type="time"
+                      value={transferForm.weekendEndTime}
+                      onChange={(e) => setTransferForm({ ...transferForm, weekendEndTime: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Timezone *
+                    </label>
+                    <select
+                      value={transferForm.timezone}
+                      onChange={(e) => setTransferForm({ ...transferForm, timezone: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    >
+                      <option value="America/New_York">Eastern Time (ET)</option>
+                      <option value="America/Chicago">Central Time (CT)</option>
+                      <option value="America/Denver">Mountain Time (MT)</option>
+                      <option value="America/Los_Angeles">Pacific Time (PT)</option>
+                      <option value="America/Anchorage">Alaska Time (AKT)</option>
+                      <option value="Pacific/Honolulu">Hawaii Time (HST)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Default Due Time Offset (minutes)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="480"
+                      value={transferForm.defaultDueTimeOffset}
+                      onChange={(e) => setTransferForm({ ...transferForm, defaultDueTimeOffset: parseInt(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      placeholder="0"
+                    />
+                    <p className="text-xs text-gray-500 mt-1">
+                      Tasks will be due this many minutes before office closing time
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div className="flex space-x-3 mt-6">
@@ -497,7 +835,16 @@ const Profile: React.FC<ProfileProps> = ({ onBack }) => {
               <button
                 onClick={() => {
                   setShowTransferModal(false);
-                  setTransferForm({ companyName: '', companyDescription: '' });
+                  setTransferForm({ 
+                    companyName: '', 
+                    companyDescription: '',
+                    weekdayStartTime: '09:00',
+                    weekdayEndTime: '17:00',
+                    weekendStartTime: '09:00',
+                    weekendEndTime: '17:00',
+                    timezone: 'America/New_York',
+                    defaultDueTimeOffset: 0
+                  });
                 }}
                 className="flex-1 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
               >

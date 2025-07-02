@@ -49,10 +49,22 @@ export class UserService {
     await apiClient.delete(`/auth/team/members/${memberId}`)
   }
 
-  async transferToOrganization(companyName: string, companyDescription?: string): Promise<User> {
+  async transferToOrganization(
+    companyName: string, 
+    companyDescription?: string,
+    timeSettings?: {
+      weekdayStartTime?: string
+      weekdayEndTime?: string
+      weekendStartTime?: string
+      weekendEndTime?: string
+      timezone?: string
+      defaultDueTimeOffset?: number
+    }
+  ): Promise<User> {
     const response = await apiClient.post<{ user: User, organization: any }>('/users/transfer-to-organization', { 
       companyName, 
-      companyDescription 
+      companyDescription,
+      ...timeSettings
     })
     
     if (typeof window !== 'undefined') {

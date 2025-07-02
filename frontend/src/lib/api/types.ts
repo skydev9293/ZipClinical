@@ -82,6 +82,12 @@ export interface SignUpData {
   companyName: string
   companyDescription?: string
   accountType: 'organization' | 'personal'
+  weekdayStartTime?: string
+  weekdayEndTime?: string
+  weekendStartTime?: string
+  weekendEndTime?: string
+  timezone?: string
+  defaultDueTimeOffset?: number
 }
 
 export interface SignInData {

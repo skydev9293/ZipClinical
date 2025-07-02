@@ -73,6 +73,12 @@ export interface UpdateOrganizationData {
   id: string
   name: string
   description?: string
+  weekdayStartTime?: string
+  weekdayEndTime?: string
+  weekendStartTime?: string
+  weekendEndTime?: string
+  timezone?: string
+  defaultDueTimeOffset?: number
   isActive?: boolean
 }
 
@@ -94,6 +100,12 @@ export interface OrganizationProfile {
   id: string
   name: string
   description?: string
+  weekdayStartTime?: string
+  weekdayEndTime?: string
+  weekendStartTime?: string
+  weekendEndTime?: string
+  timezone?: string
+  defaultDueTimeOffset?: number
   isActive: boolean
   createdAt: string
   updatedAt: string

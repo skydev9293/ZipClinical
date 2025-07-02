@@ -24,6 +24,7 @@ interface TaskTableProps {
   itemsPerPage: number;
   updatingStatus: string | null;
   showStatusDropdown: string | null;
+  isPersonalAccount: boolean;
   canEditTask: (task: Task) => boolean;
   canDeleteTask: (task: Task) => boolean;
   showAssignToSelfButton: (task: Task) => boolean;
@@ -60,7 +61,8 @@ const TaskTable: React.FC<TaskTableProps> = ({
   formatDate,
   hexToRgba,
   getFileIcon,
-  handleFileDownload
+  handleFileDownload,
+  isPersonalAccount
 }) => {
   const isTaskCompleted = (task: Task) => {
     return task.status?.name?.toLowerCase().includes('completed') ||
@@ -162,12 +164,13 @@ const TaskTable: React.FC<TaskTableProps> = ({
               <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '12%'}}>
                 Patient
               </th>
-              <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '8%'}}>
+              {!isPersonalAccount && (<><th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '8%'}}>
                 Author
               </th>
               <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '8%'}}>
                 Assignee
-              </th>
+              </th></>)}
+              
               <th className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{width: '8%'}}>
                 Due
               </th>
@@ -240,6 +243,8 @@ const TaskTable: React.FC<TaskTableProps> = ({
                         </div>
                       </div>
                     </td>
+                    {!isPersonalAccount && (
+                      <>
                     <td className={`px-2 py-3 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
                       {formatNameAsInitialLastname(task.assignedBy?.firstName, task.assignedBy?.lastName, 10)}
                     </td>
@@ -249,6 +254,8 @@ const TaskTable: React.FC<TaskTableProps> = ({
                         'Unassigned'
                       }
                     </td>
+                    </>
+                    )}
                     <td className={`px-2 py-3 whitespace-nowrap text-sm text-gray-900 ${isCompleted ? 'line-through' : ''}`}>
                       <div className="flex items-center text-xs">
                         <Clock className="h-3 w-3 text-gray-400 mr-1" />

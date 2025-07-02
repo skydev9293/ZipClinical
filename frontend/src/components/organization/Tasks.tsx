@@ -621,6 +621,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
               hexToRgba={hexToRgba}
               getFileIcon={getFileIcon}
               handleFileDownload={handleFileDownload}
+              isPersonalAccount={isPersonalAccount}
             />
           </div>
         </div>
@@ -719,6 +720,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
             hexToRgba={hexToRgba}
             getFileIcon={getFileIcon}
             handleFileDownload={handleFileDownload}
+            isPersonalAccount={isPersonalAccount}
           />
         </div>
       </div>

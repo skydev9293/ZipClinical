@@ -111,12 +111,13 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   };
 
   const isTaskCompleted = (task: Task) => {
-    return task.status?.name?.toLowerCase().includes('completed') || 
-           task.status?.name?.toLowerCase().includes('done') ||
-           task.status?.name?.toLowerCase().includes('finished');
+    return task.status?.name?.toLowerCase().includes('done') || 
+           task.status?.name?.toLowerCase().includes('results given') ||
+           task.status?.name?.toLowerCase().includes('closed');
   };
   
   const shouldHideCompletedTask = (task: Task) => {
+    console.log('isTaskCompleted', isTaskCompleted(task));
     if (!isTaskCompleted(task)) return false;
     
     const now = new Date();
@@ -126,6 +127,13 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
     
     return taskUpdated < midnight;
   };
+
+  useEffect(() => {
+    const tab = window.localStorage.getItem('taskTab');
+    if (tab) {
+      setActiveTab(tab as TabType);
+    }
+  }, []);
 
   useEffect(() => {
     const delayedSearch = setTimeout(() => {
@@ -344,6 +352,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   };
 
   const handleTabChange = (tab: TabType) => {
+    window.localStorage.setItem('taskTab', tab);
     setActiveTab(tab);
   };
 
@@ -525,7 +534,6 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   if (isDashboard) {
     return (
       <div className="flex-1 bg-gradient-to-br from-slate-50 to-blue-50 overflow-hidden">
-        {/* Header */}
         <div className="bg-white border-b border-slate-200 px-8 py-4 shadow-sm">
           <div className="flex items-center justify-between">
             <div>

@@ -6,11 +6,6 @@ import {
   Loader2,
   ChevronLeft,
   ChevronRight,
-  FileText,
-  FileSpreadsheet,
-  ImageIcon,
-  File,
-  Paperclip,
   CheckCircle2,
   ChevronDown
 } from 'lucide-react';
@@ -101,7 +96,7 @@ const TaskTable: React.FC<TaskTableProps> = ({
     if (truncated !== fullName) {
       return (
         <Tooltip content={fullName}>
-          <span className="cursor-help">
+          <span>
             {truncated}
           </span>
         </Tooltip>
@@ -110,7 +105,6 @@ const TaskTable: React.FC<TaskTableProps> = ({
     return fullName;
   };
 
-  // Format due date according to util.text requirements: Jul 1, 2025 format
   const formatDueDate = (dateString?: string | null) => {
     if (!dateString) {
       return {
@@ -144,7 +138,7 @@ const TaskTable: React.FC<TaskTableProps> = ({
     if (truncated !== fullFormatted) {
       return (
         <Tooltip content={`${firstName || ''} ${lastName || ''}`.trim()}>
-          <span className="cursor-help">
+          <span>
             {truncated}
           </span>
         </Tooltip>
@@ -222,7 +216,7 @@ const TaskTable: React.FC<TaskTableProps> = ({
                     <td className="px-2 py-3 whitespace-nowrap">
                       <Tooltip content={task.taskType?.name || 'Unknown'}>
                         <span
-                          className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium cursor-help ${isCompleted ? 'line-through' : ''}`}
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium ${isCompleted ? 'line-through' : ''}`}
                           style={{
                             backgroundColor: task.taskType?.color ? hexToRgba(task.taskType.color, 0.15) : hexToRgba('#6B7280', 0.15),
                             color: task.taskType?.color || '#6B7280'
@@ -238,7 +232,7 @@ const TaskTable: React.FC<TaskTableProps> = ({
                           {createNameDisplay(patientName, 16)}
                           {task.patientDob && (
                             <Tooltip content={`Birthday: ${formatDate(task.patientDob)}`}>
-                              <span className="cursor-help">
+                              <span>
                                 <img src="/birth.png" alt="DOB" className="w-3 h-3 object-contain" />
                               </span>
                             </Tooltip>
@@ -262,7 +256,7 @@ const TaskTable: React.FC<TaskTableProps> = ({
                           const dueDateInfo = formatDueDate(task.dueDate);
                           return dueDateInfo.tooltip ? (
                             <Tooltip content={dueDateInfo.tooltip}>
-                              <span className="cursor-help">{dueDateInfo.display}</span>
+                              <span>{dueDateInfo.display}</span>
                             </Tooltip>
                           ) : (
                             dueDateInfo.display
@@ -295,7 +289,7 @@ const TaskTable: React.FC<TaskTableProps> = ({
                       {description ? (
                         <Tooltip content={description}>
                           <div 
-                            className="truncate cursor-help" 
+                            className="truncate" 
                             style={{maxWidth: '300px'}}
                           >
                             {truncateText(description, 40)}
@@ -319,7 +313,6 @@ const TaskTable: React.FC<TaskTableProps> = ({
                           </Tooltip>
                         )}
 
-                        {/* Delete Action */}
                         {canDeleteTask(task) && (
                           <Tooltip content="Delete Task">
                             <button
@@ -331,7 +324,6 @@ const TaskTable: React.FC<TaskTableProps> = ({
                           </Tooltip>
                         )}
 
-                        {/* PDF/File Icons if attached */}
                         {hasFiles && (
                           <div className="flex items-center space-x-1">
                             {task.fileUrls!.slice(0, 3).map((url, index) => (
@@ -346,7 +338,7 @@ const TaskTable: React.FC<TaskTableProps> = ({
                             ))}
                             {task.fileUrls!.length > 3 && (
                               <Tooltip content={`${task.fileUrls!.length - 3} more files`}>
-                                <span className="text-xs text-gray-500 cursor-help">
+                                <span className="text-xs text-gray-500">
                                   +{task.fileUrls!.length - 3}
                                 </span>
                               </Tooltip>
@@ -354,7 +346,6 @@ const TaskTable: React.FC<TaskTableProps> = ({
                           </div>
                         )}
 
-                        {/* Comments/Notes indicator */}
                         {(task.description || task.note || (task._count && task._count.comments > 0)) && (
                           <Tooltip content="View Comments/Notes">
                             <button

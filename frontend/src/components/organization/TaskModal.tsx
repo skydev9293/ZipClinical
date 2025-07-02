@@ -708,7 +708,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         Task Description
                       </label>
                       <span className="text-xs text-gray-500">
-                        {formData.description.length}/55
+                        {formData.description.length}/80
                       </span>
                     </div>
                     
@@ -717,7 +717,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         value={formData.description}
                         onChange={(e) => handleInputChange('description', e.target.value)}
                         disabled={!canEditField('description')}
-                        maxLength={55}
+                        maxLength={80}
                         rows={4}
                         className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 resize-none ${
                           !canEditField('description') ? 'bg-gray-50 cursor-not-allowed' : 'bg-white'

@@ -3,7 +3,8 @@ import {
   Paperclip,
   X,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  Eye
 } from 'lucide-react';
 
 interface CompactFileUploadProps {
@@ -38,7 +39,49 @@ const CompactFileUpload: React.FC<CompactFileUploadProps> = ({
 
   const handleFileSelect = () => {
     if (disabled || isUploading) return;
-    fileInputRef.current?.click();
+    
+    // Add a small delay to prevent conflicts with other file choosers
+    setTimeout(() => {
+      try {
+        fileInputRef.current?.click();
+      } catch (error) {
+        console.error('Error opening file chooser:', error);
+        onNotification({
+          type: 'error',
+          title: 'File Chooser Error',
+          message: 'Unable to open file chooser. Please try again.'
+        });
+      }
+    }, 100);
+  };
+
+  const handleFileView = (fileUrl: string) => {
+    // Prevent window.open when file operations are active
+    if (isUploading) {
+      onNotification({
+        type: 'warning',
+        title: 'File Upload in Progress',
+        message: 'Please wait for the current upload to complete before viewing files.'
+      });
+      return;
+    }
+    
+    try {
+      window.open(fileUrl, '_blank');
+    } catch (error) {
+      console.error('Error opening file:', error);
+      onNotification({
+        type: 'error',
+        title: 'Cannot Open File',
+        message: 'Unable to open the file. Please try again.'
+      });
+      // Fallback: try to navigate to the file directly
+      try {
+        window.location.href = fileUrl;
+      } catch (fallbackError) {
+        console.error('Fallback navigation failed:', fallbackError);
+      }
+    }
   };
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -88,12 +131,25 @@ const CompactFileUpload: React.FC<CompactFileUploadProps> = ({
       setIsUploading(false);
       // Reset input
       if (fileInputRef.current) {
-        fileInputRef.current.value = '';
+        try {
+          fileInputRef.current.value = '';
+        } catch (error) {
+          console.error('Error resetting file input:', error);
+        }
       }
     }
   };
 
   const handleRemoveFile = async (fileUrl: string, index: number) => {
+    if (isUploading) {
+      onNotification({
+        type: 'warning',
+        title: 'Upload in Progress',
+        message: 'Please wait for the current upload to complete before removing files.'
+      });
+      return;
+    }
+
     try {
       if (deleteFunction) {
         await deleteFunction(fileUrl);
@@ -144,15 +200,15 @@ const CompactFileUpload: React.FC<CompactFileUploadProps> = ({
       <button
         type="button"
         onClick={handleFileSelect}
-        disabled={disabled || isUploading}
+        disabled={disabled || isUploading || Boolean(maxFiles && currentFiles.length >= maxFiles)}
         className={`
           p-2 rounded-lg border transition-colors
-          ${disabled || isUploading || (maxFiles && currentFiles.length >= maxFiles)
+          ${disabled || isUploading || Boolean(maxFiles && currentFiles.length >= maxFiles)
             ? 'border-gray-200 text-gray-300 cursor-not-allowed'
             : 'border-gray-300 text-gray-500 hover:border-gray-400 hover:text-gray-700 hover:bg-gray-50'
           }
         `}
-        title="Attach file"
+        title={isUploading ? "Upload in progress..." : "Attach file"}
       >
         {isUploading ? (
           <Loader2 className="w-4 h-4 animate-spin" />
@@ -168,17 +224,30 @@ const CompactFileUpload: React.FC<CompactFileUploadProps> = ({
             return (
               <div
                 key={index}
-                className="inline-flex items-center px-2 py-1 bg-blue-50 border border-blue-200 rounded-md text-xs"
+                className="inline-flex items-center px-2 py-1 bg-blue-50 border border-blue-200 rounded-md text-xs gap-1"
               >
-                <span className="text-blue-800 max-w-20 truncate" title={filename}>
+                <span className="text-blue-800 max-w-16 truncate" title={filename}>
                   {filename}
                 </span>
                 <button
                   type="button"
+                  onClick={() => handleFileView(fileUrl)}
+                  className={`text-blue-600 hover:text-blue-800 transition-colors ${
+                    isUploading ? 'opacity-50 cursor-not-allowed' : ''
+                  }`}
+                  disabled={isUploading}
+                  title={isUploading ? "Wait for upload to complete" : "View file"}
+                >
+                  <Eye className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleRemoveFile(fileUrl, index)}
-                  className="ml-1 text-blue-600 hover:text-blue-800"
+                  className={`text-blue-600 hover:text-blue-800 transition-colors ${
+                    isUploading ? 'opacity-50 cursor-not-allowed' : ''
+                  }`}
                   disabled={disabled || isUploading}
-                  title="Remove file"
+                  title={isUploading ? "Wait for upload to complete" : "Remove file"}
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -189,7 +258,10 @@ const CompactFileUpload: React.FC<CompactFileUploadProps> = ({
       )}
 
       {isUploading && (
-        <span className="text-xs text-blue-600">Uploading...</span>
+        <span className="text-xs text-blue-600 flex items-center gap-1">
+          <Loader2 className="w-3 h-3 animate-spin" />
+          Uploading...
+        </span>
       )}
     </div>
   );

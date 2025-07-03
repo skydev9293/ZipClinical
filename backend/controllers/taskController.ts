@@ -308,7 +308,7 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
     taskTagIds = [],
     description
   } = req.body;
-  
+  console.log(req.body);
   const assignedById = req.user!.userId;
 
   if (!taskTypeId || !statusId) {

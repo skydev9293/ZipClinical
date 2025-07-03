@@ -484,7 +484,13 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   };
 
   const handleFileDownload = (url: string) => {
-    window.open(url, '_blank');
+    try {
+      window.open(url, '_blank');
+    } catch (error) {
+      console.error('Error opening file:', error);
+      // Fallback: try to navigate to the file directly
+      window.location.href = url;
+    }
   };
 
   const canEditTask = (task: Task) => {

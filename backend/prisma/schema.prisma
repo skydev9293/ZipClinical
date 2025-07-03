@@ -157,7 +157,6 @@ model Organization {
   name        String
   description String?
   
-  // Office hours and time settings
   weekdayStartTime    String?  // "09:00" format (24-hour)
   weekdayEndTime      String?  // "20:00" format (24-hour)  
   weekendStartTime    String?  // "09:00" format (24-hour)
@@ -219,6 +218,7 @@ model Task {
   activityLogs ActivityLog[]
   
   dueDate     DateTime?
+  dueTime     DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

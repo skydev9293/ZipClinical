@@ -40,7 +40,6 @@ interface FormData {
   assignedToId: string;
   statusId: string;
   dueDate: string;
-  dueTime: string;
   description: string;
   taskTagIds: string[];
   fileUrls: string[];
@@ -62,6 +61,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingData, setIsLoadingData] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [hasActiveFileOperations, setHasActiveFileOperations] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'details' | 'comments' | 'activity'>(initialTab);
 
@@ -78,7 +78,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
     assignedToId: '',
     statusId: '',
     dueDate: '',
-    dueTime: '',
     description: '',
     taskTagIds: [],
     fileUrls: [],
@@ -207,7 +206,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
       assignedToId: task.assignedToId || '',
       statusId: task.statusId || '',
       dueDate: dueDateTimeInfo.date,
-      dueTime: dueDateTimeInfo.time,
       description: task.description || task.note || '',
       taskTagIds: task.tags?.map(tag => tag.id) || [],
       fileUrls: task.fileUrls || [],
@@ -231,7 +229,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
       assignedToId: defaultAssignedTo,
       statusId: '',
       dueDate: '',
-      dueTime: '',
       description: '',
       taskTagIds: [],
       fileUrls: [],
@@ -255,11 +252,14 @@ const TaskModal: React.FC<TaskModalProps> = ({
       throw new Error('You do not have permission to upload files');
     }
     
+    setHasActiveFileOperations(true);
     try {
       const response = await fileService.uploadFiles(files);
       return response;
     } catch (error) {
       throw error;
+    } finally {
+      setHasActiveFileOperations(false);
     }
   };
 
@@ -267,7 +267,13 @@ const TaskModal: React.FC<TaskModalProps> = ({
     if (!canEditField('fileUrls')) {
       throw new Error('You do not have permission to delete files');
     }
-    return await fileService.deleteFile(fileUrl);
+    
+    setHasActiveFileOperations(true);
+    try {
+      return await fileService.deleteFile(fileUrl);
+    } finally {
+      setHasActiveFileOperations(false);
+    }
   };
 
   const handleFileNotification = (notification: {
@@ -335,14 +341,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
       if (dueDateOnly < today) {
         newErrors.dueDate = 'Due date cannot be in the past';
       }
-      
-      // If due time is provided, validate the combined date-time
-      if (formData.dueTime) {
-        const combinedDateTime = new Date(combineDateTime(formData.dueDate, formData.dueTime));
-        if (combinedDateTime < new Date()) {
-          newErrors.dueTime = 'Due time cannot be in the past';
-        }
-      }
     }
 
     setErrors(newErrors);
@@ -360,20 +358,13 @@ const TaskModal: React.FC<TaskModalProps> = ({
       return;
     }
 
-
-
     setIsLoading(true);
     try {
-      // Calculate the final due date/time
+      // Calculate the final due date
       let finalDueDate = '';
       if (formData.dueDate) {
-        if (formData.dueTime) {
-          // Use provided date and time
-          finalDueDate = combineDateTime(formData.dueDate, formData.dueTime);
-        } else {
-          const defaultTime = calculateDefaultDueTime(formData.dueDate, organizationHours);
-          finalDueDate = combineDateTime(formData.dueDate, defaultTime);
-        }
+        const defaultTime = calculateDefaultDueTime(formData.dueDate, organizationHours);
+        finalDueDate = combineDateTime(formData.dueDate, defaultTime);
       }
 
       if (isEditMode) {
@@ -455,8 +446,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
       }));
     }
   };
-
-
 
   if (!isOpen) return null;
 
@@ -688,69 +677,34 @@ const TaskModal: React.FC<TaskModalProps> = ({
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700">
-                          Due Date
-                        </label>
-                        <div className="mt-1 relative">
-                          <input
-                            type="date"
-                            value={formData.dueDate}
-                            onChange={(e) => {
-                              handleInputChange('dueDate', e.target.value);
-                              // Clear due time when date is cleared
-                              if (!e.target.value) {
-                                handleInputChange('dueTime', '');
-                              }
-                            }}
-                            disabled={!canEditField('dueDate')}
-                            className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
-                              errors.dueDate ? 'border-red-300' : 'border-gray-300'
-                            } ${!canEditField('dueDate') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
-                          />
-                          {errors.dueDate && (
-                            <div className="flex items-center mt-1 text-sm text-red-600">
-                              <AlertCircle className="w-4 h-4 mr-1" />
-                              {errors.dueDate}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700">
-                          Due Time
-                          <span className="text-xs text-gray-500 ml-1">
-                            (Optional)
-                          </span>
-                        </label>
-                        <div className="mt-1 relative">
-                          <input
-                            type="time"
-                            value={formData.dueTime}
-                            onChange={(e) => handleInputChange('dueTime', e.target.value)}
-                            disabled={!canEditField('dueTime') || !formData.dueDate}
-                            className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
-                              errors.dueTime ? 'border-red-300' : 'border-gray-300'
-                            } ${(!canEditField('dueTime') || !formData.dueDate) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
-                            placeholder="HH:MM"
-                          />
-                          {errors.dueTime && (
-                            <div className="flex items-center mt-1 text-sm text-red-600">
-                              <AlertCircle className="w-4 h-4 mr-1" />
-                              {errors.dueTime}
-                            </div>
-                          )}
-                          {formData.dueDate && !formData.dueTime && organizationHours.weekdayEndTime && (
-                            <div className="mt-1 text-xs text-gray-500">
-                              Will default to {isWeekend(new Date(formData.dueDate)) 
-                                ? organizationHours.weekendEndTime || '17:00' 
-                                : organizationHours.weekdayEndTime || '20:00'}
-                              {organizationHours.defaultDueTimeOffset ? ` minus ${organizationHours.defaultDueTimeOffset} minutes` : ''}
-                            </div>
-                          )}
-                        </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">
+                        Due Date
+                      </label>
+                      <div className="mt-1 relative">
+                        <input
+                          type="date"
+                          value={formData.dueDate}
+                          onChange={(e) => handleInputChange('dueDate', e.target.value)}
+                          disabled={!canEditField('dueDate')}
+                          className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
+                            errors.dueDate ? 'border-red-300' : 'border-gray-300'
+                          } ${!canEditField('dueDate') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                        />
+                        {errors.dueDate && (
+                          <div className="flex items-center mt-1 text-sm text-red-600">
+                            <AlertCircle className="w-4 h-4 mr-1" />
+                            {errors.dueDate}
+                          </div>
+                        )}
+                        {formData.dueDate && organizationHours.weekdayEndTime && (
+                          <div className="mt-1 text-xs text-gray-500">
+                            Will default to {isWeekend(new Date(formData.dueDate)) 
+                              ? organizationHours.weekendEndTime || '17:00' 
+                              : organizationHours.weekdayEndTime || '20:00'}
+                            {organizationHours.defaultDueTimeOffset ? ` minus ${organizationHours.defaultDueTimeOffset} minutes` : ''}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -828,7 +782,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                     maxSize={10 * 1024 * 1024}
                     label="Attachment"
                     description="Single file that will appear with description as first comment"
-                    disabled={isLoading || !canEditField('fileUrls')}
+                    disabled={isLoading || !canEditField('fileUrls') || hasActiveFileOperations}
                   />
 
                   <div className="flex justify-end space-x-3 pt-6 border-t">

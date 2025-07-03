@@ -222,6 +222,27 @@ const FileUpload: React.FC<FileUploadProps> = ({
     ));
   };
 
+  const handleFileView = (fileUrl: string) => {
+    if (hasUploadingFiles) {
+      notify({
+        type: 'warning',
+        title: 'File Upload in Progress',
+        message: 'Please wait for the current upload to complete before viewing files.'
+      });
+      return;
+    }
+    
+    try {
+      window.open(fileUrl, '_blank');
+    } catch (error) {
+      notify({
+        type: 'error',
+        title: 'Cannot Open File',
+        message: 'Unable to open the file. Please try again.'
+      });
+    }
+  };
+
   const getDropzoneStyle = () => {
     let baseStyle = "border-2 border-dashed rounded-lg p-8 text-center transition-all duration-200";
     
@@ -311,9 +332,14 @@ const FileUpload: React.FC<FileUploadProps> = ({
                   <div className="flex items-center space-x-2">
                     <button
                       type="button"
-                      onClick={() => window.open(fileUrl, '_blank')}
-                      className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-100 rounded"
-                      title="View file"
+                      onClick={() => handleFileView(fileUrl)}
+                      className={`p-1.5 rounded transition-colors ${
+                        hasUploadingFiles 
+                          ? 'text-gray-400 cursor-not-allowed' 
+                          : 'text-blue-600 hover:text-blue-800 hover:bg-blue-100'
+                      }`}
+                      title={hasUploadingFiles ? "Wait for upload to complete" : "View file"}
+                      disabled={hasUploadingFiles}
                     >
                       <Eye className="w-4 h-4" />
                     </button>

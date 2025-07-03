@@ -70,7 +70,13 @@ const TaskComment: React.FC<TaskCommentProps> = ({
 
   const handleFileDownload = () => {
     if (comment.fileUrl) {
-      window.open(comment.fileUrl, '_blank');
+      try {
+        window.open(comment.fileUrl, '_blank');
+      } catch (error) {
+        console.error('Error opening file:', error);
+        // Fallback: try to navigate to the file directly
+        window.location.href = comment.fileUrl;
+      }
     }
   };
 

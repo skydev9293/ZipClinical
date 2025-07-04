@@ -8,11 +8,12 @@ import {
   User,
   FlaskConical,
   ClipboardList,
-  Globe
+  Globe,
+  CheckCircle2
 } from 'lucide-react';
 import { TaskStatus, TaskType } from '@/lib/api/services/taskmeta.service';
 
-type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks';
+type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks' | 'done-tasks';
 
 interface TaskFiltersProps {
   activeTab: TabType;
@@ -27,6 +28,7 @@ interface TaskFiltersProps {
   totalTasks: number;
   canCreateTask: boolean;
   isPersonalAccount: boolean;
+  canManageAllTasks: boolean;
   onTabChange: (tab: TabType) => void;
   onSearchChange: (term: string) => void;
   onStatusFilter: (statusId: string) => void;
@@ -51,6 +53,7 @@ const TaskFilters: React.FC<TaskFiltersProps> = ({
   totalTasks,
   canCreateTask,
   isPersonalAccount,
+  canManageAllTasks,
   onTabChange,
   onSearchChange,
   onStatusFilter,
@@ -73,6 +76,8 @@ const TaskFilters: React.FC<TaskFiltersProps> = ({
         return 'My Tasks';
       case 'all-tasks':
         return 'All Tasks';
+      case 'done-tasks':
+        return 'Completed Tasks';
       default:
         return 'Tasks';
     }
@@ -134,6 +139,18 @@ const TaskFilters: React.FC<TaskFiltersProps> = ({
             <Globe className="w-4 h-4" />
             Imaging Tasks
           </button>
+          {canManageAllTasks && (
+            <button
+              onClick={() => onTabChange('done-tasks')}
+              className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'done-tasks'
+                  ? 'border-blue-500 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              Completed Tasks
+            </button>
+          )}
 
         </nav>
       </div>

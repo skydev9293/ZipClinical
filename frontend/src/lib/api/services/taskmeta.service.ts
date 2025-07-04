@@ -5,6 +5,7 @@ export interface TaskStatus {
   name: string
   color: string
   isActive: boolean
+  isFinal: boolean
   createdAt: string
   updatedAt: string
   category: number // 0: General, 1: Lab, 2: Imaging

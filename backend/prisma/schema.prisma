@@ -250,7 +250,7 @@ model TaskStatus {
   category  Int      @default(0) // 0: General, 1: Lab, 2: Imaging
   
   tasks     Task[]
-  
+  isFinal   Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   

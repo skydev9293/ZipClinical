@@ -13,7 +13,7 @@ import { Task } from '@/lib/api/types';
 import Tooltip from '../Tooltip';
 import { formatDueDateForDisplay, shouldHideCompletedTask, getTaskStatusColor } from '@/utils/dateTimeUtils';
 
-type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks';
+type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks' | 'done-tasks';
 
 interface TaskTableProps {
   tasks: Task[];
@@ -83,6 +83,8 @@ const TaskTable: React.FC<TaskTableProps> = ({
         return 'No tasks assigned to you';
       case 'all-tasks':
         return 'No tasks found';
+      case 'done-tasks':
+        return 'No completed tasks found';
       default:
         return 'No tasks found';
     }
@@ -112,7 +114,6 @@ const TaskTable: React.FC<TaskTableProps> = ({
     return formatDueDateForDisplay(dateString);
   };
 
-  // Format name as "F. Lastname" according to spec
   const formatNameAsInitialLastname = (firstName?: string, lastName?: string, maxLength: number = 10) => {
     if (!firstName && !lastName) return 'System';
     
@@ -205,8 +206,8 @@ const TaskTable: React.FC<TaskTableProps> = ({
                         <span
                           className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium ${isCompleted ? 'line-through' : ''}`}
                           style={{
-                            backgroundColor: task.taskType?.color ? hexToRgba(task.taskType.color, 0.15) : hexToRgba('#6B7280', 0.15),
-                            color: task.taskType?.color || '#6B7280'
+                            backgroundColor: '#879ccf',
+                            color: '#ffffff'
                           }}
                         >
                           {truncateText(task.taskType?.name || 'Unknown', 12)}
@@ -270,8 +271,8 @@ const TaskTable: React.FC<TaskTableProps> = ({
                           disabled={updatingStatus === task.id}
                           className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity disabled:opacity-50"
                           style={{
-                            backgroundColor: task.status?.color ? hexToRgba(task.status.color, 0.15) : hexToRgba('#6B7280', 0.15),
-                            color: task.status?.color || '#6B7280'
+                            backgroundColor: task.status?.color,
+                            color: '#ffffff'
                           }}
                         >
                           {updatingStatus === task.id ? (

@@ -18,7 +18,7 @@ import TaskTable from './TaskTable';
 import TaskModals from './TaskModals';
 import { shouldHideCompletedTask as shouldHideTask } from '@/utils/dateTimeUtils';
 
-type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks';
+type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks' | 'done-tasks';
 
 interface TaskManagementProps {
   className?: string;
@@ -29,6 +29,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   const { addNotification } = useNotification();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [allTasks, setAllTasks] = useState<Task[]>([]);
+  const [doneTasks, setDoneTasks] = useState<Task[]>([]);
   const [taskStatuses, setTaskStatuses] = useState<TaskStatus[]>([]);
   const [taskTypes, setTaskTypes] = useState<TaskType[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -62,7 +63,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   const isPersonalAccount = !currentUser?.organizationId;
 
   const filteredTaskStatuses = taskStatuses.filter(status => {
-    if (activeTab === 'my-tasks' || activeTab === 'all-tasks') return true;
+    if (activeTab === 'my-tasks' || activeTab === 'all-tasks' || activeTab === 'done-tasks') return true;
     if (activeTab === 'general') return status.category === 0;
     if (activeTab === 'lab') return status.category === 1;
     if (activeTab === 'imaging') return status.category === 2;
@@ -70,7 +71,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   });
 
   const filteredTaskTypes = taskTypes.filter(type => {
-    if (activeTab === 'my-tasks' || activeTab === 'all-tasks') return true;
+    if (activeTab === 'my-tasks' || activeTab === 'all-tasks' || activeTab === 'done-tasks') return true;
     if (activeTab === 'general') return type.category === 0;
     if (activeTab === 'lab') return type.category === 1;
     if (activeTab === 'imaging') return type.category === 2;
@@ -79,9 +80,6 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
 
   const filterTasks = (tasksToFilter: Task[]) => {
     let filtered = [...tasksToFilter];
-
-    // Filter out completed tasks that should be hidden after midnight
-    filtered = filtered.filter(task => !shouldHideTask(task.updatedAt, task.status?.name));
 
     if (searchTerm.trim()) {
       const searchLower = searchTerm.toLowerCase().trim();
@@ -122,13 +120,10 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   };
 
   const isTaskCompleted = (task: Task) => {
-    return task.status?.name?.toLowerCase().includes('done') || 
-           task.status?.name?.toLowerCase().includes('results given') ||
-           task.status?.name?.toLowerCase().includes('closed');
+    return task.status?.isFinal;
   };
   
   const shouldHideCompletedTask = (task: Task) => {
-    console.log('isTaskCompleted', isTaskCompleted(task));
     if (!isTaskCompleted(task)) return false;
     
     const now = new Date();
@@ -139,21 +134,19 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
     return taskUpdated < midnight;
   };
 
-  useEffect(() => {
-    const tab = window.localStorage.getItem('taskTab');
-    if (tab) {
-      setActiveTab(tab as TabType);
-    }
-  }, []);
+  // useEffect(() => {
+  //   const tab = window.localStorage.getItem('taskTab');
+  //   if (tab) {
+  //     setActiveTab(tab as TabType);
+  //   }
+  // }, []);
 
   useEffect(() => {
     const delayedSearch = setTimeout(() => {
       const filteredTasks = filterTasks(allTasks);
-      
       const startIndex = (1 - 1) * itemsPerPage;
       const endIndex = startIndex + itemsPerPage;
       const paginatedTasks = filteredTasks.slice(startIndex, endIndex);
-      
       setTasks(paginatedTasks);
       setCurrentPage(1);
       setTotalPages(Math.ceil(filteredTasks.length / itemsPerPage));
@@ -250,6 +243,25 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
         }
 
         response = await taskService.getTasks(query);
+      } else if (activeTab === 'done-tasks') {
+        const query: GetTasksQuery = {
+          page: 1,
+          limit: 1000,
+          sortBy: 'createdAt',
+          sortOrder: 'desc'
+        };
+
+        if (statusFilter !== 'all') {
+          query.status = statusFilter;
+        }
+
+        if (typeFilter !== 'all') {
+          query.type = typeFilter;
+        }
+
+        response = await taskService.getTasks(query);
+        // Filter to only show completed tasks
+        response.items = response.items.filter(task => task.status?.isFinal);
       } else {
         const query: GetTasksQuery = {
           page: 1,
@@ -272,9 +284,18 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
 
         response = await taskService.getTasks(query);
       }
-
-      const filteredTasks = response.items.filter(task => !shouldHideCompletedTask(task));
+      console.log('active tab ----------->', activeTab);
+      setDoneTasks(response.items);
+      console.log('doneTasks', response.items.filter(task => task.status?.isFinal));
       
+      // For done-tasks tab, show all completed tasks (don't filter out old ones)
+      // For other tabs, filter out old completed tasks
+      const filteredTasks = activeTab === 'done-tasks' 
+        ? response.items 
+        : response.items.filter(task => !shouldHideCompletedTask(task));
+      
+      console.log('filteredTasks', filteredTasks);
+      console.log('response', response.items);
       setAllTasks(filteredTasks);
     } catch (error) {
       setAllTasks([]);
@@ -604,6 +625,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
               totalTasks={totalTasks}
               canCreateTask={canCreateTask()}
               isPersonalAccount={isPersonalAccount}
+              canManageAllTasks={canManageAllTasks}
               onTabChange={handleTabChange}
               onSearchChange={setSearchTerm}
               onStatusFilter={setStatusFilter}
@@ -702,6 +724,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
           totalTasks={totalTasks}
           canCreateTask={canCreateTask()}
           isPersonalAccount={isPersonalAccount}
+          canManageAllTasks={canManageAllTasks}
           onTabChange={handleTabChange}
           onSearchChange={setSearchTerm}
           onStatusFilter={setStatusFilter}

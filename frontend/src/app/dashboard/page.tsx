@@ -155,7 +155,6 @@ const AIAssistantPlatform: React.FC = () => {
       fileInputRef.current.value = '';
     }
     
-    // Persist state
     StatePersistenceManager.saveState({
       selectedCategory: category,
       selectedPromptId: null,
@@ -166,7 +165,6 @@ const AIAssistantPlatform: React.FC = () => {
   const handleViewSelect = (view: 'ai-modules' | 'tasks') => {
     setSelectedView(view);
     
-    // Reset chat-related state
     setSelectedPrompt(null);
     setShowChat(false);
     setMessages([]);

@@ -189,7 +189,7 @@ export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery
         select: { id: true, name: true, color: true, category: true }
       },
       status: {
-        select: { id: true, name: true, color: true }
+        select: { id: true, name: true, color: true, isFinal: true }
       },
       assignedBy: {
         select: { id: true, firstName: true, lastName: true, email: true }
@@ -345,8 +345,6 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
     
     if (patientDob) taskData.patientDob = new Date(patientDob);
     
-    // For personal accounts (no organizationId), always assign to the current user
-    // For organization accounts, use the provided assignedToId or leave null
     if (!req.user!.organizationId) {
       taskData.assignedToId = req.user!.userId;
     } else if (assignedToId) {
@@ -360,7 +358,7 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
       data: taskData,
       include: {
         taskType: { select: { id: true, name: true, color: true, category: true } },
-        status: { select: { id: true, name: true, color: true } },
+        status: { select: { id: true, name: true, color: true, isFinal: true } },
         assignedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
         assignedTo: { select: { id: true, firstName: true, lastName: true, email: true } }
       }
@@ -759,7 +757,7 @@ export const getMyTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQue
     orderBy: { [sortBy]: sortOrder },
     include: {
       taskType: { select: { id: true, name: true, color: true, category: true } },
-      status: { select: { id: true, name: true, color: true } },
+      status: { select: { id: true, name: true, color: true, isFinal: true } },
       assignedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       assignedTo: { select: { id: true, firstName: true, lastName: true, email: true } },
       taskTags: {

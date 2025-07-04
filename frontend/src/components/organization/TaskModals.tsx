@@ -6,7 +6,7 @@ import { Task } from '@/lib/api/types';
 import { TaskStatus } from '@/lib/api/services/taskmeta.service';
 import TaskModal from './TaskModal';
 
-type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks';
+type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks' | 'done-tasks';
 
 interface TaskModalsProps {
   isModalOpen: boolean;

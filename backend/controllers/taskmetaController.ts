@@ -19,14 +19,14 @@ export const getTaskStatuses = async (req: Request, res: Response) => {
 
 export const createTaskStatus = async (req: Request, res: Response) => {
   try {
-    const { name, color, isActive = true, category = 0 } = req.body;
+    const { name, color, isActive = true, category = 0, isFinal = false } = req.body;
 
     if (!name || !color) {
       return responseHandler.success(res, 'Name and color are required', 400);
     }
 
     const status = await prisma.taskStatus.create({
-      data: { name, color, isActive, category }
+      data: { name, color, isActive, category, isFinal }
     });
 
     return responseHandler.success(res, 'Task status created successfully', { status }, 201);
@@ -38,7 +38,7 @@ export const createTaskStatus = async (req: Request, res: Response) => {
 
 export const updateTaskStatus = async (req: Request, res: Response) => {
   try {
-    const { name, color, isActive, category, id } = req.body;
+    const { name, color, isActive, category, id, isFinal } = req.body;
 
     const existingStatus = await prisma.taskStatus.findUnique({
       where: { id }
@@ -60,7 +60,7 @@ export const updateTaskStatus = async (req: Request, res: Response) => {
 
     const status = await prisma.taskStatus.update({
       where: { id },
-      data: { name, color, isActive, category }
+      data: { name, color, isActive, category, isFinal }
     });
 
     return responseHandler.success(res, 'Task status updated successfully', { status });

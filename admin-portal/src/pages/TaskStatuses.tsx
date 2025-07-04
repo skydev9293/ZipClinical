@@ -10,7 +10,8 @@ import {
   Tag,
   X,
   Save,
-  FlaskConical
+  FlaskConical,
+  CheckCircle
 } from 'lucide-react';
 
 interface TaskStatus {
@@ -19,6 +20,7 @@ interface TaskStatus {
   color: string;
   isActive: boolean;
   category: number; // 0: General, 1: Lab, 2: Imaging
+  isFinal: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -28,6 +30,7 @@ interface TaskStatusForm {
   color: string;
   isActive: boolean;
   category: number; // 0: General, 1: Lab, 2: Imaging
+  isFinal: boolean;
 }
 
 const TaskStatuses: React.FC = () => {
@@ -41,7 +44,8 @@ const TaskStatuses: React.FC = () => {
     name: '',
     color: '#3B82F6',
     isActive: true,
-    category: 0
+    category: 0,
+    isFinal: false
   });
   const [taskStatuses, setTaskStatuses] = useState<TaskStatus[]>([]);
 
@@ -95,7 +99,8 @@ const TaskStatuses: React.FC = () => {
       name: '',
       color: '#3B82F6',
       isActive: true,
-      category: 0
+      category: 0,
+      isFinal: false
     });
   };
 
@@ -115,7 +120,8 @@ const TaskStatuses: React.FC = () => {
       name: taskStatus.name,
       color: taskStatus.color,
       isActive: taskStatus.isActive,
-      category: taskStatus.category
+      category: taskStatus.category,
+      isFinal: taskStatus.isFinal
     });
     setShowEditModal(true);
   };
@@ -215,6 +221,9 @@ const TaskStatuses: React.FC = () => {
                 Status
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Final Status
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Created
               </th>
               <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -225,13 +234,13 @@ const TaskStatuses: React.FC = () => {
           <tbody className="bg-white divide-y divide-gray-200">
             {isLoading ? (
               <tr>
-                <td colSpan={6} className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={7} className="px-6 py-4 text-center text-gray-500">
                   Loading task statuses...
                 </td>
               </tr>
             ) : filteredTaskStatuses.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={7} className="px-6 py-4 text-center text-gray-500">
                   No task statuses found
                 </td>
               </tr>
@@ -282,6 +291,22 @@ const TaskStatuses: React.FC = () => {
                     >
                       {status.isActive ? 'Active' : 'Inactive'}
                     </span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <div className="flex items-center">
+                      {status.isFinal ? (
+                        <CheckCircle className="w-4 h-4 text-green-600 mr-2" />
+                      ) : null}
+                      <span
+                        className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                          status.isFinal
+                            ? 'bg-green-100 text-green-800'
+                            : 'bg-gray-100 text-gray-800'
+                        }`}
+                      >
+                        {status.isFinal ? 'Final' : 'Not Final'}
+                      </span>
+                    </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {new Date(status.createdAt).toLocaleDateString()}
@@ -391,6 +416,19 @@ const TaskStatuses: React.FC = () => {
                   />
                   <label htmlFor="isActive" className="ml-2 block text-sm text-gray-900">
                     Active
+                  </label>
+                </div>
+
+                <div className="flex items-center">
+                  <input
+                    type="checkbox"
+                    id="isFinal"
+                    checked={formData.isFinal}
+                    onChange={(e) => setFormData({...formData, isFinal: e.target.checked})}
+                    className="h-4 w-4 text-green-600 focus:ring-green-500 border-gray-300 rounded"
+                  />
+                  <label htmlFor="isFinal" className="ml-2 block text-sm text-gray-900">
+                    Final Status
                   </label>
                 </div>
 

@@ -94,16 +94,15 @@ export const getTaskStatusColor = (
 
 export const shouldHideCompletedTask = (
   completedAt?: string | null,
-  statusName?: string
+  isFinal?: boolean
 ): boolean => {
-  if (!completedAt && !statusName?.toLowerCase().includes('complete')) {
+  if (!completedAt || !isFinal) {
     return false;
   }
   
   const completed = new Date(completedAt || new Date());
   const now = new Date();
   
-  // If completion was on a different day, hide it
   const completedDay = completed.toDateString();
   const currentDay = now.toDateString();
   

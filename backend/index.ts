@@ -8,6 +8,9 @@ import { globalErrorHandler, handleNotFound } from "./middlewares/errorHandler";
 import { requestLogger, errorLogger, logger } from "./utils/logger";
 import { database } from "./utils/database";
 import Routes from "./routes";
+import {
+  stripeWebhook
+} from './controllers/billingController';
 
 const app = express();
 

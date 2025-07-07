@@ -39,6 +39,14 @@ interface CreateSeatCheckoutRequest {
   cancelUrl: string;
 }
 
+interface CreateMultipleSeatCheckoutRequest {
+  organizationSubscriptionId: string;
+  seats: Array<{ type: 'ADVANCED' | 'LIMITED'; quantity: number }>;
+  successUrl: string;
+  cancelUrl: string;
+}
+
+
 interface CustomerPortalRequest {
   returnUrl: string;
 }
@@ -429,16 +437,8 @@ const getOrganizationSeats = catchAsync(async (req: Request, res: Response): Pro
 });
 
 const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<void> => {
-  const signature = req.headers['stripe-signature'] as string;
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!;
-
-  if (!signature) {
-    return responseHandler.badRequest(res, 'Missing stripe signature');
-  }
-
   try {
-    const event = verifyWebhookSignature(req.body, signature, webhookSecret);
-    
+    const event = req.body;
     await logWebhookEvent(event);
 
     switch (event.type) {

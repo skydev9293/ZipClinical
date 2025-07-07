@@ -16,7 +16,7 @@ import { authenticate } from '../middlewares/Auth';
 
 const router = Router();
 
-router.post('/webhook', stripeWebhook);
+router.post('/stripe-webhook', stripeWebhook);
 
 router.use(authenticate);
 

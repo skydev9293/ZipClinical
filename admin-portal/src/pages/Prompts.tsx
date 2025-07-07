@@ -74,7 +74,7 @@ const Prompts: React.FC = () => {
   const [formData, setFormData] = useState<PromptForm>({
     title: '',
     content: '',
-    category: 'GENERAL',
+    category: 'URGENT_CARE',
     description: '',
     temperature: 0.7,
     isActive: true,
@@ -167,7 +167,7 @@ const Prompts: React.FC = () => {
     setFormData({
       title: '',
       content: '',
-      category: 'GENERAL',
+      category: 'URGENT_CARE',
       description: '',
       temperature: 0.7,
       isActive: true,

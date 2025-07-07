@@ -373,7 +373,6 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
       });
     }
 
-    // Create initial comment with description and first attachment
     if (description || (fileUrls && fileUrls.length > 0)) {
       await tx.comment.create({
         data: {
@@ -436,7 +435,6 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
 
   const where: any = { id };
   
-  // Filter by organization
   if (req.user!.organizationId) {
     where.organizationId = req.user!.organizationId;
   }
@@ -713,7 +711,6 @@ export const deleteTask = catchAsync(async (req: Request, res: Response): Promis
     where: { id }
   });
 
-  // Log task deletion activity
   await ActivityLogger.logTaskDeletion(
     req.user!.userId,
     id,
@@ -991,12 +988,10 @@ export const getTaskActivityLogs = catchAsync(async (req: Request, res: Response
 
   const where: any = { id };
   
-  // Filter by organization
   if (req.user!.organizationId) {
     where.organizationId = req.user!.organizationId;
   }
 
-  // Verify task exists and user has access
   const task = await prisma.task.findFirst({
     where
   });

@@ -37,13 +37,10 @@ model User {
   isActive          Boolean  @default(true)
   isAdmin           Boolean  @default(false)
   
-  // Stripe customer relationship
   stripeCustomerId  String?
   
-  // Subscription type for access control
   subscriptionType  SubscriptionType @default(FREE)
   
-  // For organization members - which seat type they have
   seatType         SeatType?
   
   createdAt         DateTime @default(now())

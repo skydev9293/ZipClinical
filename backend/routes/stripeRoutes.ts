@@ -10,7 +10,8 @@ import {
   assignSeatToUser,
   unassignSeat,
   getOrganizationSeats,
-  stripeWebhook
+  stripeWebhook,
+  createMultipleSeatCheckout
 } from '../controllers/billingController';
 import { authenticate } from '../middlewares/Auth';
 
@@ -25,7 +26,7 @@ router.post('/checkout/individual', createIndividualCheckout);
 router.post('/checkout/organization', createOrganizationCheckout);
 router.post('/checkout/seats', createSeatCheckout);
 router.post('/customer-portal', createCustomerPortal);
-
+router.post('/checkout/seats/multiple', createMultipleSeatCheckout);
 router.post('/subscription/cancel', cancelUserSubscription);
 router.post('/subscription/reactivate', reactivateUserSubscription);
 

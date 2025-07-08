@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, SubscriptionType } from '@prisma/client';
 import { OAuth2Client } from 'google-auth-library';
 import { responseHandler } from '../utils/response';
 import { catchAsync } from '../middlewares/errorHandler';
@@ -190,7 +190,6 @@ const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Respo
     };
     const tokens = jwtService.generateTokenPair(adminToken);
 
-
     return responseHandler.success(res, 'Admin signed in successfully', {
       user: adminUser,
       tokens: tokens
@@ -213,12 +212,11 @@ const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Respo
     return responseHandler.unauthorized(res, 'Account has been deactivated');
   }
 
-  // For organization accounts, require email verification. Personal accounts can signin without verification
   if (!user.emailVerified && user.organization) {
     return responseHandler.unauthorized(res, 'Please verify your email address before signing in');
   }
 
-  const isValidPassword = await bcrypt.compare(password, user.password!);
+  const isValidPassword = user.password ? await bcrypt.compare(password, user.password) : false;
   if (!isValidPassword) {
     return responseHandler.unauthorized(res, 'Invalid email or password');
   }
@@ -228,12 +226,15 @@ const signin = catchAsync(async (req: Request<{}, {}, SigninRequest>, res: Respo
     email: user.email,
     organizationId: user.organizationId || undefined,
     roleId: user.roleId,
-    roleName: user.role.name
+    roleName: user.role.name,
+    SubscriptionType: user.subscriptionType
   };
 
   const tokens = jwtService.generateTokenPair(tokenPayload);
 
   const { password: _, verificationToken, resetToken, ...userResponse } = user;
+
+  console.log('userResponse', userResponse);
 
   responseHandler.success(res, 'Signed in successfully', {
     user: userResponse,
@@ -292,7 +293,6 @@ const verifyEmail = catchAsync(async (req: Request<{}, {}, VerifyEmailRequest>, 
     user.organization?.name || ''
   );
 
-  // Generate tokens for auto-signin after verification
   const tokenPayload = {
     userId: user.id,
     email: user.email,
@@ -617,7 +617,6 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
   }
 
   try {
-    // Exchange authorization code for access token
     const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: {
@@ -640,7 +639,6 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
 
     const tokenData = await tokenResponse.json();
     
-    // Get user info from Google
     const googleUserResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
       headers: {
         Authorization: `Bearer ${tokenData.access_token}`,
@@ -654,7 +652,6 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
     const userData = await googleUserResponse.json();
     const { email, given_name: firstName, family_name: lastName, picture: avatar } = userData;
 
-    // Check if user exists
     let existingUser = await prisma.user.findUnique({
       where: { email },
       include: {
@@ -664,7 +661,6 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
     });
 
     if (!existingUser) {
-      // Create new user with Google signup
       const userRole = await prisma.role.findUnique({
         where: { name: ROLES.USER }
       });
@@ -678,10 +674,10 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
           data: {
             email,
             firstName,
-            lastName,
+            lastName: lastName || '',
             avatar,
-            emailVerified: true, // Google accounts are pre-verified
-            organizationId: null, // Personal accounts don't need organizations
+            emailVerified: true,
+            organizationId: null,
             roleId: userRole.id
           },
           include: {
@@ -719,7 +715,6 @@ const googleOAuthCallback = catchAsync(async (req: Request<{}, {}, GoogleOAuthCo
       return responseHandler.unauthorized(res, 'Account has been deactivated');
     }
 
-    // Update user's email verification status and avatar if needed
     const updateData: any = {};
     if (!existingUser.emailVerified) {
       updateData.emailVerified = true;

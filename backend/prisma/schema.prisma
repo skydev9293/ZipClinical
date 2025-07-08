@@ -13,7 +13,7 @@ model User {
   emailVerified     Boolean  @default(false)
   password          String?
   firstName         String
-  lastName          String
+  lastName          String?
   avatar            String?
   
   googleId          String?
@@ -37,6 +37,15 @@ model User {
   isActive          Boolean  @default(true)
   isAdmin           Boolean  @default(false)
   
+  // Stripe customer relationship
+  stripeCustomerId  String?
+  
+  // Subscription type for access control
+  subscriptionType  SubscriptionType @default(FREE)
+  
+  // For organization members - which seat type they have
+  seatType         SeatType?
+  
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   
@@ -47,6 +56,12 @@ model User {
   tasksCreated      Task[]   @relation("AssignedByUser")
   comments          Comment[]
   activityLogs      ActivityLog[]
+  
+  // Stripe relationships
+  individualSubscription IndividualSubscription?
+  organizationOwnership  OrganizationSubscription[] @relation("OrganizationOwner")
+  seatSubscriptions      SeatSubscription[]
+  promoCodeUsage         PromoCodeUsage[]
   
   @@map("users")
 }
@@ -86,6 +101,148 @@ model Role {
   updatedAt   DateTime @updatedAt
   
   @@map("roles")
+}
+
+// Individual subscription model
+model IndividualSubscription {
+  id                    String   @id @default(auto()) @map("_id") @db.ObjectId
+  
+  userId                String   @unique @db.ObjectId
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  stripeCustomerId      String
+  stripeSubscriptionId  String   @unique
+  stripePriceId         String
+  stripeProductId       String
+  
+  status                SubscriptionStatus
+  currentPeriodStart    DateTime
+  currentPeriodEnd      DateTime
+  
+  cancelAtPeriodEnd     Boolean  @default(false)
+  canceledAt            DateTime?
+  
+  trialStart            DateTime?
+  trialEnd              DateTime?
+  
+  metadata              Json?    // Store additional Stripe metadata
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("individual_subscriptions")
+}
+
+// Organization subscription model (for owners)
+model OrganizationSubscription {
+  id                    String   @id @default(auto()) @map("_id") @db.ObjectId
+  
+  ownerId               String   @db.ObjectId
+  owner                 User     @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  
+  organizationId        String?  @db.ObjectId
+  organization          Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  
+  stripeCustomerId      String
+  stripeSubscriptionId  String   @unique
+  stripePriceId         String
+  stripeProductId       String
+  
+  status                SubscriptionStatus
+  currentPeriodStart    DateTime
+  currentPeriodEnd      DateTime
+  
+  cancelAtPeriodEnd     Boolean  @default(false)
+  canceledAt            DateTime?
+  
+  trialStart            DateTime?
+  trialEnd              DateTime?
+  
+  metadata              Json?    // Store additional Stripe metadata
+  
+  // Relationship to seats
+  seatSubscriptions     SeatSubscription[]
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("organization_subscriptions")
+}
+
+// Seat subscriptions model
+model SeatSubscription {
+  id                    String   @id @default(auto()) @map("_id") @db.ObjectId
+  
+  organizationSubscriptionId String @db.ObjectId
+  organizationSubscription   OrganizationSubscription @relation(fields: [organizationSubscriptionId], references: [id], onDelete: Cascade)
+  
+  // User assigned to this seat (optional - can be purchased before assignment)
+  userId                String?  @db.ObjectId
+  user                  User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  
+  seatType              SeatType
+  
+  stripeCustomerId      String
+  stripeSubscriptionId  String   @unique
+  stripePriceId         String
+  stripeProductId       String
+  
+  status                SubscriptionStatus
+  currentPeriodStart    DateTime
+  currentPeriodEnd      DateTime
+  
+  cancelAtPeriodEnd     Boolean  @default(false)
+  canceledAt            DateTime?
+  
+  trialStart            DateTime?
+  trialEnd              DateTime?
+  
+  metadata              Json?    // Store additional Stripe metadata
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("seat_subscriptions")
+}
+
+// Webhook events log for debugging and idempotency
+model WebhookEvent {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  
+  stripeEventId String   @unique
+  eventType     String
+  processed     Boolean  @default(false)
+  
+  data          Json     // Store the full webhook payload
+  
+  processingError String?
+  processingAttempts Int  @default(0)
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@map("webhook_events")
+}
+
+// Track promo code usage
+model PromoCodeUsage {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  
+  userId        String   @db.ObjectId
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  stripeCouponId String
+  stripePromotionCodeId String?
+  
+  subscriptionType String // "individual" or "organization"
+  subscriptionId   String // Reference to the subscription that used it
+  
+  discountAmount Float
+  discountType   String // "percentage" or "fixed"
+  
+  usedAt        DateTime @default(now())
+  
+  @@map("promo_code_usage")
 }
 
 model Token {
@@ -172,6 +329,7 @@ model Organization {
   users       User[]
   tasks       Task[]
   promptOrganizations PromptOrganization[]
+  organizationSubscriptions OrganizationSubscription[]
   
   @@map("organizations")
 }
@@ -345,3 +503,25 @@ enum ActivityAction {
   COMMENT_ADD
 }
 
+// New enums for Stripe integration
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  INCOMPLETE
+  INCOMPLETE_EXPIRED
+  PAST_DUE
+  TRIALING
+  UNPAID
+}
+
+enum SubscriptionType {
+  FREE
+  INDIVIDUAL
+  ORGANIZATION_OWNER
+  ORGANIZATION_MEMBER
+}
+
+enum SeatType {
+  ADVANCED    // $29 - AI modules + ZipTasks
+  LIMITED     // $14.99 - ZipTasks only
+}

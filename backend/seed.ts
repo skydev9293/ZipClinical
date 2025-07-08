@@ -148,108 +148,28 @@ async function main() {
     console.log(`✓ Created/Updated role: ${roleData.displayName}`);
   }
 
-  // Create sample organizations
-  const organizations = [
-    {
-      name: 'Emergency Department',
-      description: 'Emergency and urgent care services',
-      isActive: true
-    },
-    {
-      name: 'Cardiology Department',
-      description: 'Heart and cardiovascular care',
-      isActive: true
-    },
-    {
-      name: 'Pediatrics Department',
-      description: 'Child healthcare services',
-      isActive: true
-    }
-  ];
-
-  for (const orgData of organizations) {
-    await prisma.organization.upsert({
-      where: { name: orgData.name },
-      update: orgData,
-      create: orgData
-    });
-    console.log(`✓ Created/Updated organization: ${orgData.name}`);
-  }
-
-  // Create a sample company
-  const company = await prisma.company.upsert({
-    where: { name: 'ZipClinical Healthcare' },
-    update: {
-      description: 'Leading AI-powered medical coding and healthcare solutions',
-      website: 'https://zipclinical.com',
-      plan: 'enterprise'
-    },
-    create: {
-      name: 'ZipClinical Healthcare',
-      description: 'Leading AI-powered medical coding and healthcare solutions',
-      website: 'https://zipclinical.com',
-      plan: 'enterprise'
-    }
-  });
-
-  // Create sample owner user
   const ownerRole = await prisma.role.findUnique({ where: { name: 'owner' } });
   const adminRole = await prisma.role.findUnique({ where: { name: 'admin' } });
   const userRole = await prisma.role.findUnique({ where: { name: 'user' } });
 
   if (ownerRole && adminRole && userRole) {
-    const hashedPassword = await bcrypt.hash('password123', 12);
-    
-    // Create owner
-    await prisma.user.upsert({
-      where: { email: 'owner@zipclinical.com' },
-      update: {},
-      create: {
-        email: 'owner@zipclinical.com',
-        password: hashedPassword,
-        firstName: 'Company',
-        lastName: 'Owner',
-        emailVerified: true,
-        isActive: true,
-        isAdmin: true,
-        companyId: company.id,
-        roleId: ownerRole.id
-      }
-    });
+    const hashedPassword = await bcrypt.hash('infoinfo', 12);
 
-    // Create admin
     await prisma.user.upsert({
-      where: { email: 'admin@zipclinical.com' },
+      where: { email: 'info@zipclinical.com' },
       update: {},
       create: {
-        email: 'admin@zipclinical.com',
+        email: 'info@zipclinical.com',
         password: hashedPassword,
         firstName: 'System',
         lastName: 'Administrator',
         emailVerified: true,
         isActive: true,
         isAdmin: true,
-        companyId: company.id,
-        roleId: adminRole.id
+        roleId: ownerRole.id
       }
     });
 
-    // Create regular user
-    await prisma.user.upsert({
-      where: { email: 'user@zipclinical.com' },
-      update: {},
-      create: {
-        email: 'user@zipclinical.com',
-        password: hashedPassword,
-        firstName: 'Regular',
-        lastName: 'User',
-        emailVerified: true,
-        isActive: true,
-        isAdmin: false,
-        companyId: company.id,
-        roleId: userRole.id
-      }
-    });
 
     console.log('✓ Created sample users:');
     console.log('  - Owner: owner@zipclinical.com (password: password123)');

@@ -1,0 +1,620 @@
+import Stripe from 'stripe';
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
+  apiVersion: '2025-06-30.basil',
+});
+
+export const STRIPE_PRICE_IDS = {
+  INDIVIDUAL: process.env.STRIPE_INDIVIDUAL_PRICE_ID!,
+  ORGANIZATION_OWNER: process.env.STRIPE_ORGANIZATION_OWNER_PRICE_ID!,
+  ADVANCED_SEAT: process.env.STRIPE_ADVANCED_SEAT_PRICE_ID!,
+  LIMITED_SEAT: process.env.STRIPE_LIMITED_SEAT_PRICE_ID!,
+} as const;
+
+export const PROMO_CODES = {
+  INDIVIDUAL_50_OFF: 'INDIVIDUAL50',
+} as const;
+
+export interface CreateCheckoutSessionParams {
+  priceId: string;
+  successUrl: string;
+  cancelUrl: string;
+  customerId?: string;
+  metadata?: Record<string, string>;
+  allowPromoCodes?: boolean;
+  mode?: 'payment' | 'setup' | 'subscription';
+  quantity?: number;
+}
+
+export interface CreateCustomerParams {
+  email: string;
+  name?: string;
+  metadata?: Record<string, string>;
+}
+
+export interface SubscriptionData {
+  subscriptionId: string;
+  customerId: string;
+  priceId: string;
+  productId: string;
+  status: string;
+  currentPeriodStart: Date;
+  currentPeriodEnd: Date;
+  cancelAtPeriodEnd: boolean;
+  canceledAt?: Date;
+  trialStart?: Date;
+  trialEnd?: Date;
+  metadata?: Record<string, any>;
+}
+
+export async function createStripeCustomer(params: CreateCustomerParams): Promise<Stripe.Customer> {
+  try {
+    const customer = await stripe.customers.create({
+      email: params.email,
+      name: params.name,
+      metadata: params.metadata || {},
+    });
+
+    return customer;
+  } catch (error) {
+    console.error('Error creating Stripe customer:', error);
+    throw new Error('Failed to create Stripe customer');
+  }
+}
+
+export async function getOrCreateStripeCustomer(
+  userId: string,
+  email: string,
+  name?: string
+): Promise<string> {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { stripeCustomerId: true },
+    });
+
+    if (user?.stripeCustomerId) {
+      return user.stripeCustomerId;
+    }
+
+    const customer = await createStripeCustomer({
+      email,
+      name,
+      metadata: { userId },
+    });
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { stripeCustomerId: customer.id },
+    });
+
+    return customer.id;
+  } catch (error) {
+    console.error('Error getting or creating Stripe customer:', error);
+    throw new Error('Failed to get or create Stripe customer');
+  }
+}
+
+export async function updateStripeCustomer(
+  customerId: string,
+  updateData: Partial<CreateCustomerParams>
+): Promise<Stripe.Customer> {
+  try {
+    const customer = await stripe.customers.update(customerId, {
+      email: updateData.email,
+      name: updateData.name,
+      metadata: updateData.metadata,
+    });
+
+    return customer;
+  } catch (error) {
+    console.error('Error updating Stripe customer:', error);
+    throw new Error('Failed to update Stripe customer');
+  }
+}
+
+export async function createIndividualCheckoutSession(
+  userId: string,
+  email: string,
+  successUrl: string,
+  cancelUrl: string,
+  name?: string
+): Promise<Stripe.Checkout.Session> {
+  try {
+    const customerId = await getOrCreateStripeCustomer(userId, email, name);
+
+    const session = await stripe.checkout.sessions.create({
+      customer: customerId,
+      payment_method_types: ['card'],
+      mode: 'subscription',
+      line_items: [
+        {
+          price: STRIPE_PRICE_IDS.INDIVIDUAL,
+          quantity: 1,
+        },
+      ],
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+      allow_promotion_codes: true,
+      metadata: {
+        userId,
+        subscriptionType: 'individual',
+      },
+    });
+
+    return session;
+  } catch (error) {
+    console.error('Error creating individual checkout session:', error);
+    throw new Error('Failed to create checkout session');
+  }
+}
+
+export async function createOrganizationOwnerCheckoutSession(
+  userId: string,
+  email: string,
+  organizationName: string,
+  successUrl: string,
+  cancelUrl: string,
+  name?: string
+): Promise<Stripe.Checkout.Session> {
+  try {
+    const customerId = await getOrCreateStripeCustomer(userId, email, name);
+
+    const session = await stripe.checkout.sessions.create({
+      customer: customerId,
+      payment_method_types: ['card'],
+      mode: 'subscription',
+      line_items: [
+        {
+          price: STRIPE_PRICE_IDS.ORGANIZATION_OWNER,
+          quantity: 1,
+        },
+      ],
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+      metadata: {
+        userId,
+        subscriptionType: 'organization',
+        organizationName,
+      },
+    });
+
+    return session;
+  } catch (error) {
+    console.error('Error creating organization owner checkout session:', error);
+    throw new Error('Failed to create organization checkout session');
+  }
+}
+
+export async function createSeatCheckoutSession(
+  organizationSubscriptionId: string,
+  seatType: 'ADVANCED' | 'LIMITED',
+  quantity: number,
+  successUrl: string,
+  cancelUrl: string
+): Promise<Stripe.Checkout.Session> {
+  try {
+    const orgSub = await prisma.organizationSubscription.findUnique({
+      where: { id: organizationSubscriptionId },
+      include: { owner: true },
+    });
+
+    if (!orgSub || !orgSub.owner.stripeCustomerId) {
+      throw new Error('Organization subscription or customer not found');
+    }
+
+    const priceId = seatType === 'ADVANCED' 
+      ? STRIPE_PRICE_IDS.ADVANCED_SEAT 
+      : STRIPE_PRICE_IDS.LIMITED_SEAT;
+
+    const session = await stripe.checkout.sessions.create({
+      customer: orgSub.owner.stripeCustomerId,
+      payment_method_types: ['card'],
+      mode: 'subscription',
+      line_items: [
+        {
+          price: priceId,
+          quantity,
+        },
+      ],
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+      metadata: {
+        organizationSubscriptionId,
+        seatType,
+        quantity: quantity.toString(),
+      },
+    });
+
+    return session;
+  } catch (error) {
+    console.error('Error creating seat checkout session:', error);
+    throw new Error('Failed to create seat checkout session');
+  }
+}
+
+export function parseSubscriptionData(subscription: Stripe.Subscription): SubscriptionData {
+  return {
+    subscriptionId: subscription.id,
+    customerId: subscription.customer as string,
+    priceId: subscription.items.data[0].price.id,
+    productId: subscription.items.data[0].price.product as string,
+    status: subscription.status,
+    currentPeriodStart: new Date(subscription.items.data[0].current_period_start * 1000),
+    currentPeriodEnd: new Date(subscription.items.data[0].current_period_end * 1000),
+    cancelAtPeriodEnd: subscription.cancel_at_period_end,
+    canceledAt: subscription.canceled_at ? new Date(subscription.canceled_at * 1000) : undefined,
+    trialStart: subscription.trial_start ? new Date(subscription.trial_start * 1000) : undefined,
+    trialEnd: subscription.trial_end ? new Date(subscription.trial_end * 1000) : undefined,
+    metadata: subscription.metadata,
+  };
+}
+
+export async function processSuccessfulCheckout(session: Stripe.Checkout.Session): Promise<void> {
+  try {
+    if (!session.subscription || !session.metadata) {
+      throw new Error('Invalid checkout session data');
+    }
+
+    const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
+    const subscriptionData = parseSubscriptionData(subscription);
+
+    const { userId, subscriptionType, organizationName, organizationSubscriptionId, seatType } = session.metadata;
+
+    if (subscriptionType === 'individual') {
+      await processIndividualSubscription(userId, subscriptionData);
+    } else if (subscriptionType === 'organization') {
+      await processOrganizationSubscription(userId, organizationName, subscriptionData);
+    } else if (organizationSubscriptionId && seatType) {
+      await processSeatSubscription(organizationSubscriptionId, seatType as 'ADVANCED' | 'LIMITED', subscriptionData);
+    }
+
+  } catch (error) {
+    console.error('Error processing successful checkout:', error);
+    throw new Error('Failed to process checkout');
+  }
+}
+
+async function processIndividualSubscription(userId: string, subscriptionData: SubscriptionData): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: userId },
+      data: { subscriptionType: 'INDIVIDUAL' },
+    });
+    
+    await tx.user.update({
+      where: { id: userId },
+      data: { 
+        subscriptionType: 'INDIVIDUAL',
+        stripeCustomerId: subscriptionData.customerId
+      },
+    });
+
+    await tx.individualSubscription.create({
+      data: {
+        userId,
+        stripeCustomerId: subscriptionData.customerId,
+        stripeSubscriptionId: subscriptionData.subscriptionId,
+        stripePriceId: subscriptionData.priceId,
+        stripeProductId: subscriptionData.productId,
+        status: subscriptionData.status.toUpperCase() as any,
+        currentPeriodStart: subscriptionData.currentPeriodStart,
+        currentPeriodEnd: subscriptionData.currentPeriodEnd,
+        cancelAtPeriodEnd: subscriptionData.cancelAtPeriodEnd,
+        canceledAt: subscriptionData.canceledAt,
+        trialStart: subscriptionData.trialStart,
+        trialEnd: subscriptionData.trialEnd,
+        metadata: subscriptionData.metadata,
+      },
+    });
+
+    await updateUserInLocalStorage(userId);
+  });
+}
+
+async function updateUserInLocalStorage(userId: string): Promise<void> {
+  try {
+    const updatedUser = await prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        organization: true,
+        role: true,
+        individualSubscription: true,
+        organizationOwnership: true,
+        seatSubscriptions: true
+      }
+    });
+
+    if (updatedUser && typeof window !== 'undefined') {
+      const { password, verificationToken, resetToken, ...userForStorage } = updatedUser;
+      localStorage.setItem('user', JSON.stringify(userForStorage));
+    }
+  } catch (error) {
+    console.error('Error updating user in localStorage:', error);
+  }
+}
+
+async function processOrganizationSubscription(
+  userId: string, 
+  organizationName: string, 
+  subscriptionData: SubscriptionData
+): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    let organizationId: string | undefined;
+    if (organizationName) {
+      const organization = await tx.organization.create({
+        data: {
+          name: organizationName,
+          isActive: true,
+        },
+      });
+      organizationId = organization.id;
+
+      await tx.user.update({
+        where: { id: userId },
+        data: { 
+          subscriptionType: 'ORGANIZATION_OWNER',
+          organizationId: organization.id,
+        },
+      });
+    } else {
+      await tx.user.update({
+        where: { id: userId },
+        data: { subscriptionType: 'ORGANIZATION_OWNER' },
+      });
+    }
+
+    await tx.organizationSubscription.create({
+      data: {
+        ownerId: userId,
+        organizationId,
+        stripeCustomerId: subscriptionData.customerId,
+        stripeSubscriptionId: subscriptionData.subscriptionId,
+        stripePriceId: subscriptionData.priceId,
+        stripeProductId: subscriptionData.productId,
+        status: subscriptionData.status.toUpperCase() as any,
+        currentPeriodStart: subscriptionData.currentPeriodStart,
+        currentPeriodEnd: subscriptionData.currentPeriodEnd,
+        cancelAtPeriodEnd: subscriptionData.cancelAtPeriodEnd,
+        canceledAt: subscriptionData.canceledAt,
+        trialStart: subscriptionData.trialStart,
+        trialEnd: subscriptionData.trialEnd,
+        metadata: subscriptionData.metadata,
+      },
+    });
+  });
+
+  await updateUserInLocalStorage(userId);
+}
+
+async function processSeatSubscription(
+  organizationSubscriptionId: string,
+  seatType: 'ADVANCED' | 'LIMITED',
+  subscriptionData: SubscriptionData
+): Promise<void> {
+  await prisma.seatSubscription.create({
+    data: {
+      organizationSubscriptionId,
+      seatType,
+      stripeCustomerId: subscriptionData.customerId,
+      stripeSubscriptionId: subscriptionData.subscriptionId,
+      stripePriceId: subscriptionData.priceId,
+      stripeProductId: subscriptionData.productId,
+      status: subscriptionData.status.toUpperCase() as any,
+      currentPeriodStart: subscriptionData.currentPeriodStart,
+      currentPeriodEnd: subscriptionData.currentPeriodEnd,
+      cancelAtPeriodEnd: subscriptionData.cancelAtPeriodEnd,
+      canceledAt: subscriptionData.canceledAt,
+      trialStart: subscriptionData.trialStart,
+      trialEnd: subscriptionData.trialEnd,
+      metadata: subscriptionData.metadata,
+    },
+  });
+}
+
+export async function cancelSubscription(subscriptionId: string, cancelAtPeriodEnd: boolean = true): Promise<void> {
+  try {
+    await stripe.subscriptions.update(subscriptionId, {
+      cancel_at_period_end: cancelAtPeriodEnd,
+    });
+
+    await updateSubscriptionStatus(subscriptionId, { cancelAtPeriodEnd });
+  } catch (error) {
+    console.error('Error canceling subscription:', error);
+    throw new Error('Failed to cancel subscription');
+  }
+}
+
+export async function reactivateSubscription(subscriptionId: string): Promise<void> {
+  try {
+    await stripe.subscriptions.update(subscriptionId, {
+      cancel_at_period_end: false,
+    });
+    await updateSubscriptionStatus(subscriptionId, { cancelAtPeriodEnd: false });
+  } catch (error) {
+    console.error('Error reactivating subscription:', error);
+    throw new Error('Failed to reactivate subscription');
+  }
+}
+
+async function updateSubscriptionStatus(
+  subscriptionId: string, 
+  updates: { status?: string; cancelAtPeriodEnd?: boolean; canceledAt?: Date }
+): Promise<void> {
+  const individualSub = await prisma.individualSubscription.findUnique({
+    where: { stripeSubscriptionId: subscriptionId },
+  });
+
+  if (individualSub) {
+    await prisma.individualSubscription.update({
+      where: { stripeSubscriptionId: subscriptionId },
+      data: {
+        status: updates.status?.toUpperCase() as any,
+        cancelAtPeriodEnd: updates.cancelAtPeriodEnd,
+        canceledAt: updates.canceledAt,
+      },
+    });
+    return;
+  }
+
+  const orgSub = await prisma.organizationSubscription.findUnique({
+    where: { stripeSubscriptionId: subscriptionId },
+  });
+
+  if (orgSub) {
+    await prisma.organizationSubscription.update({
+      where: { stripeSubscriptionId: subscriptionId },
+      data: {
+        status: updates.status?.toUpperCase() as any,
+        cancelAtPeriodEnd: updates.cancelAtPeriodEnd,
+        canceledAt: updates.canceledAt,
+      },
+    });
+    return;
+  }
+
+  await prisma.seatSubscription.updateMany({
+    where: { stripeSubscriptionId: subscriptionId },
+    data: {
+      status: updates.status?.toUpperCase() as any,
+      cancelAtPeriodEnd: updates.cancelAtPeriodEnd,
+      canceledAt: updates.canceledAt,
+    },
+  });
+}
+
+export async function createCustomerPortalSession(
+  customerId: string,
+  returnUrl: string
+): Promise<Stripe.BillingPortal.Session> {
+  try {
+    const session = await stripe.billingPortal.sessions.create({
+      customer: customerId,
+      return_url: returnUrl,
+    });
+
+    return session;
+  } catch (error) {
+    console.error('Error creating customer portal session:', error);
+    throw new Error('Failed to create customer portal session');
+  }
+}
+
+export function verifyWebhookSignature(
+  payload: string | Buffer,
+  signature: string,
+  secret: string
+): Stripe.Event {
+  try {
+    return stripe.webhooks.constructEvent(payload, signature, secret);
+  } catch (error) {
+    console.error('Webhook signature verification failed:', error);
+    throw new Error('Invalid webhook signature');
+  }
+}
+
+export async function logWebhookEvent(event: Stripe.Event): Promise<void> {
+  try {
+    await prisma.webhookEvent.create({
+      data: {
+        stripeEventId: event.id,
+        eventType: event.type,
+        processed: false,
+        data: event as any,
+        processingAttempts: 0,
+      },
+    });
+  } catch (error) {
+    console.error('Error logging webhook event:', error);
+  }
+}
+
+export async function markWebhookEventProcessed(eventId: string, error?: string): Promise<void> {
+  try {
+    await prisma.webhookEvent.update({
+      where: { stripeEventId: eventId },
+      data: {
+        processed: !error,
+        processingError: error,
+        processingAttempts: { increment: 1 },
+      },
+    });
+  } catch (err) {
+    console.error('Error updating webhook event:', err);
+  }
+}
+
+export async function hasActiveSubscription(userId: string): Promise<boolean> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      individualSubscription: true,
+      organizationOwnership: true,
+      seatSubscriptions: true,
+    },
+  });
+
+  if (!user) return false;
+
+  if (user.individualSubscription?.status === 'ACTIVE') {
+    return true;
+  }
+
+  if (user.organizationOwnership.some(sub => sub.status === 'ACTIVE')) {
+    return true;
+  }
+
+  if (user.seatSubscriptions.some(sub => sub.status === 'ACTIVE')) {
+    return true;
+  }
+
+  return false;
+}
+
+export async function getUserSubscriptionDetails(userId: string) {
+  return await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      individualSubscription: true,
+      organizationOwnership: {
+        include: {
+          organization: true,
+          seatSubscriptions: {
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  email: true,
+                  firstName: true,
+                  lastName: true,
+                },
+              },
+            },
+          },
+        },
+      },
+      seatSubscriptions: {
+        include: {
+          organizationSubscription: {
+            include: {
+              owner: {
+                select: {
+                  id: true,
+                  email: true,
+                  firstName: true,
+                  lastName: true,
+                },
+              },
+              organization: true,
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+export default stripe;

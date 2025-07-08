@@ -8,6 +8,7 @@ import taskMetaRoutes from './taskMetaRoutes';
 import taskRoutes from './taskRoutes';
 import commentRoutes from './commentRoutes';
 import fileRoutes from './fileRoutes';
+import billingRoutes from './stripeRoutes.ts';
 
 const router = Router();
 
@@ -44,5 +45,6 @@ router.use('/task-meta', taskMetaRoutes);
 router.use('/tasks', taskRoutes);
 router.use('/comments', commentRoutes);
 router.use('/files', fileRoutes);
+router.use('/billing', billingRoutes);
 
 export default router;

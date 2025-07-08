@@ -1,0 +1,783 @@
+import { Request, Response } from 'express';
+import { PrismaClient } from '@prisma/client';
+import { responseHandler } from '../utils/response';
+import { catchAsync } from '../middlewares/errorHandler';
+import { MESSAGES } from '../constants';
+import {
+  createIndividualCheckoutSession,
+  createOrganizationOwnerCheckoutSession,
+  createSeatCheckoutSession,
+  createCustomerPortalSession,
+  cancelSubscription,
+  reactivateSubscription,
+  hasActiveSubscription,
+  getUserSubscriptionDetails,
+  processSuccessfulCheckout,
+  verifyWebhookSignature,
+  logWebhookEvent,
+  markWebhookEventProcessed
+} from '../utils/stripe';
+
+const prisma = new PrismaClient();
+
+interface CreateIndividualCheckoutRequest {
+  successUrl: string;
+  cancelUrl: string;
+}
+
+interface CreateOrganizationCheckoutRequest {
+  organizationName: string;
+  successUrl: string;
+  cancelUrl: string;
+}
+
+interface CreateSeatCheckoutRequest {
+  organizationSubscriptionId: string;
+  seatType: 'ADVANCED' | 'LIMITED';
+  quantity: number;
+  successUrl: string;
+  cancelUrl: string;
+}
+
+interface CreateMultipleSeatCheckoutRequest {
+  organizationSubscriptionId: string;
+  seats: Array<{ type: 'ADVANCED' | 'LIMITED'; quantity: number }>;
+  successUrl: string;
+  cancelUrl: string;
+}
+
+interface CustomerPortalRequest {
+  returnUrl: string;
+}
+
+interface CancelSubscriptionRequest {
+  subscriptionId: string;
+  cancelAtPeriodEnd?: boolean;
+}
+
+interface AssignSeatRequest {
+  seatSubscriptionId: string;
+  userId: string;
+}
+
+const handleSubscriptionExpiration = async (stripeSubscriptionId: string) => {
+  try {
+    const individualSub = await prisma.individualSubscription.findUnique({
+      where: { stripeSubscriptionId },
+      include: { user: true }
+    });
+
+    if (individualSub) {
+      await prisma.$transaction(async (tx) => {
+        await tx.individualSubscription.update({
+          where: { stripeSubscriptionId },
+          data: { 
+            status: 'CANCELED',
+            canceledAt: new Date()
+          }
+        });
+
+        await tx.user.update({
+          where: { id: individualSub.userId },
+          data: { 
+            subscriptionType: 'FREE',
+            seatType: null,
+            organizationId: null
+          }
+        });
+      });
+
+      console.log(`Individual subscription expired for user ${individualSub.user.email}`);
+      return;
+    }
+
+    const orgSub = await prisma.organizationSubscription.findUnique({
+      where: { stripeSubscriptionId },
+      include: { 
+        owner: true,
+        seatSubscriptions: {
+          include: { user: true }
+        }
+      }
+    });
+
+    if (orgSub) {
+      await prisma.$transaction(async (tx) => {
+        await tx.organizationSubscription.update({
+          where: { stripeSubscriptionId },
+          data: { 
+            status: 'CANCELED',
+            canceledAt: new Date()
+          }
+        });
+
+        await tx.user.update({
+          where: { id: orgSub.ownerId },
+          data: { 
+            subscriptionType: 'FREE',
+            seatType: null,
+            organizationId: null
+          }
+        });
+
+        for (const seat of orgSub.seatSubscriptions) {
+          if (seat.user) {
+            await tx.user.update({
+              where: { id: seat.user.id },
+              data: { 
+                subscriptionType: 'FREE',
+                seatType: null,
+                organizationId: null
+              }
+            });
+          }
+        }
+      });
+
+      console.log(`Organization subscription expired for owner ${orgSub.owner.email}`);
+      return;
+    }
+
+    const seatSub = await prisma.seatSubscription.findUnique({
+      where: { stripeSubscriptionId },
+      include: { 
+        user: true,
+        organizationSubscription: {
+          include: { owner: true }
+        }
+      }
+    });
+
+    if (seatSub) {
+      await prisma.$transaction(async (tx) => {
+        await tx.seatSubscription.update({
+          where: { stripeSubscriptionId },
+          data: { 
+            status: 'CANCELED',
+            canceledAt: new Date()
+          }
+        });
+
+        if (seatSub.user) {
+          await tx.user.update({
+            where: { id: seatSub.user.id },
+            data: { 
+              subscriptionType: 'FREE',
+              seatType: null,
+              organizationId: null
+            }
+          });
+        }
+      });
+
+      console.log(`Seat subscription expired for user ${seatSub.user?.email || 'unassigned'}`);
+      return;
+    }
+
+    console.log(`No subscription found for Stripe ID: ${stripeSubscriptionId}`);
+  } catch (error) {
+    console.error('Error handling subscription expiration:', error);
+    throw error;
+  }
+};
+
+const handleSubscriptionUpdate = async (subscription: any) => {
+  try {
+    const stripeSubscriptionId = subscription.id;
+    const status = subscription.status.toUpperCase();
+    const currentPeriodStart = new Date(subscription.current_period_start * 1000);
+    const currentPeriodEnd = new Date(subscription.current_period_end * 1000);
+    const cancelAtPeriodEnd = subscription.cancel_at_period_end;
+
+    const individualSub = await prisma.individualSubscription.findUnique({
+      where: { stripeSubscriptionId }
+    });
+
+    if (individualSub) {
+      await prisma.individualSubscription.update({
+        where: { stripeSubscriptionId },
+        data: {
+          status: status as any,
+          currentPeriodStart,
+          currentPeriodEnd,
+          cancelAtPeriodEnd
+        }
+      });
+      return;
+    }
+
+    const orgSub = await prisma.organizationSubscription.findUnique({
+      where: { stripeSubscriptionId }
+    });
+
+    if (orgSub) {
+      await prisma.organizationSubscription.update({
+        where: { stripeSubscriptionId },
+        data: {
+          status: status as any,
+          currentPeriodStart,
+          currentPeriodEnd,
+          cancelAtPeriodEnd
+        }
+      });
+      return;
+    }
+
+    const seatSub = await prisma.seatSubscription.findUnique({
+      where: { stripeSubscriptionId }
+    });
+
+    if (seatSub) {
+      await prisma.seatSubscription.update({
+        where: { stripeSubscriptionId },
+        data: {
+          status: status as any,
+          currentPeriodStart,
+          currentPeriodEnd,
+          cancelAtPeriodEnd
+        }
+      });
+      return;
+    }
+
+    console.log(`No subscription found for update: ${stripeSubscriptionId}`);
+  } catch (error) {
+    console.error('Error handling subscription update:', error);
+    throw error;
+  }
+};
+
+const createIndividualCheckout = catchAsync(async (req: Request<{}, {}, CreateIndividualCheckoutRequest>, res: Response): Promise<void> => {
+  const { successUrl, cancelUrl } = req.body;
+  const userId = req.user!.userId;
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: { individualSubscription: true }
+  });
+
+  if (!user) {
+    return responseHandler.notFound(res, MESSAGES.ERROR.USER_NOT_FOUND);
+  }
+
+  if (user.individualSubscription?.status === 'ACTIVE') {
+    return responseHandler.badRequest(res, 'User already has an active individual subscription');
+  }
+
+  if (user.subscriptionType !== 'FREE') {
+    return responseHandler.badRequest(res, 'User already has an active subscription');
+  }
+
+  const session = await createIndividualCheckoutSession(
+    userId,
+    user.email,
+    successUrl,
+    cancelUrl,
+    `${user.firstName} ${user.lastName}`
+  );
+
+  responseHandler.success(res, 'Checkout session created successfully', { 
+    sessionId: session.id,
+    url: session.url 
+  });
+});
+
+const createOrganizationCheckout = catchAsync(async (req: Request<{}, {}, CreateOrganizationCheckoutRequest>, res: Response): Promise<void> => {
+  const { organizationName, successUrl, cancelUrl } = req.body;
+  const userId = req.user!.userId;
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: { organizationOwnership: true }
+  });
+
+  if (!user) {
+    return responseHandler.notFound(res, MESSAGES.ERROR.USER_NOT_FOUND);
+  }
+
+  if (user.organizationOwnership.some(sub => sub.status === 'ACTIVE')) {
+    return responseHandler.badRequest(res, 'User already owns an active organization subscription');
+  }
+
+  if (user.subscriptionType !== 'FREE') {
+    return responseHandler.badRequest(res, 'User already has an active subscription');
+  }
+
+  const session = await createOrganizationOwnerCheckoutSession(
+    userId,
+    user.email,
+    organizationName,
+    successUrl,
+    cancelUrl,
+    `${user.firstName} ${user.lastName}`
+  );
+
+  responseHandler.success(res, 'Organization checkout session created successfully', { 
+    sessionId: session.id,
+    url: session.url 
+  });
+});
+
+const createSeatCheckout = catchAsync(async (req: Request<{}, {}, CreateSeatCheckoutRequest>, res: Response): Promise<void> => {
+  const { organizationSubscriptionId, seatType, quantity, successUrl, cancelUrl } = req.body;
+  const userId = req.user!.userId;
+
+  const orgSubscription = await prisma.organizationSubscription.findUnique({
+    where: { id: organizationSubscriptionId },
+    include: { owner: true }
+  });
+
+  if (!orgSubscription) {
+    return responseHandler.notFound(res, 'Organization subscription not found');
+  }
+
+  if (orgSubscription.ownerId !== userId) {
+    return responseHandler.forbidden(res, 'Only organization owner can purchase seats');
+  }
+
+  if (orgSubscription.status !== 'ACTIVE') {
+    return responseHandler.badRequest(res, 'Organization subscription is not active');
+  }
+
+  const session = await createSeatCheckoutSession(
+    organizationSubscriptionId,
+    seatType,
+    quantity,
+    successUrl,
+    cancelUrl
+  );
+
+  responseHandler.success(res, 'Seat checkout session created successfully', { 
+    sessionId: session.id,
+    url: session.url 
+  });
+});
+
+const getSubscriptionDetails = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const userId = req.user!.userId;
+
+  const subscriptionDetails = await getUserSubscriptionDetails(userId);
+
+  if (!subscriptionDetails) {
+    return responseHandler.notFound(res, MESSAGES.ERROR.USER_NOT_FOUND);
+  }
+
+  const hasActive = await hasActiveSubscription(userId);
+
+  responseHandler.success(res, 'Subscription details retrieved successfully', {
+    user: subscriptionDetails,
+    hasActiveSubscription: hasActive
+  });
+});
+
+const createCustomerPortal = catchAsync(async (req: Request<{}, {}, CustomerPortalRequest>, res: Response): Promise<void> => {
+  const { returnUrl } = req.body;
+  const userId = req.user!.userId;
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId }
+  });
+
+  if (!user || !user.stripeCustomerId) {
+    return responseHandler.badRequest(res, 'No Stripe customer found for this user');
+  }
+
+  const session = await createCustomerPortalSession(user.stripeCustomerId, returnUrl);
+
+  responseHandler.success(res, 'Customer portal session created successfully', { 
+    url: session.url 
+  });
+});
+
+const cancelUserSubscription = catchAsync(async (req: Request<{}, {}, CancelSubscriptionRequest>, res: Response): Promise<void> => {
+  const { subscriptionId, cancelAtPeriodEnd = true } = req.body;
+  const userId = req.user!.userId;
+
+  const individualSub = await prisma.individualSubscription.findUnique({
+    where: { stripeSubscriptionId: subscriptionId },
+    include: { user: true }
+  });
+
+  const orgSub = await prisma.organizationSubscription.findUnique({
+    where: { stripeSubscriptionId: subscriptionId },
+    include: { owner: true }
+  });
+
+  const seatSub = await prisma.seatSubscription.findUnique({
+    where: { stripeSubscriptionId: subscriptionId },
+    include: { 
+      organizationSubscription: {
+        include: { owner: true }
+      }
+    }
+  });
+
+  if (!individualSub && !orgSub && !seatSub) {
+    return responseHandler.notFound(res, 'Subscription not found');
+  }
+
+  if (individualSub && individualSub.userId !== userId) {
+    return responseHandler.forbidden(res, 'Not authorized to cancel this subscription');
+  }
+
+  if (orgSub && orgSub.ownerId !== userId) {
+    return responseHandler.forbidden(res, 'Not authorized to cancel this subscription');
+  }
+
+  if (seatSub && seatSub.organizationSubscription.ownerId !== userId) {
+    return responseHandler.forbidden(res, 'Not authorized to cancel this subscription');
+  }
+
+  await cancelSubscription(subscriptionId, cancelAtPeriodEnd);
+
+  responseHandler.success(res, 'Subscription cancelled successfully');
+});
+
+const reactivateUserSubscription = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { subscriptionId } = req.body;
+  const userId = req.user!.userId;
+
+  const individualSub = await prisma.individualSubscription.findUnique({
+    where: { stripeSubscriptionId: subscriptionId },
+    include: { user: true }
+  });
+
+  const orgSub = await prisma.organizationSubscription.findUnique({
+    where: { stripeSubscriptionId: subscriptionId },
+    include: { owner: true }
+  });
+
+  const seatSub = await prisma.seatSubscription.findUnique({
+    where: { stripeSubscriptionId: subscriptionId },
+    include: { 
+      organizationSubscription: {
+        include: { owner: true }
+      }
+    }
+  });
+
+  if (!individualSub && !orgSub && !seatSub) {
+    return responseHandler.notFound(res, 'Subscription not found');
+  }
+
+  if (individualSub && individualSub.userId !== userId) {
+    return responseHandler.forbidden(res, 'Not authorized to reactivate this subscription');
+  }
+
+  if (orgSub && orgSub.ownerId !== userId) {
+    return responseHandler.forbidden(res, 'Not authorized to reactivate this subscription');
+  }
+
+  if (seatSub && seatSub.organizationSubscription.ownerId !== userId) {
+    return responseHandler.forbidden(res, 'Not authorized to reactivate this subscription');
+  }
+
+  await reactivateSubscription(subscriptionId);
+
+  responseHandler.success(res, 'Subscription reactivated successfully');
+});
+
+const assignSeatToUser = catchAsync(async (req: Request<{}, {}, AssignSeatRequest>, res: Response): Promise<void> => {
+  const { seatSubscriptionId, userId: targetUserId } = req.body;
+  const userId = req.user!.userId;
+
+  const seatSubscription = await prisma.seatSubscription.findUnique({
+    where: { id: seatSubscriptionId },
+    include: {
+      organizationSubscription: {
+        include: { owner: true, organization: true }
+      },
+      user: true
+    }
+  });
+
+  if (!seatSubscription) {
+    return responseHandler.notFound(res, 'Seat subscription not found');
+  }
+
+  if (seatSubscription.organizationSubscription.ownerId !== userId) {
+    return responseHandler.forbidden(res, 'Only organization owner can assign seats');
+  }
+
+  if (seatSubscription.userId) {
+    return responseHandler.badRequest(res, 'Seat is already assigned to a user');
+  }
+
+  if (seatSubscription.status !== 'ACTIVE') {
+    return responseHandler.badRequest(res, 'Seat subscription is not active');
+  }
+
+  const targetUser = await prisma.user.findUnique({
+    where: { id: targetUserId }
+  });
+
+  if (!targetUser) {
+    return responseHandler.notFound(res, 'Target user not found');
+  }
+
+  if (targetUser.subscriptionType !== 'FREE') {
+    return responseHandler.badRequest(res, 'Target user already has an active subscription');
+  }
+
+  const updatedSeat = await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: targetUserId },
+      data: {
+        subscriptionType: 'ORGANIZATION_MEMBER',
+        seatType: seatSubscription.seatType,
+        organizationId: seatSubscription.organizationSubscription.organizationId
+      }
+    });
+
+    return await tx.seatSubscription.update({
+      where: { id: seatSubscriptionId },
+      data: { userId: targetUserId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true
+          }
+        }
+      }
+    });
+  });
+
+  responseHandler.success(res, 'Seat assigned successfully', { seat: updatedSeat });
+});
+
+const unassignSeat = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { seatSubscriptionId } = req.body;
+  const userId = req.user!.userId;
+
+  const seatSubscription = await prisma.seatSubscription.findUnique({
+    where: { id: seatSubscriptionId },
+    include: {
+      organizationSubscription: {
+        include: { owner: true }
+      },
+      user: true
+    }
+  });
+
+  if (!seatSubscription) {
+    return responseHandler.notFound(res, 'Seat subscription not found');
+  }
+
+  if (seatSubscription.organizationSubscription.ownerId !== userId) {
+    return responseHandler.forbidden(res, 'Only organization owner can unassign seats');
+  }
+
+  if (!seatSubscription.userId) {
+    return responseHandler.badRequest(res, 'Seat is not assigned to any user');
+  }
+
+  const updatedSeat = await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: seatSubscription.userId! },
+      data: {
+        subscriptionType: 'FREE',
+        seatType: null,
+        organizationId: null
+      }
+    });
+
+    return await tx.seatSubscription.update({
+      where: { id: seatSubscriptionId },
+      data: { userId: null }
+    });
+  });
+
+  responseHandler.success(res, 'Seat unassigned successfully', { seat: updatedSeat });
+});
+
+const getOrganizationSeats = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const userId = req.user!.userId;
+
+  const organizationSubscriptions = await prisma.organizationSubscription.findMany({
+    where: { ownerId: userId },
+    include: {
+      organization: true,
+      seatSubscriptions: {
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              firstName: true,
+              lastName: true,
+              isActive: true
+            }
+          }
+        },
+        orderBy: { createdAt: 'desc' }
+      }
+    }
+  });
+
+  responseHandler.success(res, 'Organization seats retrieved successfully', { 
+    organizations: organizationSubscriptions 
+  });
+});
+
+const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  try {
+    const event = req.body;
+    await logWebhookEvent(event);
+
+    switch (event.type) {
+      case 'checkout.session.completed':
+        const session = event.data.object;
+        await processSuccessfulCheckout(session);
+        break;
+
+      case 'customer.subscription.updated':
+        const updatedSubscription = event.data.object;
+        await handleSubscriptionUpdate(updatedSubscription);
+        break;
+
+      case 'customer.subscription.deleted':
+        const deletedSubscription = event.data.object;
+        await handleSubscriptionExpiration(deletedSubscription.id);
+        break;
+
+      case 'invoice.payment_succeeded':
+        const succeededInvoice = event.data.object;
+        console.log(`Payment succeeded for subscription: ${succeededInvoice.subscription}`);
+        break;
+
+      case 'invoice.payment_failed':
+        const failedInvoice = event.data.object;
+        console.log(`Payment failed for subscription: ${failedInvoice.subscription}`);
+        break;
+
+      case 'customer.subscription.trial_will_end':
+        const trialEndingSubscription = event.data.object;
+        console.log(`Trial ending soon for subscription: ${trialEndingSubscription.id}`);
+        break;
+
+      default:
+        console.log(`Unhandled event type: ${event.type}`);
+    }
+
+    await markWebhookEventProcessed(event.id);
+    
+    responseHandler.success(res, 'Webhook processed successfully');
+  } catch (error) {
+    console.error('Webhook processing error:', error);
+    await markWebhookEventProcessed(req.body.id, (error as Error).message);
+    return responseHandler.error(res, 'Webhook processing failed');
+  }
+});
+
+const getExpiringSubscriptions = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { days = 7 } = req.query;
+  const expirationDate = new Date();
+  expirationDate.setDate(expirationDate.getDate() + Number(days));
+
+  const expiringIndividualSubs = await prisma.individualSubscription.findMany({
+    where: {
+      status: 'ACTIVE',
+      currentPeriodEnd: {
+        lte: expirationDate
+      }
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true
+        }
+      }
+    }
+  });
+
+  const expiringOrgSubs = await prisma.organizationSubscription.findMany({
+    where: {
+      status: 'ACTIVE',
+      currentPeriodEnd: {
+        lte: expirationDate
+      }
+    },
+    include: {
+      owner: {
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true
+        }
+      },
+      organization: {
+        select: {
+          id: true,
+          name: true
+        }
+      }
+    }
+  });
+
+  const expiringSeatSubs = await prisma.seatSubscription.findMany({
+    where: {
+      status: 'ACTIVE',
+      currentPeriodEnd: {
+        lte: expirationDate
+      }
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true
+        }
+      },
+      organizationSubscription: {
+        include: {
+          owner: {
+            select: {
+              id: true,
+              email: true,
+              firstName: true,
+              lastName: true
+            }
+          },
+          organization: {
+            select: {
+              id: true,
+              name: true
+            }
+          }
+        }
+      }
+    }
+  });
+
+  responseHandler.success(res, 'Expiring subscriptions retrieved successfully', {
+    expiringIn: `${days} days`,
+    individualSubscriptions: expiringIndividualSubs,
+    organizationSubscriptions: expiringOrgSubs,
+    seatSubscriptions: expiringSeatSubs,
+    totalCount: expiringIndividualSubs.length + expiringOrgSubs.length + expiringSeatSubs.length
+  });
+});
+
+export {
+  createIndividualCheckout,
+  createOrganizationCheckout,
+  createSeatCheckout,
+  getSubscriptionDetails,
+  createCustomerPortal,
+  cancelUserSubscription,
+  reactivateUserSubscription,
+  assignSeatToUser,
+  unassignSeat,
+  getOrganizationSeats,
+  stripeWebhook,
+  getExpiringSubscriptions
+};

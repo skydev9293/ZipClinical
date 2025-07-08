@@ -25,6 +25,7 @@ export default function Home() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [showVerificationReminder, setShowVerificationReminder] = useState(false)
+  const [showPricing, setShowPricing] = useState(false)
   const router = useRouter()
 
   useEffect(() => {
@@ -110,7 +111,7 @@ export default function Home() {
             })
             
             setTimeout(() => {
-              router.push('/dashboard')
+              router.push('/billing')
             }, 1500)
           } catch (autoSignInError) {
             setSuccess('Account created successfully! Please check your email to verify your account and then sign in.')
@@ -120,7 +121,6 @@ export default function Home() {
             }, 3000)
           }
         } else {
-          // For organization accounts, require email verification first
           setSuccess('Account created successfully! Please check your email to verify your account before signing in.')
           
           resetForm()
@@ -142,14 +142,13 @@ export default function Home() {
         setSuccess('Signed in successfully! Redirecting...')
         
         setTimeout(() => {
-          router.push('/dashboard')
+          router.push('/billing')
         }, 500)
       }
     } catch (err) {
       console.error('Authentication error:', err)
       const errorMessage = formatErrorMessage(err)
       
-      // Check if the error is about email verification
       if (errorMessage.includes('verify your email') || errorMessage.includes('email address before signing in')) {
         setShowVerificationReminder(true)
         setError('')
@@ -178,6 +177,268 @@ export default function Home() {
     setError(error)
   }
 
+  if (showPricing) {
+    return (
+      <div className="min-h-screen relative overflow-hidden">
+        <div className="absolute inset-0 z-0">
+          <div className="absolute inset-0 bg-gradient-to-br from-blue-900/90 via-purple-900/80 to-indigo-900/90 z-10"></div>
+          <img
+            src="https://images.unsplash.com/photo-1551434678-e076c223a692?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2070&q=80"
+            alt="Professional AI Background"
+            className="w-full h-full object-cover"
+          />
+        </div>
+
+        <div className="relative z-20 min-h-screen flex flex-col">
+          <div className="flex justify-between items-center p-6">
+            <button
+              onClick={() => setShowPricing(false)}
+              className="flex items-center text-white/80 hover:text-white transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              Back to Sign Up
+            </button>
+            <div className="flex items-center">
+              <div className="w-8 h-8 bg-gradient-to-r from-blue-400 to-purple-600 rounded-lg flex items-center justify-center mr-3">
+                <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+              </div>
+              <span className="text-white/80 text-lg font-medium">AI Assistant Platform</span>
+            </div>
+          </div>
+
+          <div className="flex-1 px-6 py-12">
+            <div className="max-w-7xl mx-auto">
+              <div className="text-center mb-16">
+                <h1 className="text-4xl md:text-6xl font-bold text-white mb-6">
+                  Choose Your
+                  <span className="block text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-400">
+                    Perfect Plan
+                  </span>
+                </h1>
+                <p className="text-xl text-white/80 max-w-3xl mx-auto leading-relaxed">
+                  Start for free or upgrade to unlock powerful AI tools and team collaboration features
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
+                <div className="backdrop-blur-lg bg-white/10 rounded-2xl shadow-2xl border border-white/20 p-8 relative">
+                  <div className="text-center mb-8">
+                    <h3 className="text-2xl font-bold text-white mb-2">Individual</h3>
+                    <p className="text-white/70 mb-6">Perfect for personal use and freelancers</p>
+                    <div className="flex items-center justify-center mb-4">
+                      <span className="text-4xl font-bold text-white">$19</span>
+                      <span className="text-white/70 ml-2">/month</span>
+                    </div>
+                    <div className="flex items-center justify-center">
+                      <span className="bg-green-500/20 text-green-300 px-3 py-1 rounded-full text-sm font-medium">
+                        50% OFF with promo code
+                      </span>
+                    </div>
+                  </div>
+                  
+                  <ul className="space-y-4 mb-8">
+                    <li className="flex items-center text-white/80">
+                      <svg className="w-5 h-5 text-green-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                      </svg>
+                      Full AI Modules Access
+                    </li>
+                    <li className="flex items-center text-white/80">
+                      <svg className="w-5 h-5 text-green-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                      </svg>
+                      Complete ZipTasks Suite
+                    </li>
+                    <li className="flex items-center text-white/80">
+                      <svg className="w-5 h-5 text-green-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                      </svg>
+                      Priority Support
+                    </li>
+                    <li className="flex items-center text-white/80">
+                      <svg className="w-5 h-5 text-green-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                      </svg>
+                      Advanced Analytics
+                    </li>
+                    <li className="flex items-center text-white/80">
+                      <svg className="w-5 h-5 text-green-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                      </svg>
+                      Custom Templates
+                    </li>
+                  </ul>
+                  
+                  <button 
+                    onClick={() => {
+                      setAccountType('personal');
+                      setShowPricing(false);
+                    }}
+                    className="w-full py-3 px-6 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white font-semibold rounded-lg transition-all duration-200 shadow-lg hover:shadow-xl"
+                  >
+                    Get Started
+                  </button>
+                </div>
+
+                <div className="backdrop-blur-lg bg-white/10 rounded-2xl shadow-2xl border-2 border-purple-400/50 p-8 relative transform scale-105">
+                  <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
+                    <span className="bg-gradient-to-r from-purple-500 to-pink-500 text-white px-4 py-2 rounded-full text-sm font-bold">
+                      MOST POPULAR
+                    </span>
+                  </div>
+                  
+                  <div className="text-center mb-8">
+                    <h3 className="text-2xl font-bold text-white mb-2">Organization Owner</h3>
+                    <p className="text-white/70 mb-6">Perfect for team leaders and managers</p>
+                    <div className="flex items-center justify-center mb-4">
+                      <span className="text-4xl font-bold text-white">$29</span>
+                      <span className="text-white/70 ml-2">/month</span>
+                    </div>
+                    <p className="text-sm text-white/60">+ seats for team members</p>
+                  </div>
+                  
+                  <ul className="space-y-4 mb-8">
+                    <li className="flex items-center text-white/80">
+                      <svg className="w-5 h-5 text-green-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                      </svg>
+                      Everything in Individual
+                    </li>
+                    <li className="flex items-center text-white/80">
+                      <svg className="w-5 h-5 text-green-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                      </svg>
+                      Organization Management
+                    </li>
+                    <li className="flex items-center text-white/80">
+                      <svg className="w-5 h-5 text-green-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                      </svg>
+                      Team Collaboration Tools
+                    </li>
+                    <li className="flex items-center text-white/80">
+                      <svg className="w-5 h-5 text-green-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                      </svg>
+                      Advanced Admin Dashboard
+                    </li>
+                    <li className="flex items-center text-white/80">
+                      <svg className="w-5 h-5 text-green-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                      </svg>
+                      Purchase Team Seats
+                    </li>
+                  </ul>
+                  
+                  <button 
+                    onClick={() => {
+                      setAccountType('organization');
+                      setShowPricing(false);
+                    }}
+                    className="w-full py-3 px-6 bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-600 hover:to-pink-700 text-white font-semibold rounded-lg transition-all duration-200 shadow-lg hover:shadow-xl"
+                  >
+                    Start Organization
+                  </button>
+                </div>
+
+                <div className="backdrop-blur-lg bg-white/10 rounded-2xl shadow-2xl border border-white/20 p-8">
+                  <div className="text-center mb-8">
+                    <h3 className="text-2xl font-bold text-white mb-2">Team Seats</h3>
+                    <p className="text-white/70 mb-6">For organization team members</p>
+                    <p className="text-sm text-white/60 mb-4">Add seats to your organization</p>
+                  </div>
+                  
+                  <div className="space-y-6 mb-8">
+                    <div className="border border-white/20 rounded-lg p-4">
+                      <div className="flex justify-between items-center mb-3">
+                        <h4 className="text-lg font-semibold text-white">Advanced Seat</h4>
+                        <span className="text-2xl font-bold text-white">$29<span className="text-sm font-normal text-white/70">/mo</span></span>
+                      </div>
+                      <ul className="space-y-2 text-sm">
+                        <li className="flex items-center text-white/80">
+                          <svg className="w-4 h-4 text-green-400 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                          </svg>
+                          Full AI Modules Access
+                        </li>
+                        <li className="flex items-center text-white/80">
+                          <svg className="w-4 h-4 text-green-400 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                          </svg>
+                          Complete ZipTasks Suite
+                        </li>
+                      </ul>
+                    </div>
+                    
+                    <div className="border border-white/20 rounded-lg p-4">
+                      <div className="flex justify-between items-center mb-3">
+                        <h4 className="text-lg font-semibold text-white">Limited Seat</h4>
+                        <span className="text-2xl font-bold text-white">$15<span className="text-sm font-normal text-white/70">/mo</span></span>
+                      </div>
+                      <ul className="space-y-2 text-sm">
+                        <li className="flex items-center text-white/80">
+                          <svg className="w-4 h-4 text-green-400 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                          </svg>
+                          ZipTasks Access Only
+                        </li>
+                        <li className="flex items-center text-white/80">
+                          <svg className="w-4 h-4 text-red-400 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                          </svg>
+                          No AI Modules
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="text-center mt-16">
+                <div className="backdrop-blur-lg bg-white/5 rounded-2xl border border-white/20 p-8 max-w-4xl mx-auto">
+                  <h3 className="text-2xl font-bold text-white mb-4">Why Choose Our Platform?</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
+                    <div>
+                      <div className="w-12 h-12 bg-gradient-to-r from-blue-400 to-purple-600 rounded-lg flex items-center justify-center mx-auto mb-3">
+                        <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                        </svg>
+                      </div>
+                      <h4 className="text-lg font-semibold text-white mb-2">Lightning Fast</h4>
+                      <p className="text-white/70 text-sm">Get results in seconds, not hours</p>
+                    </div>
+                    <div>
+                      <div className="w-12 h-12 bg-gradient-to-r from-blue-400 to-purple-600 rounded-lg flex items-center justify-center mx-auto mb-3">
+                        <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                      </div>
+                      <h4 className="text-lg font-semibold text-white mb-2">Professional Quality</h4>
+                      <p className="text-white/70 text-sm">Enterprise-grade AI outputs</p>
+                    </div>
+                    <div>
+                      <div className="w-12 h-12 bg-gradient-to-r from-blue-400 to-purple-600 rounded-lg flex items-center justify-center mx-auto mb-3">
+                        <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                        </svg>
+                      </div>
+                      <h4 className="text-lg font-semibold text-white mb-2">Team Collaboration</h4>
+                      <p className="text-white/70 text-sm">Work together seamlessly</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen relative overflow-hidden">
       <div className="absolute inset-0 z-0">
@@ -189,13 +450,10 @@ export default function Home() {
         />
       </div>
 
-      {/* Main Content */}
       <div className="relative z-20 min-h-screen flex flex-col lg:flex-row">
-        {/* Hero Section - Hidden on mobile, visible on desktop */}
         <div className="hidden lg:flex flex-1 flex-col justify-center px-4 sm:px-8 lg:px-16 xl:px-24 py-8 lg:py-0">
           <div className="max-w-2xl mx-auto lg:mx-0">
             <div className="mb-6 lg:mb-8">
-              {/* Logo and Brand */}
               <div className="flex items-center justify-center lg:justify-start mb-4 lg:mb-6">
                 <div className="w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-r from-blue-400 to-purple-600 rounded-lg flex items-center justify-center mr-3 sm:mr-4">
                   <svg className="w-5 h-5 sm:w-7 sm:h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -205,7 +463,6 @@ export default function Home() {
                 <span className="text-white/80 text-base sm:text-lg font-medium">AI Assistant Platform</span>
               </div>
 
-              {/* Main Heading */}
               <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-7xl font-bold text-white mb-4 lg:mb-6 leading-tight text-center lg:text-left">
                 Work Smarter
                 <span className="block text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-400">
@@ -213,13 +470,11 @@ export default function Home() {
                 </span>
               </h1>
 
-              {/* Description */}
               <p className="text-lg sm:text-xl lg:text-2xl text-white/80 mb-6 lg:mb-8 leading-relaxed text-center lg:text-left">
                 Skip the prompt engineering. Access powerful AI tools designed specifically
                 for your tasks. Simply input your details and get professional results instantly.
               </p>
 
-              {/* Features */}
               <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:gap-4 mb-8 lg:mb-12 justify-center lg:justify-start">
                 <div className="flex items-center text-white/70 justify-center lg:justify-start">
                   <svg className="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
@@ -240,11 +495,19 @@ export default function Home() {
                   <span className="text-sm sm:text-base">Professional Results</span>
                 </div>
               </div>
+
+              <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
+                <button
+                  onClick={() => setShowPricing(true)}
+                  className="px-6 py-3 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-lg transition-all duration-200 border border-white/30 backdrop-blur-sm"
+                >
+                  View Pricing Plans
+                </button>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Form Section - Full width on mobile, constrained on desktop */}
         <div className="w-full lg:w-[600px] xl:w-[680px] flex items-center justify-center p-4 sm:p-6 lg:p-8 mt-auto mb-auto">
           <div className="w-full max-w-lg">
             <div className="backdrop-blur-lg bg-white/10 rounded-2xl shadow-2xl border border-white/20 p-4 sm:p-6 lg:p-8">
@@ -279,6 +542,14 @@ export default function Home() {
                 <p className="text-white/70 text-sm sm:text-base">
                   {isLogin ? 'Access your AI-powered workspace' : 'Start using smarter AI tools today'}
                 </p>
+                {!isLogin && (
+                  <button
+                    onClick={() => setShowPricing(true)}
+                    className="text-blue-400 hover:text-blue-300 text-sm mt-2 underline"
+                  >
+                    View pricing plans
+                  </button>
+                )}
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
@@ -541,7 +812,6 @@ export default function Home() {
                   )}
                 </button>
 
-                {/* Google OAuth for signin and personal signup */}
                 {(isLogin || (!isLogin && accountType === 'personal')) && (
                   <>
                     <div className="relative my-4 sm:my-6">

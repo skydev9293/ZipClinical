@@ -45,6 +45,7 @@ export interface User {
   updatedAt?: string
   organization: Organization
   role: Role
+  subscriptionType: string
 }
 
 export interface Organization {

@@ -38,7 +38,7 @@ export default function SubscriptionCheckout() {
 
     try {
       const baseUrl = typeof window !== 'undefined' ? window.location.origin : ''
-      const successUrl = `${baseUrl}/dashboard?subscription=success`
+      const successUrl = `${baseUrl}/subscription-success`
       const cancelUrl = `${baseUrl}/subscription-checkout?cancelled=true`
 
       let session;

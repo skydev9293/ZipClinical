@@ -35,7 +35,7 @@ function VerifyEmailContent() {
         setMessage('Email verified successfully! Redirecting to dashboard...')
         
         setTimeout(() => {
-          router.push('/dashboard')
+          router.push('/billing')
         }, 2000)
       } else {
         setMessage('Email verified successfully! You can now sign in.')

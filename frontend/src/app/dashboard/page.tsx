@@ -12,6 +12,7 @@ import ChatMessages from '../../components/ChatMessages';
 import ChatInput from '../../components/ChatInput';
 import TaskManagement from '../../components/organization/Tasks';
 import { NotificationProvider } from '../../components/NotificationContainer';
+import { useRouter, useSearchParams } from 'next/navigation'
 
 interface ChatFile {
   file: File;
@@ -49,9 +50,19 @@ const AIAssistantPlatform: React.FC = () => {
   const [showChat, setShowChat] = useState<boolean>(false);
   const [categoryVisibility, setCategoryVisibility] = useState<CategoryVisibility>({});
   const [selectedView, setSelectedView] = useState<'ai-modules' | 'tasks'>('ai-modules');
+  const router = useRouter()
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const userString = window ? window.localStorage.getItem("user") || "{}" : "{}";
+    const user = JSON.parse(userString);
+    console.log('subscriptionType', user.subscriptionType);
+    if (user.subscriptionType === "FREE") {
+      router.push('/billing');
+    }
+  }, []);
 
   useEffect(() => {
     fetchPromptCategories();
@@ -59,30 +70,24 @@ const AIAssistantPlatform: React.FC = () => {
 
   useEffect(() => {
     if (promptCategories.length > 0) {
-      // Load saved state from StatePersistenceManager
       const savedState = StatePersistenceManager.loadState();
-      
-      // Restore dashboard state with proper fallbacks
+
       setSelectedView(savedState.selectedView || 'ai-modules');
-      
-      // Only set default category if no saved state exists
+
       if (savedState.selectedCategory) {
         setSelectedCategory(savedState.selectedCategory);
       } else if (savedState.selectedView === 'ai-modules') {
-        // Only set default category for ai-modules view
         setSelectedCategory(promptCategories[0]?.category || null);
-        StatePersistenceManager.saveState({ 
+        StatePersistenceManager.saveState({
           selectedCategory: promptCategories[0]?.category || null,
           selectedView: 'ai-modules'
         });
       } else {
-        // For tasks view, don't set any category
         setSelectedCategory(null);
       }
-      
+
       setShowChat(savedState.showChat || false);
-      
-      // Handle category visibility
+
       if (Object.keys(savedState.categoryVisibility).length > 0) {
         setCategoryVisibility(savedState.categoryVisibility);
       } else {
@@ -94,7 +99,6 @@ const AIAssistantPlatform: React.FC = () => {
         StatePersistenceManager.saveState({ categoryVisibility: defaultVisibility });
       }
 
-      // Restore selected prompt if saved
       if (savedState.selectedPromptId && savedState.showChat) {
         restoreSelectedPrompt(savedState.selectedPromptId);
       }
@@ -109,7 +113,6 @@ const AIAssistantPlatform: React.FC = () => {
       setMessages(conversationHistory);
     } catch (error) {
       console.error('Error restoring selected prompt:', error);
-      // Clear invalid prompt from state
       StatePersistenceManager.saveState({ selectedPromptId: null, showChat: false });
     }
   };
@@ -135,7 +138,6 @@ const AIAssistantPlatform: React.FC = () => {
       const promptTree = await openaiService.getPromptsTree();
       setPromptCategories(promptTree);
 
-      // Don't set default category here - let the state restoration handle it
     } catch (error) {
       console.error('Error fetching prompt categories:', error);
       setError('Failed to load modules. Please try refreshing the page.');
@@ -154,7 +156,7 @@ const AIAssistantPlatform: React.FC = () => {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
-    
+
     StatePersistenceManager.saveState({
       selectedCategory: category,
       selectedPromptId: null,
@@ -164,7 +166,7 @@ const AIAssistantPlatform: React.FC = () => {
 
   const handleViewSelect = (view: 'ai-modules' | 'tasks') => {
     setSelectedView(view);
-    
+
     setSelectedPrompt(null);
     setShowChat(false);
     setMessages([]);
@@ -173,11 +175,9 @@ const AIAssistantPlatform: React.FC = () => {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
-    
-    // Handle category selection based on view
+
     if (view === 'tasks') {
       setSelectedCategory(null);
-      // Persist state for tasks view
       StatePersistenceManager.saveState({
         selectedView: view,
         selectedCategory: null,
@@ -185,10 +185,8 @@ const AIAssistantPlatform: React.FC = () => {
         showChat: false
       });
     } else {
-      // For ai-modules view, keep the current category or set to first available
       const categoryToSet = selectedCategory || promptCategories[0]?.category || null;
       setSelectedCategory(categoryToSet);
-      // Persist state for ai-modules view
       StatePersistenceManager.saveState({
         selectedView: view,
         selectedCategory: categoryToSet,
@@ -201,18 +199,18 @@ const AIAssistantPlatform: React.FC = () => {
   const handleModuleSelect = async (promptId: string): Promise<void> => {
     try {
       setError(null);
-      
+
       if (selectedPrompt && messages.length > 0) {
         ConversationHistoryManager.saveConversation(selectedPrompt.id, messages);
       }
-      
+
       const promptData = await openaiService.getPromptById(promptId);
       setSelectedPrompt(promptData);
       setShowChat(true);
 
       const conversationHistory = ConversationHistoryManager.loadConversation(promptId);
       setMessages(conversationHistory);
-      
+
       setInputValue('');
       setAttachedFiles([]);
       if (fileInputRef.current) {
@@ -230,7 +228,6 @@ const AIAssistantPlatform: React.FC = () => {
         }))
       );
 
-      // Persist state
       StatePersistenceManager.saveState({
         selectedPromptId: promptId,
         showChat: true
@@ -263,12 +260,10 @@ const AIAssistantPlatform: React.FC = () => {
         errors.push(`${file.name}: Unsupported file type`);
         return;
       }
-
       if (file.size > maxSize) {
         errors.push(`${file.name}: File too large (max 10MB)`);
         return;
       }
-
       validFiles.push({
         file,
         id: `${Date.now()}-${Math.random()}`,
@@ -422,7 +417,7 @@ const AIAssistantPlatform: React.FC = () => {
       if (error.name !== 'AbortError') {
         try {
           const retryConversationHistory = ConversationHistoryManager.formatConversationForAPI(messages);
-          
+
           const retryResponse = await openaiService.generateReportWithRetry(
             {
               promptId: selectedPrompt.id,
@@ -437,13 +432,13 @@ const AIAssistantPlatform: React.FC = () => {
           const extractedCodes = shouldUseExtractedCodes ? retryResponse.extractedCodes : undefined;
           setMessages(prev => prev.map(msg =>
             msg.id === aiMessageId
-              ? { 
-                  ...msg, 
-                  content: retryResponse.report, 
-                  isStreaming: false, 
-                  isExtractingCodes: false,
-                  extractedCodes 
-                }
+              ? {
+                ...msg,
+                content: retryResponse.report,
+                isStreaming: false,
+                isExtractingCodes: false,
+                extractedCodes
+              }
               : msg
           ));
         } catch (retryError) {
@@ -453,7 +448,7 @@ const AIAssistantPlatform: React.FC = () => {
     } finally {
       setIsGenerating(false);
       abortControllerRef.current = null;
-      
+
       if (selectedPrompt) {
         setTimeout(() => {
           setMessages(currentMessages => {
@@ -502,22 +497,22 @@ const AIAssistantPlatform: React.FC = () => {
     setMessages([]);
     setAttachedFiles([]);
     setInputValue('');
-    
+
     attachedFiles.forEach(file => {
       if (file.thumbnail) {
         URL.revokeObjectURL(file.thumbnail);
       }
     });
-    
+
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
-    
+
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       setIsGenerating(false);
     }
-    
+
     if (selectedPrompt) {
       ConversationHistoryManager.clearConversation(selectedPrompt.id);
     }
@@ -528,7 +523,7 @@ const AIAssistantPlatform: React.FC = () => {
       if (selectedPrompt && messages.length > 0) {
         ConversationHistoryManager.saveConversation(selectedPrompt.id, messages);
       }
-      
+
       attachedFiles.forEach(file => {
         if (file.thumbnail) {
           URL.revokeObjectURL(file.thumbnail);

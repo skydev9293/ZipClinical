@@ -4,7 +4,7 @@ import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2024-06-20',
+  apiVersion: '2025-06-30.basil',
 });
 
 export const STRIPE_PRICE_IDS = {
@@ -243,8 +243,8 @@ export function parseSubscriptionData(subscription: Stripe.Subscription): Subscr
     priceId: subscription.items.data[0].price.id,
     productId: subscription.items.data[0].price.product as string,
     status: subscription.status,
-    currentPeriodStart: new Date(subscription.current_period_start * 1000),
-    currentPeriodEnd: new Date(subscription.current_period_end * 1000),
+    currentPeriodStart: new Date(subscription.items.data[0].current_period_start * 1000),
+    currentPeriodEnd: new Date(subscription.items.data[0].current_period_end * 1000),
     cancelAtPeriodEnd: subscription.cancel_at_period_end,
     canceledAt: subscription.canceled_at ? new Date(subscription.canceled_at * 1000) : undefined,
     trialStart: subscription.trial_start ? new Date(subscription.trial_start * 1000) : undefined,
@@ -284,6 +284,14 @@ async function processIndividualSubscription(userId: string, subscriptionData: S
       where: { id: userId },
       data: { subscriptionType: 'INDIVIDUAL' },
     });
+    
+    await tx.user.update({
+      where: { id: userId },
+      data: { 
+        subscriptionType: 'INDIVIDUAL',
+        stripeCustomerId: subscriptionData.customerId
+      },
+    });
 
     await tx.individualSubscription.create({
       data: {
@@ -302,7 +310,31 @@ async function processIndividualSubscription(userId: string, subscriptionData: S
         metadata: subscriptionData.metadata,
       },
     });
+
+    await updateUserInLocalStorage(userId);
   });
+}
+
+async function updateUserInLocalStorage(userId: string): Promise<void> {
+  try {
+    const updatedUser = await prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        organization: true,
+        role: true,
+        individualSubscription: true,
+        organizationOwnership: true,
+        seatSubscriptions: true
+      }
+    });
+
+    if (updatedUser && typeof window !== 'undefined') {
+      const { password, verificationToken, resetToken, ...userForStorage } = updatedUser;
+      localStorage.setItem('user', JSON.stringify(userForStorage));
+    }
+  } catch (error) {
+    console.error('Error updating user in localStorage:', error);
+  }
 }
 
 async function processOrganizationSubscription(
@@ -354,6 +386,8 @@ async function processOrganizationSubscription(
       },
     });
   });
+
+  await updateUserInLocalStorage(userId);
 }
 
 async function processSeatSubscription(

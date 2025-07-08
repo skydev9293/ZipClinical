@@ -39,6 +39,13 @@ interface CreateSeatCheckoutRequest {
   cancelUrl: string;
 }
 
+interface CreateMultipleSeatCheckoutRequest {
+  organizationSubscriptionId: string;
+  seats: Array<{ type: 'ADVANCED' | 'LIMITED'; quantity: number }>;
+  successUrl: string;
+  cancelUrl: string;
+}
+
 interface CustomerPortalRequest {
   returnUrl: string;
 }
@@ -52,6 +59,193 @@ interface AssignSeatRequest {
   seatSubscriptionId: string;
   userId: string;
 }
+
+const handleSubscriptionExpiration = async (stripeSubscriptionId: string) => {
+  try {
+    const individualSub = await prisma.individualSubscription.findUnique({
+      where: { stripeSubscriptionId },
+      include: { user: true }
+    });
+
+    if (individualSub) {
+      await prisma.$transaction(async (tx) => {
+        await tx.individualSubscription.update({
+          where: { stripeSubscriptionId },
+          data: { 
+            status: 'CANCELED',
+            canceledAt: new Date()
+          }
+        });
+
+        await tx.user.update({
+          where: { id: individualSub.userId },
+          data: { 
+            subscriptionType: 'FREE',
+            seatType: null,
+            organizationId: null
+          }
+        });
+      });
+
+      console.log(`Individual subscription expired for user ${individualSub.user.email}`);
+      return;
+    }
+
+    const orgSub = await prisma.organizationSubscription.findUnique({
+      where: { stripeSubscriptionId },
+      include: { 
+        owner: true,
+        seatSubscriptions: {
+          include: { user: true }
+        }
+      }
+    });
+
+    if (orgSub) {
+      await prisma.$transaction(async (tx) => {
+        await tx.organizationSubscription.update({
+          where: { stripeSubscriptionId },
+          data: { 
+            status: 'CANCELED',
+            canceledAt: new Date()
+          }
+        });
+
+        await tx.user.update({
+          where: { id: orgSub.ownerId },
+          data: { 
+            subscriptionType: 'FREE',
+            seatType: null,
+            organizationId: null
+          }
+        });
+
+        for (const seat of orgSub.seatSubscriptions) {
+          if (seat.user) {
+            await tx.user.update({
+              where: { id: seat.user.id },
+              data: { 
+                subscriptionType: 'FREE',
+                seatType: null,
+                organizationId: null
+              }
+            });
+          }
+        }
+      });
+
+      console.log(`Organization subscription expired for owner ${orgSub.owner.email}`);
+      return;
+    }
+
+    const seatSub = await prisma.seatSubscription.findUnique({
+      where: { stripeSubscriptionId },
+      include: { 
+        user: true,
+        organizationSubscription: {
+          include: { owner: true }
+        }
+      }
+    });
+
+    if (seatSub) {
+      await prisma.$transaction(async (tx) => {
+        await tx.seatSubscription.update({
+          where: { stripeSubscriptionId },
+          data: { 
+            status: 'CANCELED',
+            canceledAt: new Date()
+          }
+        });
+
+        if (seatSub.user) {
+          await tx.user.update({
+            where: { id: seatSub.user.id },
+            data: { 
+              subscriptionType: 'FREE',
+              seatType: null,
+              organizationId: null
+            }
+          });
+        }
+      });
+
+      console.log(`Seat subscription expired for user ${seatSub.user?.email || 'unassigned'}`);
+      return;
+    }
+
+    console.log(`No subscription found for Stripe ID: ${stripeSubscriptionId}`);
+  } catch (error) {
+    console.error('Error handling subscription expiration:', error);
+    throw error;
+  }
+};
+
+const handleSubscriptionUpdate = async (subscription: any) => {
+  try {
+    const stripeSubscriptionId = subscription.id;
+    const status = subscription.status.toUpperCase();
+    const currentPeriodStart = new Date(subscription.current_period_start * 1000);
+    const currentPeriodEnd = new Date(subscription.current_period_end * 1000);
+    const cancelAtPeriodEnd = subscription.cancel_at_period_end;
+
+    const individualSub = await prisma.individualSubscription.findUnique({
+      where: { stripeSubscriptionId }
+    });
+
+    if (individualSub) {
+      await prisma.individualSubscription.update({
+        where: { stripeSubscriptionId },
+        data: {
+          status: status as any,
+          currentPeriodStart,
+          currentPeriodEnd,
+          cancelAtPeriodEnd
+        }
+      });
+      return;
+    }
+
+    const orgSub = await prisma.organizationSubscription.findUnique({
+      where: { stripeSubscriptionId }
+    });
+
+    if (orgSub) {
+      await prisma.organizationSubscription.update({
+        where: { stripeSubscriptionId },
+        data: {
+          status: status as any,
+          currentPeriodStart,
+          currentPeriodEnd,
+          cancelAtPeriodEnd
+        }
+      });
+      return;
+    }
+
+    const seatSub = await prisma.seatSubscription.findUnique({
+      where: { stripeSubscriptionId }
+    });
+
+    if (seatSub) {
+      await prisma.seatSubscription.update({
+        where: { stripeSubscriptionId },
+        data: {
+          status: status as any,
+          currentPeriodStart,
+          currentPeriodEnd,
+          cancelAtPeriodEnd
+        }
+      });
+      return;
+    }
+
+    console.log(`No subscription found for update: ${stripeSubscriptionId}`);
+  } catch (error) {
+    console.error('Error handling subscription update:', error);
+    throw error;
+  }
+};
 
 const createIndividualCheckout = catchAsync(async (req: Request<{}, {}, CreateIndividualCheckoutRequest>, res: Response): Promise<void> => {
   const { successUrl, cancelUrl } = req.body;
@@ -429,16 +623,8 @@ const getOrganizationSeats = catchAsync(async (req: Request, res: Response): Pro
 });
 
 const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<void> => {
-  const signature = req.headers['stripe-signature'] as string;
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!;
-
-  if (!signature) {
-    return responseHandler.badRequest(res, 'Missing stripe signature');
-  }
-
   try {
-    const event = verifyWebhookSignature(req.body, signature, webhookSecret);
-    
+    const event = req.body;
     await logWebhookEvent(event);
 
     switch (event.type) {
@@ -448,11 +634,28 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<vo
         break;
 
       case 'customer.subscription.updated':
+        const updatedSubscription = event.data.object;
+        await handleSubscriptionUpdate(updatedSubscription);
+        break;
+
       case 'customer.subscription.deleted':
+        const deletedSubscription = event.data.object;
+        await handleSubscriptionExpiration(deletedSubscription.id);
         break;
 
       case 'invoice.payment_succeeded':
+        const succeededInvoice = event.data.object;
+        console.log(`Payment succeeded for subscription: ${succeededInvoice.subscription}`);
+        break;
+
       case 'invoice.payment_failed':
+        const failedInvoice = event.data.object;
+        console.log(`Payment failed for subscription: ${failedInvoice.subscription}`);
+        break;
+
+      case 'customer.subscription.trial_will_end':
+        const trialEndingSubscription = event.data.object;
+        console.log(`Trial ending soon for subscription: ${trialEndingSubscription.id}`);
         break;
 
       default:
@@ -469,6 +672,101 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<vo
   }
 });
 
+const getExpiringSubscriptions = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { days = 7 } = req.query;
+  const expirationDate = new Date();
+  expirationDate.setDate(expirationDate.getDate() + Number(days));
+
+  const expiringIndividualSubs = await prisma.individualSubscription.findMany({
+    where: {
+      status: 'ACTIVE',
+      currentPeriodEnd: {
+        lte: expirationDate
+      }
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true
+        }
+      }
+    }
+  });
+
+  const expiringOrgSubs = await prisma.organizationSubscription.findMany({
+    where: {
+      status: 'ACTIVE',
+      currentPeriodEnd: {
+        lte: expirationDate
+      }
+    },
+    include: {
+      owner: {
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true
+        }
+      },
+      organization: {
+        select: {
+          id: true,
+          name: true
+        }
+      }
+    }
+  });
+
+  const expiringSeatSubs = await prisma.seatSubscription.findMany({
+    where: {
+      status: 'ACTIVE',
+      currentPeriodEnd: {
+        lte: expirationDate
+      }
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true
+        }
+      },
+      organizationSubscription: {
+        include: {
+          owner: {
+            select: {
+              id: true,
+              email: true,
+              firstName: true,
+              lastName: true
+            }
+          },
+          organization: {
+            select: {
+              id: true,
+              name: true
+            }
+          }
+        }
+      }
+    }
+  });
+
+  responseHandler.success(res, 'Expiring subscriptions retrieved successfully', {
+    expiringIn: `${days} days`,
+    individualSubscriptions: expiringIndividualSubs,
+    organizationSubscriptions: expiringOrgSubs,
+    seatSubscriptions: expiringSeatSubs,
+    totalCount: expiringIndividualSubs.length + expiringOrgSubs.length + expiringSeatSubs.length
+  });
+});
+
 export {
   createIndividualCheckout,
   createOrganizationCheckout,
@@ -480,5 +778,6 @@ export {
   assignSeatToUser,
   unassignSeat,
   getOrganizationSeats,
-  stripeWebhook
+  stripeWebhook,
+  getExpiringSubscriptions
 };

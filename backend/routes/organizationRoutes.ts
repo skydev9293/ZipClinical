@@ -29,7 +29,7 @@ router.get('/my/profile', getOrganizationProfile);
 router.get('/:id', getOrganizationById);
 router.post('/', authorize('admin'), createOrganization);
 router.put('/', authorize('admin'), updateOrganization);
-router.delete('/:id', authorize('admin'), deleteOrganization);
+router.delete('/:id', deleteOrganization);
 router.put('/toggle-status', authorize('admin'), toggleOrganizationStatus);
 router.put('/assign-users', assignUsersToOrganization);
 router.post('/send-invitation', authorize('owner'), sendOrganizationInvitation);

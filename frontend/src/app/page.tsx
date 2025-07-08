@@ -138,11 +138,15 @@ export default function Home() {
         }
 
         const response = await authService.signIn(signInData)
-        
+        console.log('response', response);
         setSuccess('Signed in successfully! Redirecting...')
         
         setTimeout(() => {
-          router.push('/billing')
+          if(response.user.subscriptionType.toLowerCase() === "free") {
+            router.push('/billing');
+          } else {
+            router.push('/dashboard');
+          }
         }, 500)
       }
     } catch (err) {

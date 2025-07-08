@@ -7,15 +7,16 @@ import {
   createIndividualCheckoutSession,
   createOrganizationOwnerCheckoutSession,
   createSeatCheckoutSession,
+  createMultipleSeatCheckoutSession,
   createCustomerPortalSession,
   cancelSubscription,
   reactivateSubscription,
   hasActiveSubscription,
   getUserSubscriptionDetails,
   processSuccessfulCheckout,
-  verifyWebhookSignature,
   logWebhookEvent,
-  markWebhookEventProcessed
+  markWebhookEventProcessed,
+  processMultipleSeatCheckout
 } from '../utils/stripe';
 
 const prisma = new PrismaClient();
@@ -320,6 +321,7 @@ const createOrganizationCheckout = catchAsync(async (req: Request<{}, {}, Create
 
 const createSeatCheckout = catchAsync(async (req: Request<{}, {}, CreateSeatCheckoutRequest>, res: Response): Promise<void> => {
   const { organizationSubscriptionId, seatType, quantity, successUrl, cancelUrl } = req.body;
+  console.log('body', req.body);
   const userId = req.user!.userId;
 
   const orgSubscription = await prisma.organizationSubscription.findUnique({
@@ -348,6 +350,41 @@ const createSeatCheckout = catchAsync(async (req: Request<{}, {}, CreateSeatChec
   );
 
   responseHandler.success(res, 'Seat checkout session created successfully', { 
+    sessionId: session.id,
+    url: session.url 
+  });
+});
+
+const createMultipleSeatCheckout = catchAsync(async (req: Request<{}, {}, CreateMultipleSeatCheckoutRequest>, res: Response): Promise<void> => {
+  const { organizationSubscriptionId, seats, successUrl, cancelUrl } = req.body;
+  console.log('body', req.body);
+  const userId = req.user!.userId;
+
+  const orgSubscription = await prisma.organizationSubscription.findUnique({
+    where: { id: organizationSubscriptionId },
+    include: { owner: true }
+  });
+
+  if (!orgSubscription) {
+    return responseHandler.notFound(res, 'Organization subscription not found');
+  }
+
+  if (orgSubscription.ownerId !== userId) {
+    return responseHandler.forbidden(res, 'Only organization owner can purchase seats');
+  }
+
+  if (orgSubscription.status !== 'ACTIVE') {
+    return responseHandler.badRequest(res, 'Organization subscription is not active');
+  }
+
+  const session = await createMultipleSeatCheckoutSession(
+    organizationSubscriptionId,
+    seats,
+    successUrl,
+    cancelUrl
+  );
+
+  responseHandler.success(res, 'Multiple seat checkout session created successfully', { 
     sessionId: session.id,
     url: session.url 
   });
@@ -630,7 +667,12 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<vo
     switch (event.type) {
       case 'checkout.session.completed':
         const session = event.data.object;
-        await processSuccessfulCheckout(session);
+        
+        if (session.metadata?.type === 'multiple_seats') {
+          await processMultipleSeatCheckout(session);
+        } else {
+          await processSuccessfulCheckout(session);
+        }
         break;
 
       case 'customer.subscription.updated':
@@ -646,16 +688,35 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<vo
       case 'invoice.payment_succeeded':
         const succeededInvoice = event.data.object;
         console.log(`Payment succeeded for subscription: ${succeededInvoice.subscription}`);
+        
+        // Handle successful recurring payments
+        if (succeededInvoice.billing_reason === 'subscription_cycle') {
+          await handleSuccessfulPayment(succeededInvoice);
+        }
         break;
 
       case 'invoice.payment_failed':
         const failedInvoice = event.data.object;
         console.log(`Payment failed for subscription: ${failedInvoice.subscription}`);
+        
+        // Handle failed payments - you might want to notify users
+        await handleFailedPayment(failedInvoice);
         break;
 
       case 'customer.subscription.trial_will_end':
         const trialEndingSubscription = event.data.object;
         console.log(`Trial ending soon for subscription: ${trialEndingSubscription.id}`);
+        
+        // Send trial ending notification
+        await handleTrialEnding(trialEndingSubscription);
+        break;
+
+      case 'invoice.upcoming':
+        const upcomingInvoice = event.data.object;
+        console.log(`Upcoming invoice for subscription: ${upcomingInvoice.subscription}`);
+        
+        // Send upcoming payment notification
+        await handleUpcomingInvoice(upcomingInvoice);
         break;
 
       default:
@@ -671,6 +732,45 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<vo
     return responseHandler.error(res, 'Webhook processing failed');
   }
 });
+
+// Additional webhook handler functions
+const handleSuccessfulPayment = async (invoice: any) => {
+  try {
+    // Update subscription status if needed
+    // Send payment confirmation email
+    console.log(`Payment successful for customer: ${invoice.customer}`);
+  } catch (error) {
+    console.error('Error handling successful payment:', error);
+  }
+};
+
+const handleFailedPayment = async (invoice: any) => {
+  try {
+    // Send payment failure notification
+    // Update user about payment issues
+    console.log(`Payment failed for customer: ${invoice.customer}`);
+  } catch (error) {
+    console.error('Error handling failed payment:', error);
+  }
+};
+
+const handleTrialEnding = async (subscription: any) => {
+  try {
+    // Send trial ending notification
+    console.log(`Trial ending for subscription: ${subscription.id}`);
+  } catch (error) {
+    console.error('Error handling trial ending:', error);
+  }
+};
+
+const handleUpcomingInvoice = async (invoice: any) => {
+  try {
+    // Send upcoming payment notification
+    console.log(`Upcoming invoice for customer: ${invoice.customer}`);
+  } catch (error) {
+    console.error('Error handling upcoming invoice:', error);
+  }
+};
 
 const getExpiringSubscriptions = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { days = 7 } = req.query;
@@ -771,6 +871,7 @@ export {
   createIndividualCheckout,
   createOrganizationCheckout,
   createSeatCheckout,
+  createMultipleSeatCheckout,
   getSubscriptionDetails,
   createCustomerPortal,
   cancelUserSubscription,

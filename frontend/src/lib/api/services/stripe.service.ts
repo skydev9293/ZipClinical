@@ -18,7 +18,22 @@ export interface IndividualSubscription {
   createdAt: string
   updatedAt: string
 }
+export interface CreateMultipleSeatCheckoutData {
+  organizationSubscriptionId: string;
+  seats: Array<{ type: 'ADVANCED' | 'LIMITED'; quantity: number }>;
+  promoCode?: string;
+  successUrl: string;
+  cancelUrl: string;
+}
 
+export interface SeatPurchaseSummary {
+  advancedSeats: number;
+  limitedSeats: number;
+  subtotal: number;
+  discount: number;
+  total: number;
+  monthlyTotal: number;
+}
 export interface OrganizationSubscription {
   id: string
   ownerId: string
@@ -259,6 +274,118 @@ export class StripeService {
     const organization = seats.organizations.find(org => org.id === organizationSubscriptionId)
     return organization?.seatSubscriptions?.filter(seat => seat.userId && seat.status === 'ACTIVE') || []
   }
+
+async createMultipleSeatCheckout(data: CreateMultipleSeatCheckoutData): Promise<CheckoutSession> {
+    const response = await apiClient.post<CheckoutSession>('/billing/checkout/seats/multiple', data)
+    return response.data!
+  }
+
+  calculateSeatPricing(
+    advancedQuantity: number, 
+    limitedQuantity: number, 
+    promoCode?: string
+  ): SeatPurchaseSummary {
+    const ADVANCED_PRICE = 29;
+    const LIMITED_PRICE = 14.99;
+    
+    const advancedTotal = advancedQuantity * ADVANCED_PRICE;
+    const limitedTotal = limitedQuantity * LIMITED_PRICE;
+    const subtotal = advancedTotal + limitedTotal;
+    
+    // Calculate discount (50% for SAVE50 promo code)
+    let discount = 0;
+    if (promoCode?.toLowerCase() === 'save50') {
+      discount = subtotal * 0.5;
+    }
+    
+    const total = subtotal - discount;
+    
+    return {
+      advancedSeats: advancedQuantity,
+      limitedSeats: limitedQuantity,
+      subtotal,
+      discount,
+      total,
+      monthlyTotal: total // Since these are monthly subscriptions
+    };
+  }
+
+  async purchaseMultipleSeats(
+    organizationSubscriptionId: string,
+    advancedQuantity: number,
+    limitedQuantity: number,
+    promoCode?: string,
+    successUrl?: string,
+    cancelUrl?: string
+  ): Promise<CheckoutSession> {
+    const seats = [];
+    
+    if (advancedQuantity > 0) {
+      seats.push({ type: 'ADVANCED' as const, quantity: advancedQuantity });
+    }
+    
+    if (limitedQuantity > 0) {
+      seats.push({ type: 'LIMITED' as const, quantity: limitedQuantity });
+    }
+    
+    if (seats.length === 0) {
+      throw new Error('At least one seat must be selected');
+    }
+    
+    return await this.createMultipleSeatCheckout({
+      organizationSubscriptionId,
+      seats,
+      promoCode,
+      successUrl: successUrl || `${window.location.origin}/billing/success`,
+      cancelUrl: cancelUrl || `${window.location.origin}/billing/cancel`
+    });
+  }
+
+  // Enhanced utility methods
+  async getOrganizationSeatsSummary(organizationSubscriptionId: string): Promise<{
+    totalSeats: number;
+    advancedSeats: number;
+    limitedSeats: number;
+    activeSeats: number;
+    availableSeats: number;
+    assignedSeats: number;
+    monthlyCost: number;
+  }> {
+    const seats = await this.getOrganizationSeats();
+    const organization = seats.organizations.find(org => org.id === organizationSubscriptionId);
+    
+    if (!organization) {
+      return {
+        totalSeats: 0,
+        advancedSeats: 0,
+        limitedSeats: 0,
+        activeSeats: 0,
+        availableSeats: 0,
+        assignedSeats: 0,
+        monthlyCost: 0
+      };
+    }
+    
+    const allSeats = organization.seatSubscriptions || [];
+    const activeSeats = allSeats.filter(seat => seat.status === 'ACTIVE');
+    const advancedSeats = activeSeats.filter(seat => seat.seatType === 'ADVANCED');
+    const limitedSeats = activeSeats.filter(seat => seat.seatType === 'LIMITED');
+    const assignedSeats = activeSeats.filter(seat => seat.userId);
+    const availableSeats = activeSeats.filter(seat => !seat.userId);
+    
+    const monthlyCost = (advancedSeats.length * 29) + (limitedSeats.length * 14.99);
+    
+    return {
+      totalSeats: allSeats.length,
+      advancedSeats: advancedSeats.length,
+      limitedSeats: limitedSeats.length,
+      activeSeats: activeSeats.length,
+      availableSeats: availableSeats.length,
+      assignedSeats: assignedSeats.length,
+      monthlyCost
+    };
+  }
+
 
   async getTotalSeatsCount(organizationSubscriptionId: string): Promise<{ advanced: number; limited: number; total: number }> {
     const seats = await this.getOrganizationSeats()

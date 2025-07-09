@@ -12,9 +12,7 @@ import {
   User,
   AlertCircle,
   ExternalLink,
-  Settings,
-  Calendar,
-  DollarSign
+  Settings
 } from 'lucide-react';
 import { stripeService } from '../../lib/api/services/stripe.service';
 

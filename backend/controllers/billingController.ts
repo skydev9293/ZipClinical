@@ -16,8 +16,7 @@ import {
   processSuccessfulCheckout,
   logWebhookEvent,
   markWebhookEventProcessed,
-  processMultipleSeatCheckout,
-  cancelIndividualSeatSubscription
+  processMultipleSeatCheckout
 } from '../utils/stripe';
 
 const prisma = new PrismaClient();
@@ -61,21 +60,6 @@ interface CancelSubscriptionRequest {
 interface AssignSeatRequest {
   seatSubscriptionId: string;
   userId: string;
-}
-
-interface ManageSeatsRequest {
-  organizationSubscriptionId: string;
-  seatChanges: {
-    advanced: number; // Can be positive (add) or negative (remove)
-    limited: number;  // Can be positive (add) or negative (remove)
-  };
-  promoCode?: string;
-}
-
-interface CancelSeatsRequest {
-  organizationSubscriptionId: string;
-  seatType: 'ADVANCED' | 'LIMITED';
-  quantity: number;
 }
 
 const handleSubscriptionExpiration = async (stripeSubscriptionId: string) => {
@@ -439,7 +423,7 @@ const createCustomerPortal = catchAsync(async (req: Request<{}, {}, CustomerPort
 
   const session = await createCustomerPortalSession(user.stripeCustomerId, returnUrl);
 
-  responseHandler.success(res, 'Customer portal session created successfully', {
+  responseHandler.success(res, 'Customer portal session created successfully', { 
     url: session.url 
   });
 });
@@ -885,185 +869,6 @@ const getExpiringSubscriptions = catchAsync(async (req: Request, res: Response):
   });
 });
 
-const manageSeats = catchAsync(async (req: Request<{}, {}, ManageSeatsRequest>, res: Response): Promise<void> => {
-  const { organizationSubscriptionId, seatChanges, promoCode } = req.body;
-  const userId = req.user!.userId;
-
-  const orgSubscription = await prisma.organizationSubscription.findUnique({
-    where: { id: organizationSubscriptionId },
-    include: { 
-      owner: true,
-      seatSubscriptions: {
-        include: { user: true }
-      }
-    }
-  });
-
-  if (!orgSubscription) {
-    return responseHandler.notFound(res, 'Organization subscription not found');
-  }
-
-  if (orgSubscription.ownerId !== userId) {
-    return responseHandler.forbidden(res, 'Only organization owner can manage seats');
-  }
-
-  if (orgSubscription.status !== 'ACTIVE') {
-    return responseHandler.badRequest(res, 'Organization subscription is not active');
-  }
-
-  const currentAdvanced = orgSubscription.seatSubscriptions.filter(
-    seat => seat.seatType === 'ADVANCED' && seat.status === 'ACTIVE'
-  );
-  const currentLimited = orgSubscription.seatSubscriptions.filter(
-    seat => seat.seatType === 'LIMITED' && seat.status === 'ACTIVE'
-  );
-
-  const assignedAdvanced = currentAdvanced.filter(seat => seat.userId).length;
-  const assignedLimited = currentLimited.filter(seat => seat.userId).length;
-
-  const newAdvancedCount = currentAdvanced.length + seatChanges.advanced;
-  const newLimitedCount = currentLimited.length + seatChanges.limited;
-
-  if (newAdvancedCount < 0 || newLimitedCount < 0) {
-    return responseHandler.badRequest(res, 'Seat counts cannot be negative');
-  }
-
-  if (newAdvancedCount < assignedAdvanced) {
-    return responseHandler.badRequest(res, 
-      `Cannot reduce Advanced seats below ${assignedAdvanced} (currently assigned to users)`
-    );
-  }
-
-  if (newLimitedCount < assignedLimited) {
-    return responseHandler.badRequest(res, 
-      `Cannot reduce Limited seats below ${assignedLimited} (currently assigned to users)`
-    );
-  }
-
-  let result: any = {};
-
-  // Handle seat additions
-  if (seatChanges.advanced > 0 || seatChanges.limited > 0) {
-    const seatsToAdd: Array<{ type: 'ADVANCED' | 'LIMITED'; quantity: number }> = [];
-    
-    if (seatChanges.advanced > 0) {
-      seatsToAdd.push({ type: 'ADVANCED' as const, quantity: seatChanges.advanced });
-    }
-    
-    if (seatChanges.limited > 0) {
-      seatsToAdd.push({ type: 'LIMITED' as const, quantity: seatChanges.limited });
-    }
-
-    if (seatsToAdd.length > 0) {
-      const session = await createMultipleSeatCheckoutSession(
-        organizationSubscriptionId,
-        seatsToAdd,
-        `${req.protocol}://${req.get('host')}/organization-management?success=true`,
-        `${req.protocol}://${req.get('host')}/organization-management?cancelled=true`,
-        promoCode
-      );
-
-      result.addSession = {
-        sessionId: session.id,
-        url: session.url
-      };
-    }
-  }
-
-  // Handle seat removals
-  if (seatChanges.advanced < 0 || seatChanges.limited < 0) {
-    const removedSeats: any[] = [];
-
-    // Remove Advanced seats
-    if (seatChanges.advanced < 0) {
-      const seatsToRemove = Math.abs(seatChanges.advanced);
-      const unassignedAdvanced = currentAdvanced.filter(seat => !seat.userId);
-      
-      for (let i = 0; i < Math.min(seatsToRemove, unassignedAdvanced.length); i++) {
-        const seat = unassignedAdvanced[i];
-        await cancelIndividualSeatSubscription(seat.stripeSubscriptionId);
-        removedSeats.push({
-          id: seat.id,
-          seatType: seat.seatType,
-          status: 'CANCELLED'
-        });
-      }
-    }
-
-    // Remove Limited seats
-    if (seatChanges.limited < 0) {
-      const seatsToRemove = Math.abs(seatChanges.limited);
-      const unassignedLimited = currentLimited.filter(seat => !seat.userId);
-      
-      for (let i = 0; i < Math.min(seatsToRemove, unassignedLimited.length); i++) {
-        const seat = unassignedLimited[i];
-        await cancelIndividualSeatSubscription(seat.stripeSubscriptionId);
-        removedSeats.push({
-          id: seat.id,
-          seatType: seat.seatType,
-          status: 'CANCELLED'
-        });
-      }
-    }
-
-    result.removedSeats = removedSeats;
-  }
-
-  responseHandler.success(res, 'Seat management completed successfully', result);
-});
-
-const cancelSeats = catchAsync(async (req: Request<{}, {}, CancelSeatsRequest>, res: Response): Promise<void> => {
-  const { organizationSubscriptionId, seatType, quantity } = req.body;
-  const userId = req.user!.userId;
-
-  const orgSubscription = await prisma.organizationSubscription.findUnique({
-    where: { id: organizationSubscriptionId },
-    include: { 
-      owner: true,
-      seatSubscriptions: {
-        include: { user: true }
-      }
-    }
-  });
-
-  if (!orgSubscription) {
-    return responseHandler.notFound(res, 'Organization subscription not found');
-  }
-
-  if (orgSubscription.ownerId !== userId) {
-    return responseHandler.forbidden(res, 'Only organization owner can cancel seats');
-  }
-
-  // Get unassigned seats of the specified type
-  const unassignedSeats = orgSubscription.seatSubscriptions.filter(
-    seat => seat.seatType === seatType && seat.status === 'ACTIVE' && !seat.userId
-  );
-
-  if (unassignedSeats.length < quantity) {
-    return responseHandler.badRequest(res, 
-      `Cannot cancel ${quantity} ${seatType.toLowerCase()} seats. Only ${unassignedSeats.length} unassigned seats available.`
-    );
-  }
-
-  const cancelledSeats: Array<{ id: string; seatType: string; status: string }> = [];
-  
-  for (let i = 0; i < quantity; i++) {
-    const seat = unassignedSeats[i];
-    await cancelIndividualSeatSubscription(seat.stripeSubscriptionId);
-    cancelledSeats.push({
-      id: seat.id,
-      seatType: seat.seatType,
-      status: 'CANCELLED'
-    });
-  }
-
-  responseHandler.success(res, `Successfully cancelled ${quantity} ${seatType.toLowerCase()} seats`, {
-    cancelledSeats
-  });
-});
-
-
-
 export {
   createIndividualCheckout,
   createOrganizationCheckout,
@@ -1077,7 +882,5 @@ export {
   unassignSeat,
   getOrganizationSeats,
   stripeWebhook,
-  getExpiringSubscriptions,
-  manageSeats,
-  cancelSeats
+  getExpiringSubscriptions
 };

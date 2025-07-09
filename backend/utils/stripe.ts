@@ -547,29 +547,29 @@ async function processSeatSubscription(
   
   // Create individual seat records for each quantity
   for (let i = 0; i < quantity; i++) {
-    await prisma.seatSubscription.create({
-      data: {
-        organizationSubscriptionId,
-        seatType,
-        stripeCustomerId: subscriptionData.customerId,
+  await prisma.seatSubscription.create({
+    data: {
+      organizationSubscriptionId,
+      seatType,
+      stripeCustomerId: subscriptionData.customerId,
         stripeSubscriptionId: `${subscriptionData.subscriptionId}_${subscriptionItem.id}_${i}`, // Make unique per seat
-        stripePriceId: subscriptionData.priceId,
-        stripeProductId: subscriptionData.productId,
-        status: subscriptionData.status.toUpperCase() as any,
-        currentPeriodStart: subscriptionData.currentPeriodStart,
-        currentPeriodEnd: subscriptionData.currentPeriodEnd,
-        cancelAtPeriodEnd: subscriptionData.cancelAtPeriodEnd,
-        canceledAt: subscriptionData.canceledAt,
-        trialStart: subscriptionData.trialStart,
-        trialEnd: subscriptionData.trialEnd,
+      stripePriceId: subscriptionData.priceId,
+      stripeProductId: subscriptionData.productId,
+      status: subscriptionData.status.toUpperCase() as any,
+      currentPeriodStart: subscriptionData.currentPeriodStart,
+      currentPeriodEnd: subscriptionData.currentPeriodEnd,
+      cancelAtPeriodEnd: subscriptionData.cancelAtPeriodEnd,
+      canceledAt: subscriptionData.canceledAt,
+      trialStart: subscriptionData.trialStart,
+      trialEnd: subscriptionData.trialEnd,
         metadata: {
           ...subscriptionData.metadata,
           seatIndex: i,
           subscriptionItemId: subscriptionItem.id,
           originalStripeSubscriptionId: subscriptionData.subscriptionId, // Keep original for reference
         },
-      },
-    });
+    },
+  });
   }
 }
 
@@ -644,18 +644,18 @@ async function updateSubscriptionStatus(
   });
 
   if (seatSubscriptions.length > 0) {
-    await prisma.seatSubscription.updateMany({
+  await prisma.seatSubscription.updateMany({
       where: {
         stripeSubscriptionId: {
           startsWith: subscriptionId,
         },
       },
-      data: {
-        status: updates.status?.toUpperCase() as any,
-        cancelAtPeriodEnd: updates.cancelAtPeriodEnd,
-        canceledAt: updates.canceledAt,
-      },
-    });
+    data: {
+      status: updates.status?.toUpperCase() as any,
+      cancelAtPeriodEnd: updates.cancelAtPeriodEnd,
+      canceledAt: updates.canceledAt,
+    },
+  });
   }
 }
 
@@ -788,24 +788,6 @@ export async function getUserSubscriptionDetails(userId: string) {
       },
     },
   });
-}
-
-export async function cancelIndividualSeatSubscription(stripeSubscriptionId: string): Promise<void> {
-  try {
-    await prisma.seatSubscription.updateMany({
-      where: { stripeSubscriptionId },
-      data: { 
-        status: 'CANCELED',
-        canceledAt: new Date(),
-        cancelAtPeriodEnd: false
-      }
-    });
-    
-    console.log(`Seat subscription ${stripeSubscriptionId} marked as cancelled in database`);
-  } catch (error) {
-    console.error('Error cancelling individual seat subscription:', error);
-    throw error;
-  }
 }
 
 export default stripe;

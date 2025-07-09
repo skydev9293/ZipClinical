@@ -159,6 +159,33 @@ export interface OrganizationSeatsResponse {
   organizations: OrganizationSubscription[]
 }
 
+export interface ManageSeatsData {
+  organizationSubscriptionId: string;
+  seatChanges: {
+    advanced: number; // Can be positive (add) or negative (remove)
+    limited: number;  // Can be positive (add) or negative (remove)
+  };
+  promoCode?: string;
+}
+
+export interface CancelSeatsData {
+  organizationSubscriptionId: string;
+  seatType: 'ADVANCED' | 'LIMITED';
+  quantity: number;
+}
+
+export interface SeatManagementResult {
+  addSession?: {
+    sessionId: string;
+    url: string;
+  };
+  removedSeats?: Array<{
+    id: string;
+    seatType: string;
+    status: string;
+  }>;
+}
+
 export class StripeService {
   async getSubscriptionDetails(): Promise<SubscriptionDetailsResponse> {
     const response = await apiClient.get<SubscriptionDetailsResponse>('/billing/subscription')
@@ -401,6 +428,37 @@ async createMultipleSeatCheckout(data: CreateMultipleSeatCheckoutData): Promise<
       total: advanced + limited
     }
   }
+
+  async manageSeats(data: ManageSeatsData): Promise<SeatManagementResult> {
+    const response = await apiClient.post<SeatManagementResult>('/billing/seats/manage', data)
+    return response.data!
+  }
+
+  async cancelSeats(data: CancelSeatsData): Promise<{ cancelledSeats: Array<{ id: string; seatType: string; status: string }> }> {
+    const response = await apiClient.post<{ cancelledSeats: Array<{ id: string; seatType: string; status: string }> }>('/billing/seats/cancel', data)
+    return response.data!
+  }
+
+  async updateSeatCounts(
+    organizationSubscriptionId: string,
+    currentAdvanced: number,
+    currentLimited: number,
+    newAdvanced: number,
+    newLimited: number,
+    promoCode?: string
+  ): Promise<SeatManagementResult> {
+    const seatChanges = {
+      advanced: newAdvanced - currentAdvanced,
+      limited: newLimited - currentLimited
+    };
+
+    return await this.manageSeats({
+      organizationSubscriptionId,
+      seatChanges,
+      promoCode
+    });
+  }
+
 }
 
 export const stripeService = new StripeService()

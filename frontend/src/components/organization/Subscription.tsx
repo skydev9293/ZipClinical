@@ -141,8 +141,8 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
         seatQuantities.advanced,
         seatQuantities.limited,
         promoCode || undefined,
-        `${window.location.origin}/billing/success`,
-        `${window.location.origin}/billing/cancel`
+        `${window.location.origin}/organization-management`,
+        `${window.location.origin}/organization-management`
       );
       
       window.location.href = session.url;

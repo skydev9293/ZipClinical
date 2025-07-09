@@ -13,16 +13,15 @@ import {
   AlertCircle,
   ExternalLink,
   Settings,
+  Sparkles,
+  Zap,
+  Shield,
+  Star,
 } from 'lucide-react';
 import { stripeService } from '../../lib/api/services/stripe.service';
 
 interface SubscriptionProps {
   onBack?: () => void;
-}
-
-interface SeatQuantity {
-  advanced: number;
-  limited: number;
 }
 
 interface SubscriptionDetails {
@@ -45,10 +44,11 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
   const [subscriptionDetails, setSubscriptionDetails] = useState<SubscriptionDetails | null>(null);
   const [organizationSeats, setOrganizationSeats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [purchasing, setPurchasing] = useState(false);
-  const [seatQuantities, setSeatQuantities] = useState<SeatQuantity>({ advanced: 1, limited: 0 });
+  const [purchasing, setPurchasing] = useState<'advanced' | 'limited' | 'individual' | 'organization' | null>(null);
+  const [advancedQuantity, setAdvancedQuantity] = useState(1);
+  const [limitedQuantity, setLimitedQuantity] = useState(1);
   const [promoCode, setPromoCode] = useState('');
-  const [showPromoInput, setShowPromoInput] = useState(false);
+  const [showPromoInput, setShowPromoInput] = useState<'advanced' | 'limited' | 'individual' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -73,33 +73,19 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
     }
   };
 
-  const handleQuantityChange = (type: 'advanced' | 'limited', delta: number) => {
-    setSeatQuantities(prev => ({
-      ...prev,
-      [type]: Math.max(0, prev[type] + delta)
-    }));
-  };
-
-  const calculateTotal = () => {
-    const advancedTotal = seatQuantities.advanced * 29;
-    const limitedTotal = seatQuantities.limited * 14.99;
-    const subtotal = advancedTotal + limitedTotal;
-    
-    // Apply 50% discount if promo code is entered (simplified check)
-    const discount = promoCode.toLowerCase() === 'save50' ? subtotal * 0.5 : 0;
-    
+  const calculatePrice = (quantity: number, unitPrice: number, hasPromo: boolean = false) => {
+    const subtotal = quantity * unitPrice;
+    const discount = hasPromo && promoCode.toLowerCase() === 'save50' ? subtotal * 0.5 : 0;
     return {
       subtotal,
       discount,
-      total: subtotal - discount,
-      advancedTotal,
-      limitedTotal
+      total: subtotal - discount
     };
   };
 
   const handleIndividualCheckout = async () => {
     try {
-      setPurchasing(true);
+      setPurchasing('individual');
       const session = await stripeService.createIndividualCheckout({
         successUrl: `${window.location.origin}/billing/success`,
         cancelUrl: `${window.location.origin}/billing/cancel`
@@ -109,13 +95,13 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
     } catch (error) {
       console.error('Error creating individual checkout:', error);
       setError('Failed to create checkout session');
-      setPurchasing(false);
+      setPurchasing(null);
     }
   };
 
   const handleOrganizationCheckout = async () => {
     try {
-      setPurchasing(true);
+      setPurchasing('organization');
       const session = await stripeService.createOrganizationCheckout({
         organizationName: `${subscriptionDetails?.user.firstName}'s Organization`,
         successUrl: `${window.location.origin}/billing/success`,
@@ -126,18 +112,27 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
     } catch (error) {
       console.error('Error creating organization checkout:', error);
       setError('Failed to create checkout session');
-      setPurchasing(false);
+      setPurchasing(null);
     }
   };
 
-  const handleSeatPurchase = async (orgSubscriptionId: string) => {
+  const handleSeatPurchase = async (seatType: 'advanced' | 'limited') => {
     try {
-      setPurchasing(true);
+      setPurchasing(seatType);
+      const currentOrgSubscription = organizationSeats?.organizations?.[0];
+      
+      if (!currentOrgSubscription) {
+        throw new Error('No organization subscription found');
+      }
+
+      const quantity = seatType === 'advanced' ? advancedQuantity : limitedQuantity;
+      const advancedSeats = seatType === 'advanced' ? quantity : 0;
+      const limitedSeats = seatType === 'limited' ? quantity : 0;
       
       const session = await stripeService.purchaseMultipleSeats(
-        orgSubscriptionId,
-        seatQuantities.advanced,
-        seatQuantities.limited,
+        currentOrgSubscription.id,
+        advancedSeats,
+        limitedSeats,
         promoCode || undefined,
         `${window.location.origin}/organization-management`,
         `${window.location.origin}/organization-management`
@@ -147,7 +142,7 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
     } catch (error) {
       console.error('Error purchasing seats:', error);
       setError('Failed to purchase seats');
-      setPurchasing(false);
+      setPurchasing(null);
     }
   };
 
@@ -166,406 +161,600 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Subscription Management</h1>
-          <p className="text-gray-600 mt-1">Loading subscription details...</p>
-        </div>
-        <div className="bg-white rounded-lg shadow-sm p-8">
-          <div className="animate-pulse">
-            <div className="h-4 bg-gray-200 rounded w-3/4 mb-4"></div>
-            <div className="h-4 bg-gray-200 rounded w-1/2"></div>
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
+        <div className="max-w-6xl mx-auto px-6 py-8">
+          <div className="text-center mb-8">
+            <div className="h-8 bg-gray-200 rounded w-64 mx-auto mb-4 animate-pulse"></div>
+            <div className="h-4 bg-gray-200 rounded w-96 mx-auto animate-pulse"></div>
+          </div>
+          <div className="bg-white rounded-2xl shadow-xl p-8">
+            <div className="animate-pulse space-y-4">
+              <div className="h-4 bg-gray-200 rounded w-3/4"></div>
+              <div className="h-4 bg-gray-200 rounded w-1/2"></div>
+              <div className="h-4 bg-gray-200 rounded w-2/3"></div>
+            </div>
           </div>
         </div>
       </div>
     );
   }
 
-  const pricing = calculateTotal();
   const isOrgOwner = subscriptionDetails?.user.subscriptionType === 'ORGANIZATION_OWNER';
   const hasActiveSubscription = subscriptionDetails?.hasActiveSubscription;
   const currentOrgSubscription = organizationSeats?.organizations?.[0];
+  
+  const advancedPricing = calculatePrice(advancedQuantity, 29, showPromoInput === 'advanced');
+  const limitedPricing = calculatePrice(limitedQuantity, 14.99, showPromoInput === 'limited');
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Subscription Management</h1>
-        <p className="text-gray-600 mt-1">Manage your subscription and billing</p>
-      </div>
-
-      {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 flex items-start space-x-3">
-          <AlertCircle className="w-5 h-5 text-red-600 mt-0.5 flex-shrink-0" />
-          <div>
-            <h3 className="text-sm font-medium text-red-800">Error</h3>
-            <p className="text-sm text-red-600 mt-1">{error}</p>
-            <button 
-              onClick={() => setError(null)}
-              className="text-sm text-red-600 underline mt-2"
-            >
-              Dismiss
-            </button>
-          </div>
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
+      <div className="max-w-6xl mx-auto px-6 py-8">
+        <div className="text-center mb-12">
+          <h1 className="text-4xl font-bold text-gray-900 mb-4">
+            Subscription Management
+          </h1>
+          <p className="text-xl text-gray-600">
+            Manage your subscription and grow your team
+          </p>
         </div>
-      )}
 
-      {/* Current Subscription Status */}
-      {hasActiveSubscription && (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200">
-          <div className="p-6 border-b border-gray-200">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
-                  <Check className="w-5 h-5 text-green-600" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-medium text-gray-900">Active Subscription</h3>
-                  <p className="text-sm text-gray-500">
-                    {subscriptionDetails?.user.subscriptionType === 'INDIVIDUAL' && 'Individual Plan'}
-                    {subscriptionDetails?.user.subscriptionType === 'ORGANIZATION_OWNER' && 'Organization Owner'}
-                    {subscriptionDetails?.user.subscriptionType === 'ORGANIZATION_MEMBER' && `Organization Member (${subscriptionDetails?.user.seatType})`}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={handleCustomerPortal}
-                className="flex items-center space-x-2 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
-              >
-                <Settings className="w-4 h-4" />
-                <span>Manage</span>
-                <ExternalLink className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Organization Seats Management */}
-          {isOrgOwner && currentOrgSubscription && (
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h4 className="text-md font-medium text-gray-900">Organization Seats</h4>
-                <div className="text-sm text-gray-500">
-                  Total: {currentOrgSubscription.seatSubscriptions?.length || 0} seats
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h5 className="font-medium text-blue-900">Advanced Seats</h5>
-                      <p className="text-sm text-blue-700">AI modules + ZipTasks</p>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-lg font-bold text-blue-900">
-                        {currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'ADVANCED').length || 0}
-                      </div>
-                      <div className="text-sm text-blue-700">$29/month each</div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h5 className="font-medium text-green-900">Limited Seats</h5>
-                      <p className="text-sm text-green-700">ZipTasks only</p>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-lg font-bold text-green-900">
-                        {currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'LIMITED').length || 0}
-                      </div>
-                      <div className="text-sm text-green-700">$14.99/month each</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Purchase Additional Seats */}
-              <div className="border-t border-gray-200 pt-6">
-                <div className="flex items-center justify-between mb-4">
-                  <h5 className="font-medium text-gray-900">Purchase Additional Seats</h5>
-                  <div className="text-sm text-gray-500 bg-blue-50 px-3 py-1 rounded-full">
-                    💡 Mix both seat types in one purchase
-                  </div>
-                </div>
-                
-                <div className="space-y-4">
-                  {/* Advanced Seats */}
-                  <div className="flex items-center justify-between p-4 border border-gray-200 rounded-lg">
-                    <div className="flex-1">
-                      <div className="flex items-center space-x-2">
-                        <Crown className="w-5 h-5 text-blue-600" />
-                        <span className="font-medium text-gray-900">Advanced Seats</span>
-                        <span className="text-sm text-gray-500">$29/month each</span>
-                      </div>
-                      <p className="text-sm text-gray-600 mt-1">Full access to AI modules and ZipTasks</p>
-                    </div>
-                    <div className="flex items-center space-x-3">
-                      <button
-                        onClick={() => handleQuantityChange('advanced', -1)}
-                        disabled={seatQuantities.advanced === 0}
-                        className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-50 disabled:opacity-50"
-                      >
-                        <Minus className="w-4 h-4" />
-                      </button>
-                      <span className="w-8 text-center font-medium">{seatQuantities.advanced}</span>
-                      <button
-                        onClick={() => handleQuantityChange('advanced', 1)}
-                        className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-50"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Limited Seats */}
-                  <div className="flex items-center justify-between p-4 border border-gray-200 rounded-lg">
-                    <div className="flex-1">
-                      <div className="flex items-center space-x-2">
-                        <User className="w-5 h-5 text-green-600" />
-                        <span className="font-medium text-gray-900">Limited Seats</span>
-                        <span className="text-sm text-gray-500">$14.99/month each</span>
-                      </div>
-                      <p className="text-sm text-gray-600 mt-1">Access to ZipTasks only</p>
-                    </div>
-                    <div className="flex items-center space-x-3">
-                      <button
-                        onClick={() => handleQuantityChange('limited', -1)}
-                        disabled={seatQuantities.limited === 0}
-                        className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-50 disabled:opacity-50"
-                      >
-                        <Minus className="w-4 h-4" />
-                      </button>
-                      <span className="w-8 text-center font-medium">{seatQuantities.limited}</span>
-                      <button
-                        onClick={() => handleQuantityChange('limited', 1)}
-                        className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-50"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Promo Code */}
-                <div className="mt-4">
-                  {!showPromoInput ? (
-                    <button
-                      onClick={() => setShowPromoInput(true)}
-                      className="text-sm text-blue-600 hover:text-blue-700"
-                    >
-                      + Add promo code
-                    </button>
-                  ) : (
-                    <div className="flex space-x-2">
-                      <input
-                        type="text"
-                        placeholder="Enter promo code"
-                        value={promoCode}
-                        onChange={(e) => setPromoCode(e.target.value)}
-                        className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm"
-                      />
-                      <button
-                        onClick={() => setShowPromoInput(false)}
-                        className="px-3 py-2 text-sm text-gray-600 hover:text-gray-700"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Pricing Summary */}
-                {(seatQuantities.advanced > 0 || seatQuantities.limited > 0) && (
-                  <div className="mt-6 p-4 bg-gray-50 rounded-lg">
-                    <div className="space-y-2 text-sm">
-                      {seatQuantities.advanced > 0 && (
-                        <div className="flex justify-between">
-                          <span>{seatQuantities.advanced} × Advanced Seats</span>
-                          <span>${pricing.advancedTotal.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {seatQuantities.limited > 0 && (
-                        <div className="flex justify-between">
-                          <span>{seatQuantities.limited} × Limited Seats</span>
-                          <span>${pricing.limitedTotal.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {pricing.discount > 0 && (
-                        <div className="flex justify-between text-green-600">
-                          <span>Promo Discount (50% off)</span>
-                          <span>-${pricing.discount.toFixed(2)}</span>
-                        </div>
-                      )}
-                      <div className="border-t border-gray-300 pt-2 flex justify-between font-medium">
-                        <span>Monthly Total</span>
-                        <span>${pricing.total.toFixed(2)}</span>
-                      </div>
-                      
-                      {/* Show what will be purchased */}
-                      {(seatQuantities.advanced > 0 || seatQuantities.limited > 0) && (
-                        <div className="mt-3 p-3 bg-blue-50 rounded border border-blue-200">
-                          <div className="text-sm font-medium text-blue-900 mb-1">
-                            🛒 You're purchasing:
-                          </div>
-                          <div className="text-sm text-blue-800 space-y-1">
-                            {seatQuantities.advanced > 0 && (
-                              <div>• {seatQuantities.advanced} Advanced seat{seatQuantities.advanced > 1 ? 's' : ''} (AI + ZipTasks)</div>
-                            )}
-                            {seatQuantities.limited > 0 && (
-                              <div>• {seatQuantities.limited} Limited seat{seatQuantities.limited > 1 ? 's' : ''} (ZipTasks only)</div>
-                            )}
-                            <div className="font-medium">
-                              All seats will be purchased in a single transaction
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <button
-                      onClick={() => handleSeatPurchase(currentOrgSubscription.id)}
-                      disabled={purchasing || (seatQuantities.advanced === 0 && seatQuantities.limited === 0)}
-                      className="w-full mt-4 bg-blue-600 text-white py-2 px-4 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
-                    >
-                      {purchasing ? (
-                        <>
-                          <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
-                          <span>Processing...</span>
-                        </>
-                      ) : (
-                        <>
-                          <CreditCard className="w-4 h-4" />
-                          <span>
-                            Purchase {seatQuantities.advanced + seatQuantities.limited} Seat{(seatQuantities.advanced + seatQuantities.limited) > 1 ? 's' : ''} 
-                            ({seatQuantities.advanced > 0 && seatQuantities.limited > 0 ? 'Mixed Types' : 
-                              seatQuantities.advanced > 0 ? 'Advanced' : 'Limited'})
-                          </span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Subscription Plans (for users without active subscriptions) */}
-      {!hasActiveSubscription && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Individual Plan */}
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-            <div className="text-center mb-6">
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center mx-auto mb-4">
-                <User className="w-6 h-6 text-blue-600" />
-              </div>
-              <h3 className="text-xl font-semibold text-gray-900">Individual Plan</h3>
-              <div className="mt-2">
-                <span className="text-3xl font-bold text-gray-900">$29</span>
-                <span className="text-gray-500">/month</span>
-              </div>
-              <p className="text-sm text-gray-600 mt-2">Perfect for individual users</p>
-            </div>
-
-            <div className="space-y-3 mb-6">
-              <div className="flex items-center space-x-3">
-                <Check className="w-5 h-5 text-green-500" />
-                <span className="text-sm text-gray-600">Full access to AI modules</span>
-              </div>
-              <div className="flex items-center space-x-3">
-                <Check className="w-5 h-5 text-green-500" />
-                <span className="text-sm text-gray-600">Complete ZipTasks access</span>
-              </div>
-              <div className="flex items-center space-x-3">
-                <Check className="w-5 h-5 text-green-500" />
-                <span className="text-sm text-gray-600">Priority support</span>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              {!showPromoInput ? (
-                <button
-                  onClick={() => setShowPromoInput(true)}
-                  className="w-full text-sm text-blue-600 hover:text-blue-700 text-center"
+        {error && (
+          <div className="mb-8 bg-red-50 border-l-4 border-red-500 rounded-lg p-6 shadow-sm">
+            <div className="flex items-start space-x-3">
+              <AlertCircle className="w-6 h-6 text-red-600 mt-0.5 flex-shrink-0" />
+              <div className="flex-1">
+                <h3 className="text-lg font-medium text-red-800">Something went wrong</h3>
+                <p className="text-red-700 mt-1">{error}</p>
+                <button 
+                  onClick={() => setError(null)}
+                  className="text-red-600 underline mt-3 hover:text-red-800 transition-colors"
                 >
-                  Have a promo code? (50% off available)
+                  Dismiss
                 </button>
-              ) : (
-                <div className="space-y-2">
-                  <input
-                    type="text"
-                    placeholder="Enter promo code (try: SAVE50)"
-                    value={promoCode}
-                    onChange={(e) => setPromoCode(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
-                  />
-                  {promoCode.toLowerCase() === 'save50' && (
-                    <div className="text-sm text-green-600 text-center">
-                      🎉 50% discount applied! First month only $14.50
+              </div>
+            </div>
+          </div>
+        )}
+
+        {hasActiveSubscription && (
+          <div className="mb-12">
+            <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
+              <div className="bg-gradient-to-r from-green-500 to-emerald-600 p-6">
+                <div className="flex items-center justify-between text-white">
+                  <div className="flex items-center space-x-4">
+                    <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center">
+                      <Check className="w-6 h-6" />
                     </div>
-                  )}
+                    <div>
+                      <h3 className="text-2xl font-bold">Active Subscription</h3>
+                      <p className="text-green-100">
+                        {subscriptionDetails?.user.subscriptionType === 'INDIVIDUAL' && 'Individual Plan - Full Access'}
+                        {subscriptionDetails?.user.subscriptionType === 'ORGANIZATION_OWNER' && 'Organization Owner - Full Access'}
+                        {subscriptionDetails?.user.subscriptionType === 'ORGANIZATION_MEMBER' && `Organization Member - ${subscriptionDetails?.user.seatType} Access`}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleCustomerPortal}
+                    className="flex items-center space-x-2 px-6 py-3 bg-white/20 backdrop-blur-sm rounded-xl hover:bg-white/30 transition-all"
+                  >
+                    <Settings className="w-5 h-5" />
+                    <span className="font-medium">Manage Billing</span>
+                    <ExternalLink className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {isOrgOwner && currentOrgSubscription && (
+                <div className="p-8">
+                  <div className="flex items-center justify-between mb-8">
+                    <h4 className="text-2xl font-bold text-gray-900">Team Seats Overview</h4>
+                    <div className="bg-blue-50 px-4 py-2 rounded-xl">
+                      <span className="text-blue-700 font-medium">
+                        Total: {currentOrgSubscription.seatSubscriptions?.length || 0} active seats
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-2xl p-6">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-3">
+                          <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
+                            <Crown className="w-6 h-6 text-blue-600" />
+                          </div>
+                          <div>
+                            <h5 className="text-xl font-bold text-blue-900">Advanced Seats</h5>
+                            <p className="text-blue-700">AI modules + ZipTasks</p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-3xl font-bold text-blue-900">
+                            {currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'ADVANCED').length || 0}
+                          </div>
+                          <div className="text-blue-700 font-medium">$29/month each</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Limited Seats Overview */}
+                    <div className="bg-gradient-to-br from-green-50 to-emerald-50 border border-green-200 rounded-2xl p-6">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-3">
+                          <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
+                            <User className="w-6 h-6 text-green-600" />
+                          </div>
+                          <div>
+                            <h5 className="text-xl font-bold text-green-900">Limited Seats</h5>
+                            <p className="text-green-700">ZipTasks only</p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-3xl font-bold text-green-900">
+                            {currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'LIMITED').length || 0}
+                          </div>
+                          <div className="text-green-700 font-medium">$14.99/month each</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
-              
-              <button
-                onClick={handleIndividualCheckout}
-                disabled={purchasing}
-                className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50"
-              >
-                {purchasing ? 'Processing...' : 'Start Individual Plan'}
-              </button>
             </div>
           </div>
+        )}
 
-          {/* Organization Plan */}
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-            <div className="text-center mb-6">
-              <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center mx-auto mb-4">
-                <Building2 className="w-6 h-6 text-purple-600" />
-              </div>
-              <h3 className="text-xl font-semibold text-gray-900">Organization Plan</h3>
-              <div className="mt-2">
-                <span className="text-3xl font-bold text-gray-900">$29</span>
-                <span className="text-gray-500">/month</span>
-              </div>
-              <p className="text-sm text-gray-600 mt-2">For teams and organizations</p>
+        {/* Purchase Additional Seats */}
+        {isOrgOwner && currentOrgSubscription && (
+          <div className="mb-12">
+            <div className="text-center mb-8">
+              <h2 className="text-3xl font-bold text-gray-900 mb-4">Add More Team Members</h2>
+              <p className="text-xl text-gray-600">Choose the perfect seat type for each team member</p>
             </div>
 
-            <div className="space-y-3 mb-6">
-              <div className="flex items-center space-x-3">
-                <Check className="w-5 h-5 text-green-500" />
-                <span className="text-sm text-gray-600">Owner gets full access</span>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              {/* Advanced Seats Purchase */}
+              <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
+                <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-6">
+                  <div className="flex items-center space-x-3 text-white">
+                    <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center">
+                      <Crown className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h3 className="text-2xl font-bold">Advanced Seats</h3>
+                      <p className="text-blue-100">Full platform access</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-8">
+                  <div className="space-y-4 mb-6">
+                    <div className="flex items-center space-x-3">
+                      <Sparkles className="w-5 h-5 text-blue-600" />
+                      <span className="text-gray-700">Complete AI module access</span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <Zap className="w-5 h-5 text-blue-600" />
+                      <span className="text-gray-700">Full ZipTasks functionality</span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <Shield className="w-5 h-5 text-blue-600" />
+                      <span className="text-gray-700">Priority support</span>
+                    </div>
+                  </div>
+
+                  <div className="bg-blue-50 rounded-xl p-4 mb-6">
+                    <div className="text-center">
+                      <div className="text-3xl font-bold text-blue-900 mb-1">$29</div>
+                      <div className="text-blue-700">per seat per month</div>
+                    </div>
+                  </div>
+
+                  {/* Quantity Selector */}
+                  <div className="mb-6">
+                    <label className="block text-sm font-medium text-gray-700 mb-3">
+                      Number of Advanced seats
+                    </label>
+                    <div className="flex items-center justify-center space-x-4">
+                      <button
+                        onClick={() => setAdvancedQuantity(Math.max(1, advancedQuantity - 1))}
+                        className="w-12 h-12 rounded-xl border-2 border-gray-300 flex items-center justify-center hover:border-blue-500 hover:bg-blue-50 transition-all"
+                      >
+                        <Minus className="w-5 h-5 text-gray-600" />
+                      </button>
+                      <div className="w-20 text-center">
+                        <span className="text-3xl font-bold text-gray-900">{advancedQuantity}</span>
+                      </div>
+                      <button
+                        onClick={() => setAdvancedQuantity(advancedQuantity + 1)}
+                        className="w-12 h-12 rounded-xl border-2 border-gray-300 flex items-center justify-center hover:border-blue-500 hover:bg-blue-50 transition-all"
+                      >
+                        <Plus className="w-5 h-5 text-gray-600" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Promo Code */}
+                  <div className="mb-6">
+                    {showPromoInput !== 'advanced' ? (
+                      <button
+                        onClick={() => setShowPromoInput('advanced')}
+                        className="text-blue-600 hover:text-blue-700 font-medium text-center w-full"
+                      >
+                        + Add promo code
+                      </button>
+                    ) : (
+                      <div className="space-y-3">
+                        <input
+                          type="text"
+                          placeholder="Enter promo code"
+                          value={promoCode}
+                          onChange={(e) => setPromoCode(e.target.value)}
+                          className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        />
+                        {promoCode.toLowerCase() === 'save50' && (
+                          <div className="text-green-600 text-center font-medium">
+                            🎉 50% discount applied!
+                          </div>
+                        )}
+                        <button
+                          onClick={() => {
+                            setShowPromoInput(null);
+                            setPromoCode('');
+                          }}
+                          className="text-gray-600 hover:text-gray-700 text-sm w-full"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Pricing Summary */}
+                  <div className="bg-gray-50 rounded-xl p-4 mb-6">
+                    <div className="space-y-2">
+                      <div className="flex justify-between text-gray-700">
+                        <span>{advancedQuantity} × Advanced Seats</span>
+                        <span>${advancedPricing.subtotal.toFixed(2)}</span>
+                      </div>
+                      {advancedPricing.discount > 0 && (
+                        <div className="flex justify-between text-green-600">
+                          <span>Promo Discount (50% off)</span>
+                          <span>-${advancedPricing.discount.toFixed(2)}</span>
+                        </div>
+                      )}
+                      <div className="border-t border-gray-300 pt-2 flex justify-between text-lg font-bold text-gray-900">
+                        <span>Monthly Total</span>
+                        <span>${advancedPricing.total.toFixed(2)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => handleSeatPurchase('advanced')}
+                    disabled={purchasing === 'advanced'}
+                    className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-4 px-6 rounded-xl font-bold text-lg hover:shadow-lg hover:scale-105 transition-all disabled:opacity-50 disabled:transform-none flex items-center justify-center space-x-3"
+                  >
+                    {purchasing === 'advanced' ? (
+                      <>
+                        <div className="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></div>
+                        <span>Processing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CreditCard className="w-5 h-5" />
+                        <span>Purchase {advancedQuantity} Advanced Seat{advancedQuantity > 1 ? 's' : ''}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center space-x-3">
-                <Check className="w-5 h-5 text-green-500" />
-                <span className="text-sm text-gray-600">Purchase additional seats</span>
-              </div>
-              <div className="flex items-center space-x-3">
-                <Check className="w-5 h-5 text-green-500" />
-                <span className="text-sm text-gray-600">Advanced: $29/seat (AI + ZipTasks)</span>
-              </div>
-              <div className="flex items-center space-x-3">
-                <Check className="w-5 h-5 text-green-500" />
-                <span className="text-sm text-gray-600">Limited: $14.99/seat (ZipTasks only)</span>
-              </div>
-              <div className="flex items-center space-x-3">
-                <Check className="w-5 h-5 text-green-500" />
-                <span className="text-sm text-gray-600">Team management tools</span>
+
+              {/* Limited Seats Purchase */}
+              <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
+                <div className="bg-gradient-to-r from-green-600 to-emerald-600 p-6">
+                  <div className="flex items-center space-x-3 text-white">
+                    <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center">
+                      <User className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h3 className="text-2xl font-bold">Limited Seats</h3>
+                      <p className="text-green-100">Essential task management</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-8">
+                  <div className="space-y-4 mb-6">
+                    <div className="flex items-center space-x-3">
+                      <Check className="w-5 h-5 text-green-600" />
+                      <span className="text-gray-700">ZipTasks access</span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <Check className="w-5 h-5 text-green-600" />
+                      <span className="text-gray-700">Task collaboration</span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <Check className="w-5 h-5 text-green-600" />
+                      <span className="text-gray-700">Standard support</span>
+                    </div>
+                  </div>
+
+                  <div className="bg-green-50 rounded-xl p-4 mb-6">
+                    <div className="text-center">
+                      <div className="text-3xl font-bold text-green-900 mb-1">$14.99</div>
+                      <div className="text-green-700">per seat per month</div>
+                    </div>
+                  </div>
+
+                  {/* Quantity Selector */}
+                  <div className="mb-6">
+                    <label className="block text-sm font-medium text-gray-700 mb-3">
+                      Number of Limited seats
+                    </label>
+                    <div className="flex items-center justify-center space-x-4">
+                      <button
+                        onClick={() => setLimitedQuantity(Math.max(1, limitedQuantity - 1))}
+                        className="w-12 h-12 rounded-xl border-2 border-gray-300 flex items-center justify-center hover:border-green-500 hover:bg-green-50 transition-all"
+                      >
+                        <Minus className="w-5 h-5 text-gray-600" />
+                      </button>
+                      <div className="w-20 text-center">
+                        <span className="text-3xl font-bold text-gray-900">{limitedQuantity}</span>
+                      </div>
+                      <button
+                        onClick={() => setLimitedQuantity(limitedQuantity + 1)}
+                        className="w-12 h-12 rounded-xl border-2 border-gray-300 flex items-center justify-center hover:border-green-500 hover:bg-green-50 transition-all"
+                      >
+                        <Plus className="w-5 h-5 text-gray-600" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Promo Code */}
+                  <div className="mb-6">
+                    {showPromoInput !== 'limited' ? (
+                      <button
+                        onClick={() => setShowPromoInput('limited')}
+                        className="text-green-600 hover:text-green-700 font-medium text-center w-full"
+                      >
+                        + Add promo code
+                      </button>
+                    ) : (
+                      <div className="space-y-3">
+                        <input
+                          type="text"
+                          placeholder="Enter promo code"
+                          value={promoCode}
+                          onChange={(e) => setPromoCode(e.target.value)}
+                          className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                        />
+                        {promoCode.toLowerCase() === 'save50' && (
+                          <div className="text-green-600 text-center font-medium">
+                            🎉 50% discount applied!
+                          </div>
+                        )}
+                        <button
+                          onClick={() => {
+                            setShowPromoInput(null);
+                            setPromoCode('');
+                          }}
+                          className="text-gray-600 hover:text-gray-700 text-sm w-full"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Pricing Summary */}
+                  <div className="bg-gray-50 rounded-xl p-4 mb-6">
+                    <div className="space-y-2">
+                      <div className="flex justify-between text-gray-700">
+                        <span>{limitedQuantity} × Limited Seats</span>
+                        <span>${limitedPricing.subtotal.toFixed(2)}</span>
+                      </div>
+                      {limitedPricing.discount > 0 && (
+                        <div className="flex justify-between text-green-600">
+                          <span>Promo Discount (50% off)</span>
+                          <span>-${limitedPricing.discount.toFixed(2)}</span>
+                        </div>
+                      )}
+                      <div className="border-t border-gray-300 pt-2 flex justify-between text-lg font-bold text-gray-900">
+                        <span>Monthly Total</span>
+                        <span>${limitedPricing.total.toFixed(2)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => handleSeatPurchase('limited')}
+                    disabled={purchasing === 'limited'}
+                    className="w-full bg-gradient-to-r from-green-600 to-emerald-600 text-white py-4 px-6 rounded-xl font-bold text-lg hover:shadow-lg hover:scale-105 transition-all disabled:opacity-50 disabled:transform-none flex items-center justify-center space-x-3"
+                  >
+                    {purchasing === 'limited' ? (
+                      <>
+                        <div className="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></div>
+                        <span>Processing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CreditCard className="w-5 h-5" />
+                        <span>Purchase {limitedQuantity} Limited Seat{limitedQuantity > 1 ? 's' : ''}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
-
-            <button
-              onClick={handleOrganizationCheckout}
-              disabled={purchasing}
-              className="w-full bg-purple-600 text-white py-3 px-4 rounded-lg font-medium hover:bg-purple-700 disabled:opacity-50"
-            >
-              {purchasing ? 'Processing...' : 'Start Organization Plan'}
-            </button>
           </div>
-        </div>
-      )}
+        )}
+
+        {/* New Subscription Plans */}
+        {!hasActiveSubscription && (
+          <div>
+            <div className="text-center mb-12">
+              <h2 className="text-3xl font-bold text-gray-900 mb-4">Choose Your Plan</h2>
+              <p className="text-xl text-gray-600">Start your journey with the perfect plan for your needs</p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-4xl mx-auto">
+              {/* Individual Plan */}
+              <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden transform hover:scale-105 transition-all">
+                <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-6">
+                  <div className="text-center text-white">
+                    <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                      <User className="w-8 h-8" />
+                    </div>
+                    <h3 className="text-2xl font-bold mb-2">Individual Plan</h3>
+                    <p className="text-blue-100">Perfect for solo professionals</p>
+                  </div>
+                </div>
+
+                <div className="p-8">
+                  <div className="text-center mb-6">
+                    <div className="text-4xl font-bold text-gray-900 mb-2">$29</div>
+                    <div className="text-gray-600">per month</div>
+                  </div>
+
+                  <div className="space-y-4 mb-8">
+                    <div className="flex items-center space-x-3">
+                      <div className="w-6 h-6 bg-green-100 rounded-full flex items-center justify-center">
+                        <Check className="w-4 h-4 text-green-600" />
+                      </div>
+                      <span className="text-gray-700">Full access to AI modules</span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <div className="w-6 h-6 bg-green-100 rounded-full flex items-center justify-center">
+                        <Check className="w-4 h-4 text-green-600" />
+                      </div>
+                      <span className="text-gray-700">Complete ZipTasks access</span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <div className="w-6 h-6 bg-green-100 rounded-full flex items-center justify-center">
+                        <Check className="w-4 h-4 text-green-600" />
+                      </div>
+                      <span className="text-gray-700">Priority support</span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <div className="w-6 h-6 bg-green-100 rounded-full flex items-center justify-center">
+                        <Star className="w-4 h-4 text-green-600" />
+                      </div>
+                      <span className="text-gray-700">Premium features</span>
+                    </div>
+                  </div>
+
+                  {/* Promo Code for Individual */}
+                  <div className="mb-6">
+                    {showPromoInput !== 'individual' ? (
+                      <button
+                        onClick={() => setShowPromoInput('individual')}
+                        className="text-blue-600 hover:text-blue-700 font-medium text-center w-full mb-4"
+                      >
+                        Have a promo code? (50% off available)
+                      </button>
+                    ) : (
+                      <div className="space-y-3 mb-4">
+                        <input
+                          type="text"
+                          placeholder="Enter promo code (try: SAVE50)"
+                          value={promoCode}
+                          onChange={(e) => setPromoCode(e.target.value)}
+                          className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        />
+                        {promoCode.toLowerCase() === 'save50' && (
+                          <div className="text-green-600 text-center font-medium">
+                            🎉 50% discount applied! First month only $14.50
+                          </div>
+                        )}
+                        <button
+                          onClick={() => {
+                            setShowPromoInput(null);
+                            setPromoCode('');
+                          }}
+                          className="text-gray-600 hover:text-gray-700 text-sm w-full"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={handleIndividualCheckout}
+                    disabled={purchasing === 'individual'}
+                    className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-4 px-6 rounded-xl font-bold text-lg hover:shadow-lg hover:scale-105 transition-all disabled:opacity-50 disabled:transform-none"
+                  >
+                    {purchasing === 'individual' ? 'Processing...' : 'Start Individual Plan'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Organization Plan */}
+              <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden transform hover:scale-105 transition-all">
+                <div className="bg-gradient-to-r from-purple-600 to-pink-600 p-6">
+                  <div className="text-center text-white">
+                    <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                      <Building2 className="w-8 h-8" />
+                    </div>
+                    <h3 className="text-2xl font-bold mb-2">Organization Plan</h3>
+                    <p className="text-purple-100">Perfect for teams and companies</p>
+                  </div>
+                </div>
+
+                <div className="p-8">
+                  <div className="text-center mb-6">
+                    <div className="text-4xl font-bold text-gray-900 mb-2">$29</div>
+                    <div className="text-gray-600">per month</div>
+                    <div className="text-sm text-purple-600 font-medium mt-1">+ additional seats</div>
+                  </div>
+
+                  <div className="space-y-4 mb-8">
+                    <div className="flex items-center space-x-3">
+                      <div className="w-6 h-6 bg-green-100 rounded-full flex items-center justify-center">
+                        <Check className="w-4 h-4 text-green-600" />
+                      </div>
+                      <span className="text-gray-700">Owner gets full access</span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <div className="w-6 h-6 bg-green-100 rounded-full flex items-center justify-center">
+                        <Check className="w-4 h-4 text-green-600" />
+                      </div>
+                      <span className="text-gray-700">Purchase additional seats</span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <div className="w-6 h-6 bg-green-100 rounded-full flex items-center justify-center">
+                        <Check className="w-4 h-4 text-green-600" />
+                      </div>
+                      <span className="text-gray-700">Advanced: $29/seat (AI + ZipTasks)</span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <div className="w-6 h-6 bg-green-100 rounded-full flex items-center justify-center">
+                        <Check className="w-4 h-4 text-green-600" />
+                      </div>
+                      <span className="text-gray-700">Limited: $14.99/seat (ZipTasks only)</span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <div className="w-6 h-6 bg-green-100 rounded-full flex items-center justify-center">
+                        <Users className="w-4 h-4 text-green-600" />
+                      </div>
+                      <span className="text-gray-700">Team management tools</span>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={handleOrganizationCheckout}
+                    disabled={purchasing === 'organization'}
+                    className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white py-4 px-6 rounded-xl font-bold text-lg hover:shadow-lg hover:scale-105 transition-all disabled:opacity-50 disabled:transform-none"
+                  >
+                    {purchasing === 'organization' ? 'Processing...' : 'Start Organization Plan'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

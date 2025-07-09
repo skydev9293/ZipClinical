@@ -82,40 +82,6 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
       total: subtotal - discount
     };
   };
-
-  const handleIndividualCheckout = async () => {
-    try {
-      setPurchasing('individual');
-      const session = await stripeService.createIndividualCheckout({
-        successUrl: `${window.location.origin}/billing/success`,
-        cancelUrl: `${window.location.origin}/billing/cancel`
-      });
-      
-      window.location.href = session.url;
-    } catch (error) {
-      console.error('Error creating individual checkout:', error);
-      setError('Failed to create checkout session');
-      setPurchasing(null);
-    }
-  };
-
-  const handleOrganizationCheckout = async () => {
-    try {
-      setPurchasing('organization');
-      const session = await stripeService.createOrganizationCheckout({
-        organizationName: `${subscriptionDetails?.user.firstName}'s Organization`,
-        successUrl: `${window.location.origin}/billing/success`,
-        cancelUrl: `${window.location.origin}/billing/cancel`
-      });
-      
-      window.location.href = session.url;
-    } catch (error) {
-      console.error('Error creating organization checkout:', error);
-      setError('Failed to create checkout session');
-      setPurchasing(null);
-    }
-  };
-
   const handleSeatPurchase = async (seatType: 'advanced' | 'limited') => {
     try {
       setPurchasing(seatType);
@@ -136,9 +102,14 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
         promoCode || undefined,
         `${window.location.origin}/organization-management`,
         `${window.location.origin}/organization-management`
-      );
+      ).finally(() => {
+        setPurchasing(null);
+        loadSubscriptionData();
+      });
       
-      window.location.href = session.url;
+      if(session.url) {
+        window.location.href = session.url;
+      }
     } catch (error) {
       console.error('Error purchasing seats:', error);
       setError('Failed to purchase seats');
@@ -182,7 +153,7 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
   const isOrgOwner = subscriptionDetails?.user.subscriptionType === 'ORGANIZATION_OWNER';
   const hasActiveSubscription = subscriptionDetails?.hasActiveSubscription;
   const currentOrgSubscription = organizationSeats?.organizations?.[0];
-  
+  console.log('subscriptions ------------->', currentOrgSubscription.seatSubscriptions);
   const advancedPricing = calculatePrice(advancedQuantity, 29, showPromoInput === 'advanced');
   const limitedPricing = calculatePrice(limitedQuantity, 14.99, showPromoInput === 'limited');
 
@@ -248,20 +219,9 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
                 </div>
               </div>
 
-              {/* Organization Seats Overview */}
               {isOrgOwner && currentOrgSubscription && (
                 <div className="p-6">
-                  <div className="flex items-center justify-between mb-6">
-                    <h4 className="text-lg font-bold text-gray-900">Team Seats Overview</h4>
-                    <div className="bg-blue-50 px-3 py-1 rounded-lg">
-                      <span className="text-sm text-blue-700 font-medium">
-                        Total: {currentOrgSubscription.seatSubscriptions?.length || 0} active seats
-                      </span>
-                    </div>
-                  </div>
-
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                    {/* Advanced Seats Overview */}
                     <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-4">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-3">
@@ -275,7 +235,7 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
                         </div>
                         <div className="text-right">
                           <div className="text-2xl font-bold text-blue-900">
-                            {currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'ADVANCED').length || 0}
+                            {currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'ADVANCED').length ? currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'ADVANCED')[0].quantity : 0}
                           </div>
                           <div className="text-xs text-blue-700 font-medium">$29/month each</div>
                         </div>
@@ -296,7 +256,7 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
                         </div>
                         <div className="text-right">
                           <div className="text-2xl font-bold text-green-900">
-                            {currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'LIMITED').length || 0}
+                            {currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'LIMITED').length ? currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'LIMITED')[0].quantity : 0}
                           </div>
                           <div className="text-xs text-green-700 font-medium">$14.99/month each</div>
                         </div>
@@ -492,7 +452,6 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
                     </div>
                   </div>
 
-                  {/* Quantity Selector */}
                   <div className="mb-4">
                     <label className="block text-sm font-medium text-gray-700 mb-2">
                       Number of Limited seats
@@ -516,7 +475,6 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
                     </div>
                   </div>
 
-                  {/* Promo Code */}
                   <div className="mb-4">
                     {showPromoInput !== 'limited' ? (
                       <button
@@ -552,7 +510,6 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
                     )}
                   </div>
 
-                  {/* Pricing Summary */}
                   <div className="bg-gray-50 rounded-lg p-3 mb-4">
                     <div className="space-y-1 text-sm">
                       <div className="flex justify-between text-gray-700">
@@ -588,171 +545,6 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
                         <span>Purchase {limitedQuantity} Limited Seat{limitedQuantity > 1 ? 's' : ''}</span>
                       </>
                     )}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* New Subscription Plans */}
-        {!hasActiveSubscription && (
-          <div>
-            <div className="text-center mb-8">
-              <h2 className="text-2xl font-bold text-gray-900 mb-2">Choose Your Plan</h2>
-              <p className="text-base text-gray-600">Start your journey with the perfect plan for your needs</p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-3xl mx-auto">
-              {/* Individual Plan */}
-              <div className="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden transform hover:scale-105 transition-all">
-                <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-4">
-                  <div className="text-center text-white">
-                    <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center mx-auto mb-3">
-                      <User className="w-6 h-6" />
-                    </div>
-                    <h3 className="text-lg font-bold mb-1">Individual Plan</h3>
-                    <p className="text-sm text-blue-100">Perfect for solo professionals</p>
-                  </div>
-                </div>
-
-                <div className="p-5">
-                  <div className="text-center mb-4">
-                    <div className="text-3xl font-bold text-gray-900 mb-1">$29</div>
-                    <div className="text-sm text-gray-600">per month</div>
-                  </div>
-
-                  <div className="space-y-3 mb-6">
-                    <div className="flex items-center space-x-2">
-                      <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
-                        <Check className="w-3 h-3 text-green-600" />
-                      </div>
-                      <span className="text-sm text-gray-700">Full access to AI modules</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
-                        <Check className="w-3 h-3 text-green-600" />
-                      </div>
-                      <span className="text-sm text-gray-700">Complete ZipTasks access</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
-                        <Check className="w-3 h-3 text-green-600" />
-                      </div>
-                      <span className="text-sm text-gray-700">Priority support</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
-                        <Star className="w-3 h-3 text-green-600" />
-                      </div>
-                      <span className="text-sm text-gray-700">Premium features</span>
-                    </div>
-                  </div>
-
-                  {/* Promo Code for Individual */}
-                  <div className="mb-4">
-                    {showPromoInput !== 'individual' ? (
-                      <button
-                        onClick={() => setShowPromoInput('individual')}
-                        className="text-sm text-blue-600 hover:text-blue-700 font-medium text-center w-full mb-3"
-                      >
-                        Have a promo code? (50% off available)
-                      </button>
-                    ) : (
-                      <div className="space-y-2 mb-3">
-                        <input
-                          type="text"
-                          placeholder="Enter promo code (try: SAVE50)"
-                          value={promoCode}
-                          onChange={(e) => setPromoCode(e.target.value)}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        />
-                        {promoCode.toLowerCase() === 'save50' && (
-                          <div className="text-sm text-green-600 text-center font-medium">
-                            🎉 50% discount applied! First month only $14.50
-                          </div>
-                        )}
-                        <button
-                          onClick={() => {
-                            setShowPromoInput(null);
-                            setPromoCode('');
-                          }}
-                          className="text-xs text-gray-600 hover:text-gray-700 w-full"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    onClick={handleIndividualCheckout}
-                    disabled={purchasing === 'individual'}
-                    className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3 px-4 rounded-lg font-medium text-sm hover:shadow-lg hover:scale-105 transition-all disabled:opacity-50 disabled:transform-none"
-                  >
-                    {purchasing === 'individual' ? 'Processing...' : 'Start Individual Plan'}
-                  </button>
-                </div>
-              </div>
-
-              {/* Organization Plan */}
-              <div className="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden transform hover:scale-105 transition-all">
-                <div className="bg-gradient-to-r from-purple-600 to-pink-600 p-4">
-                  <div className="text-center text-white">
-                    <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center mx-auto mb-3">
-                      <Building2 className="w-6 h-6" />
-                    </div>
-                    <h3 className="text-lg font-bold mb-1">Organization Plan</h3>
-                    <p className="text-sm text-purple-100">Perfect for teams and companies</p>
-                  </div>
-                </div>
-
-                <div className="p-5">
-                  <div className="text-center mb-4">
-                    <div className="text-3xl font-bold text-gray-900 mb-1">$29</div>
-                    <div className="text-sm text-gray-600">per month</div>
-                    <div className="text-xs text-purple-600 font-medium mt-1">+ additional seats</div>
-                  </div>
-
-                  <div className="space-y-3 mb-6">
-                    <div className="flex items-center space-x-2">
-                      <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
-                        <Check className="w-3 h-3 text-green-600" />
-                      </div>
-                      <span className="text-sm text-gray-700">Owner gets full access</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
-                        <Check className="w-3 h-3 text-green-600" />
-                      </div>
-                      <span className="text-sm text-gray-700">Purchase additional seats</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
-                        <Check className="w-3 h-3 text-green-600" />
-                      </div>
-                      <span className="text-sm text-gray-700">Advanced: $29/seat (AI + ZipTasks)</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
-                        <Check className="w-3 h-3 text-green-600" />
-                      </div>
-                      <span className="text-sm text-gray-700">Limited: $14.99/seat (ZipTasks only)</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
-                        <Users className="w-3 h-3 text-green-600" />
-                      </div>
-                      <span className="text-sm text-gray-700">Team management tools</span>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={handleOrganizationCheckout}
-                    disabled={purchasing === 'organization'}
-                    className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white py-3 px-4 rounded-lg font-medium text-sm hover:shadow-lg hover:scale-105 transition-all disabled:opacity-50 disabled:transform-none"
-                  >
-                    {purchasing === 'organization' ? 'Processing...' : 'Start Organization Plan'}
                   </button>
                 </div>
               </div>

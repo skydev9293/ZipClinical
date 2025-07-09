@@ -790,4 +790,22 @@ export async function getUserSubscriptionDetails(userId: string) {
   });
 }
 
+export async function cancelIndividualSeatSubscription(stripeSubscriptionId: string): Promise<void> {
+  try {
+    await prisma.seatSubscription.updateMany({
+      where: { stripeSubscriptionId },
+      data: { 
+        status: 'CANCELED',
+        canceledAt: new Date(),
+        cancelAtPeriodEnd: false
+      }
+    });
+    
+    console.log(`Seat subscription ${stripeSubscriptionId} marked as cancelled in database`);
+  } catch (error) {
+    console.error('Error cancelling individual seat subscription:', error);
+    throw error;
+  }
+}
+
 export default stripe;

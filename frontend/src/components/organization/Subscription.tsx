@@ -27,6 +27,13 @@ interface SeatQuantity {
   limited: number;
 }
 
+interface CurrentSeatCounts {
+  advanced: number;
+  limited: number;
+  assignedAdvanced: number;
+  assignedLimited: number;
+}
+
 interface SubscriptionDetails {
   user: {
     id: string;
@@ -49,9 +56,16 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
   const [loading, setLoading] = useState(true);
   const [purchasing, setPurchasing] = useState(false);
   const [seatQuantities, setSeatQuantities] = useState<SeatQuantity>({ advanced: 1, limited: 0 });
+  const [currentSeatCounts, setCurrentSeatCounts] = useState<CurrentSeatCounts>({ 
+    advanced: 0, 
+    limited: 0,
+    assignedAdvanced: 0,
+    assignedLimited: 0
+  });
   const [promoCode, setPromoCode] = useState('');
   const [showPromoInput, setShowPromoInput] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [managementMode, setManagementMode] = useState<'purchase' | 'manage'>('purchase');
 
   useEffect(() => {
     loadSubscriptionData();
@@ -67,6 +81,27 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
       
       setSubscriptionDetails(details);
       setOrganizationSeats(seats);
+      
+      // Calculate current seat counts
+      if (seats.organizations?.[0]?.seatSubscriptions) {
+        const seatSubs = seats.organizations[0].seatSubscriptions;
+        const activeSeats = seatSubs.filter((s: any) => s.status === 'ACTIVE');
+        const advancedSeats = activeSeats.filter((s: any) => s.seatType === 'ADVANCED');
+        const limitedSeats = activeSeats.filter((s: any) => s.seatType === 'LIMITED');
+        
+        setCurrentSeatCounts({
+          advanced: advancedSeats.length,
+          limited: limitedSeats.length,
+          assignedAdvanced: advancedSeats.filter((s: any) => s.userId).length,
+          assignedLimited: limitedSeats.filter((s: any) => s.userId).length,
+        });
+        
+        // Set initial quantities to current counts for management mode
+        setSeatQuantities({
+          advanced: advancedSeats.length,
+          limited: limitedSeats.length
+        });
+      }
     } catch (error) {
       console.error('Error loading subscription data:', error);
       setError('Failed to load subscription details');
@@ -76,27 +111,63 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
   };
 
   const handleQuantityChange = (type: 'advanced' | 'limited', delta: number) => {
-    setSeatQuantities(prev => ({
-      ...prev,
-      [type]: Math.max(0, prev[type] + delta)
-    }));
+    setSeatQuantities(prev => {
+      const newValue = prev[type] + delta;
+      
+      // In management mode, prevent going below assigned seats
+      if (managementMode === 'manage') {
+        const minValue = type === 'advanced' ? currentSeatCounts.assignedAdvanced : currentSeatCounts.assignedLimited;
+        return {
+          ...prev,
+          [type]: Math.max(minValue, newValue)
+        };
+      }
+      
+      // In purchase mode, prevent going below 0
+      return {
+        ...prev,
+        [type]: Math.max(0, newValue)
+      };
+    });
   };
 
   const calculateTotal = () => {
-    const advancedTotal = seatQuantities.advanced * 29;
-    const limitedTotal = seatQuantities.limited * 14.99;
-    const subtotal = advancedTotal + limitedTotal;
-    
-    // Apply 50% discount if promo code is entered (simplified check)
-    const discount = promoCode.toLowerCase() === 'save50' ? subtotal * 0.5 : 0;
-    
-    return {
-      subtotal,
-      discount,
-      total: subtotal - discount,
-      advancedTotal,
-      limitedTotal
-    };
+    if (managementMode === 'purchase') {
+      // Purchase mode: calculate cost for additional seats
+      const advancedTotal = seatQuantities.advanced * 29;
+      const limitedTotal = seatQuantities.limited * 14.99;
+      const subtotal = advancedTotal + limitedTotal;
+      
+      const discount = promoCode.toLowerCase() === 'save50' ? subtotal * 0.5 : 0;
+      
+      return {
+        subtotal,
+        discount,
+        total: subtotal - discount,
+        advancedTotal,
+        limitedTotal
+      };
+    } else {
+      // Management mode: calculate difference from current
+      const advancedDiff = seatQuantities.advanced - currentSeatCounts.advanced;
+      const limitedDiff = seatQuantities.limited - currentSeatCounts.limited;
+      
+      const advancedTotal = Math.max(0, advancedDiff) * 29; // Only additions cost money
+      const limitedTotal = Math.max(0, limitedDiff) * 14.99;
+      const subtotal = advancedTotal + limitedTotal;
+      
+      const discount = promoCode.toLowerCase() === 'save50' ? subtotal * 0.5 : 0;
+      
+      return {
+        subtotal,
+        discount,
+        total: subtotal - discount,
+        advancedTotal,
+        limitedTotal,
+        advancedDiff,
+        limitedDiff
+      };
+    }
   };
 
   const handleIndividualCheckout = async () => {
@@ -136,19 +207,41 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
     try {
       setPurchasing(true);
       
-      const session = await stripeService.purchaseMultipleSeats(
-        orgSubscriptionId,
-        seatQuantities.advanced,
-        seatQuantities.limited,
-        promoCode || undefined,
-        `${window.location.origin}/organization-management`,
-        `${window.location.origin}/organization-management`
-      );
-      
-      window.location.href = session.url;
+      if (managementMode === 'purchase') {
+        const session = await stripeService.purchaseMultipleSeats(
+          orgSubscriptionId,
+          seatQuantities.advanced,
+          seatQuantities.limited,
+          promoCode || undefined,
+          `${window.location.origin}/organization-management`,
+          `${window.location.origin}/organization-management`
+        );
+        
+        window.location.href = session.url;
+      } else {
+        // Management mode - use the new updateSeatCounts method
+        const result = await stripeService.updateSeatCounts(
+          orgSubscriptionId,
+          currentSeatCounts.advanced,
+          currentSeatCounts.limited,
+          seatQuantities.advanced,
+          seatQuantities.limited,
+          promoCode || undefined
+        );
+        
+        if (result.addSession) {
+          // If there are seats to add, redirect to payment
+          window.location.href = result.addSession.url;
+        } else {
+          // If only removing seats, reload data
+          await loadSubscriptionData();
+          setError(null);
+          setPurchasing(false);
+        }
+      }
     } catch (error) {
-      console.error('Error purchasing seats:', error);
-      setError('Failed to purchase seats');
+      console.error('Error managing seats:', error);
+      setError('Failed to manage seats');
       setPurchasing(false);
     }
   };
@@ -282,12 +375,56 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
                 </div>
               </div>
 
-              {/* Purchase Additional Seats */}
+              {/* Seat Management */}
               <div className="border-t border-gray-200 pt-6">
                 <div className="flex items-center justify-between mb-4">
-                  <h5 className="font-medium text-gray-900">Purchase Additional Seats</h5>
-                  <div className="text-sm text-gray-500 bg-blue-50 px-3 py-1 rounded-full">
-                    💡 Mix both seat types in one purchase
+                  <h5 className="font-medium text-gray-900">Seat Management</h5>
+                  <div className="flex items-center space-x-2">
+                    <div className="flex bg-gray-100 rounded-lg p-1">
+                      <button
+                        onClick={() => {
+                          setManagementMode('purchase');
+                          setSeatQuantities({ advanced: 1, limited: 0 });
+                        }}
+                        className={`px-3 py-1 text-sm font-medium rounded-md transition-colors ${
+                          managementMode === 'purchase'
+                            ? 'bg-white text-blue-600 shadow-sm'
+                            : 'text-gray-600 hover:text-gray-900'
+                        }`}
+                      >
+                        Add Seats
+                      </button>
+                      <button
+                        onClick={() => {
+                          setManagementMode('manage');
+                          setSeatQuantities({
+                            advanced: currentSeatCounts.advanced,
+                            limited: currentSeatCounts.limited
+                          });
+                        }}
+                        className={`px-3 py-1 text-sm font-medium rounded-md transition-colors ${
+                          managementMode === 'manage'
+                            ? 'bg-white text-blue-600 shadow-sm'
+                            : 'text-gray-600 hover:text-gray-900'
+                        }`}
+                      >
+                        Manage Counts
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="mb-4 p-3 bg-blue-50 rounded-lg">
+                  <div className="text-sm text-blue-800">
+                    {managementMode === 'purchase' ? (
+                      <>
+                        <strong>Add Seats:</strong> Purchase additional seats for your organization
+                      </>
+                    ) : (
+                      <>
+                        <strong>Manage Counts:</strong> Adjust your seat counts (assigned seats: {currentSeatCounts.assignedAdvanced} Advanced, {currentSeatCounts.assignedLimited} Limited)
+                      </>
+                    )}
                   </div>
                 </div>
                 
@@ -378,56 +515,91 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
                 </div>
 
                 {/* Pricing Summary */}
-                {(seatQuantities.advanced > 0 || seatQuantities.limited > 0) && (
+                {(managementMode === 'purchase' ? (seatQuantities.advanced > 0 || seatQuantities.limited > 0) : 
+                  (seatQuantities.advanced !== currentSeatCounts.advanced || seatQuantities.limited !== currentSeatCounts.limited)) && (
                   <div className="mt-6 p-4 bg-gray-50 rounded-lg">
                     <div className="space-y-2 text-sm">
-                      {seatQuantities.advanced > 0 && (
-                        <div className="flex justify-between">
-                          <span>{seatQuantities.advanced} × Advanced Seats</span>
-                          <span>${pricing.advancedTotal.toFixed(2)}</span>
-                        </div>
+                      {managementMode === 'purchase' ? (
+                        <>
+                          {seatQuantities.advanced > 0 && (
+                            <div className="flex justify-between">
+                              <span>{seatQuantities.advanced} × Advanced Seats</span>
+                              <span>${pricing.advancedTotal.toFixed(2)}</span>
+                            </div>
+                          )}
+                          {seatQuantities.limited > 0 && (
+                            <div className="flex justify-between">
+                              <span>{seatQuantities.limited} × Limited Seats</span>
+                              <span>${pricing.limitedTotal.toFixed(2)}</span>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <div className="text-xs font-medium text-gray-700 mb-2">SEAT CHANGES:</div>
+                          {(pricing.advancedDiff || 0) !== 0 && (
+                            <div className="flex justify-between">
+                              <span>Advanced Seats: {currentSeatCounts.advanced} → {seatQuantities.advanced}</span>
+                              <span className={(pricing.advancedDiff || 0) > 0 ? 'text-red-600' : 'text-green-600'}>
+                                {(pricing.advancedDiff || 0) > 0 ? '+' : ''}{pricing.advancedDiff || 0}
+                              </span>
+                            </div>
+                          )}
+                          {(pricing.limitedDiff || 0) !== 0 && (
+                            <div className="flex justify-between">
+                              <span>Limited Seats: {currentSeatCounts.limited} → {seatQuantities.limited}</span>
+                              <span className={(pricing.limitedDiff || 0) > 0 ? 'text-red-600' : 'text-green-600'}>
+                                {(pricing.limitedDiff || 0) > 0 ? '+' : ''}{pricing.limitedDiff || 0}
+                              </span>
+                            </div>
+                          )}
+                          {pricing.total > 0 && (
+                            <>
+                              <div className="text-xs font-medium text-gray-700 mt-3 mb-1">ADDITIONAL COSTS:</div>
+                              {pricing.advancedTotal > 0 && (
+                                <div className="flex justify-between">
+                                  <span>+{Math.max(0, pricing.advancedDiff || 0)} Advanced Seats</span>
+                                  <span>${pricing.advancedTotal.toFixed(2)}</span>
+                                </div>
+                              )}
+                              {pricing.limitedTotal > 0 && (
+                                <div className="flex justify-between">
+                                  <span>+{Math.max(0, pricing.limitedDiff || 0)} Limited Seats</span>
+                                  <span>${pricing.limitedTotal.toFixed(2)}</span>
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </>
                       )}
-                      {seatQuantities.limited > 0 && (
-                        <div className="flex justify-between">
-                          <span>{seatQuantities.limited} × Limited Seats</span>
-                          <span>${pricing.limitedTotal.toFixed(2)}</span>
-                        </div>
-                      )}
+                      
                       {pricing.discount > 0 && (
                         <div className="flex justify-between text-green-600">
                           <span>Promo Discount (50% off)</span>
                           <span>-${pricing.discount.toFixed(2)}</span>
                         </div>
                       )}
-                      <div className="border-t border-gray-300 pt-2 flex justify-between font-medium">
-                        <span>Monthly Total</span>
-                        <span>${pricing.total.toFixed(2)}</span>
-                      </div>
                       
-                      {/* Show what will be purchased */}
-                      {(seatQuantities.advanced > 0 || seatQuantities.limited > 0) && (
-                        <div className="mt-3 p-3 bg-blue-50 rounded border border-blue-200">
-                          <div className="text-sm font-medium text-blue-900 mb-1">
-                            🛒 You're purchasing:
-                          </div>
-                          <div className="text-sm text-blue-800 space-y-1">
-                            {seatQuantities.advanced > 0 && (
-                              <div>• {seatQuantities.advanced} Advanced seat{seatQuantities.advanced > 1 ? 's' : ''} (AI + ZipTasks)</div>
-                            )}
-                            {seatQuantities.limited > 0 && (
-                              <div>• {seatQuantities.limited} Limited seat{seatQuantities.limited > 1 ? 's' : ''} (ZipTasks only)</div>
-                            )}
-                            <div className="font-medium">
-                              All seats will be purchased in a single transaction
-                            </div>
-                          </div>
+                      {pricing.total > 0 && (
+                        <div className="border-t border-gray-300 pt-2 flex justify-between font-medium">
+                          <span>Total Cost</span>
+                          <span>${pricing.total.toFixed(2)}</span>
+                        </div>
+                      )}
+                      
+                      {pricing.total === 0 && managementMode === 'manage' && (
+                        <div className="text-green-600 font-medium text-center">
+                          ✅ No additional charges (only removing seats)
                         </div>
                       )}
                     </div>
 
                     <button
                       onClick={() => handleSeatPurchase(currentOrgSubscription.id)}
-                      disabled={purchasing || (seatQuantities.advanced === 0 && seatQuantities.limited === 0)}
+                      disabled={purchasing || (managementMode === 'purchase' ? 
+                        (seatQuantities.advanced === 0 && seatQuantities.limited === 0) :
+                        (seatQuantities.advanced === currentSeatCounts.advanced && seatQuantities.limited === currentSeatCounts.limited)
+                      )}
                       className="w-full mt-4 bg-blue-600 text-white py-2 px-4 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
                     >
                       {purchasing ? (
@@ -439,9 +611,13 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
                         <>
                           <CreditCard className="w-4 h-4" />
                           <span>
-                            Purchase {seatQuantities.advanced + seatQuantities.limited} Seat{(seatQuantities.advanced + seatQuantities.limited) > 1 ? 's' : ''} 
-                            ({seatQuantities.advanced > 0 && seatQuantities.limited > 0 ? 'Mixed Types' : 
-                              seatQuantities.advanced > 0 ? 'Advanced' : 'Limited'})
+                            {managementMode === 'purchase' ? (
+                              `Purchase ${seatQuantities.advanced + seatQuantities.limited} Seat${(seatQuantities.advanced + seatQuantities.limited) > 1 ? 's' : ''}` +
+                              (seatQuantities.advanced > 0 && seatQuantities.limited > 0 ? ' (Mixed Types)' : 
+                                seatQuantities.advanced > 0 ? ' (Advanced)' : ' (Limited)')
+                            ) : (
+                              pricing.total > 0 ? 'Update Seat Counts & Pay' : 'Update Seat Counts'
+                            )}
                           </span>
                         </>
                       )}

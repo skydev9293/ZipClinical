@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { responseHandler } from '../utils/response';
 import { catchAsync } from '../middlewares/errorHandler';
 import { MESSAGES } from '../constants';
-import {
+import stripe, {
   createIndividualCheckoutSession,
   createOrganizationOwnerCheckoutSession,
   createSeatCheckoutSession,
@@ -16,7 +16,10 @@ import {
   processSuccessfulCheckout,
   logWebhookEvent,
   markWebhookEventProcessed,
-  processMultipleSeatCheckout
+  processMultipleSeatCheckout,
+  getOrganizationSeatCounts,
+  getSubscriptionFromStripe,
+  syncSubscriptionWithStripe
 } from '../utils/stripe';
 
 const prisma = new PrismaClient();
@@ -690,10 +693,14 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<vo
       case 'invoice.payment_succeeded':
         const succeededInvoice = event.data.object;
         console.log(`Payment succeeded for subscription: ${succeededInvoice.subscription}`);
+        console.log('succeededInvoice -------------->', succeededInvoice);
         
-        // Handle successful recurring payments
         if (succeededInvoice.billing_reason === 'subscription_cycle') {
           await handleSuccessfulPayment(succeededInvoice);
+        }
+        
+        if (succeededInvoice.billing_reason === 'subscription_update') {
+          await handleSubscriptionQuantityUpdate(succeededInvoice);
         }
         break;
 
@@ -701,26 +708,20 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<vo
         const failedInvoice = event.data.object;
         console.log(`Payment failed for subscription: ${failedInvoice.subscription}`);
         
-        // Handle failed payments - you might want to notify users
         await handleFailedPayment(failedInvoice);
         break;
 
       case 'customer.subscription.trial_will_end':
         const trialEndingSubscription = event.data.object;
         console.log(`Trial ending soon for subscription: ${trialEndingSubscription.id}`);
-        
-        // Send trial ending notification
         await handleTrialEnding(trialEndingSubscription);
         break;
 
       case 'invoice.upcoming':
         const upcomingInvoice = event.data.object;
         console.log(`Upcoming invoice for subscription: ${upcomingInvoice.subscription}`);
-        
-        // Send upcoming payment notification
         await handleUpcomingInvoice(upcomingInvoice);
         break;
-
       default:
         console.log(`Unhandled event type: ${event.type}`);
     }
@@ -735,11 +736,8 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<vo
   }
 });
 
-// Additional webhook handler functions
 const handleSuccessfulPayment = async (invoice: any) => {
   try {
-    // Update subscription status if needed
-    // Send payment confirmation email
     console.log(`Payment successful for customer: ${invoice.customer}`);
   } catch (error) {
     console.error('Error handling successful payment:', error);
@@ -748,8 +746,6 @@ const handleSuccessfulPayment = async (invoice: any) => {
 
 const handleFailedPayment = async (invoice: any) => {
   try {
-    // Send payment failure notification
-    // Update user about payment issues
     console.log(`Payment failed for customer: ${invoice.customer}`);
   } catch (error) {
     console.error('Error handling failed payment:', error);
@@ -758,7 +754,6 @@ const handleFailedPayment = async (invoice: any) => {
 
 const handleTrialEnding = async (subscription: any) => {
   try {
-    // Send trial ending notification
     console.log(`Trial ending for subscription: ${subscription.id}`);
   } catch (error) {
     console.error('Error handling trial ending:', error);
@@ -767,10 +762,162 @@ const handleTrialEnding = async (subscription: any) => {
 
 const handleUpcomingInvoice = async (invoice: any) => {
   try {
-    // Send upcoming payment notification
     console.log(`Upcoming invoice for customer: ${invoice.customer}`);
   } catch (error) {
     console.error('Error handling upcoming invoice:', error);
+  }
+};
+
+const handleSubscriptionQuantityUpdate = async (invoice: any) => {
+  try {
+
+    console.log('invoice -----------> ', invoice);
+    const { subscription} = invoice.parent.subscription_details;
+    if (!invoice) {
+      console.error('No subscription ID found in invoice');
+      return;
+    }
+
+    const stripeSubscription = await stripe.subscriptions.retrieve(subscription, {
+      expand: ['items.data.price']
+    });
+
+    const user = await prisma.user.findFirst({
+      where: { stripeCustomerId: invoice.customer },
+      include: {
+        organizationOwnership: {
+          where: { status: 'ACTIVE' },
+          include: {
+            seatSubscriptions: {
+              where: { status: 'ACTIVE' }
+            }
+          }
+        }
+      }
+    });
+
+    console.log('user -------------->', user);
+    console.log('stripeSubscription -------------->', stripeSubscription);
+
+    if (!user || !user.organizationOwnership.length) {
+      console.error('No active organization subscription found for customer:', invoice.customer);
+      return;
+    }
+
+    const orgSubscription = user.organizationOwnership[0];
+
+    for (const item of stripeSubscription.items.data) {
+      const priceId = item.price.id;
+      const newQuantity = item.quantity || 0;
+
+      let seatType: 'ADVANCED' | 'LIMITED';
+      if (priceId === process.env.STRIPE_ADVANCED_SEAT_PRICE_ID) {
+        seatType = 'ADVANCED';
+      } else if (priceId === process.env.STRIPE_LIMITED_SEAT_PRICE_ID) {
+        seatType = 'LIMITED';
+      } else {
+        console.warn(`Unknown price ID: ${priceId}, skipping`);
+        continue;
+      }
+
+      const currentSeats = orgSubscription.seatSubscriptions.filter(seat => 
+        seat.seatType === seatType && 
+        seat.stripeSubscriptionId.startsWith(invoice.subscription)
+      );
+
+      const currentQuantity = currentSeats.length;
+
+      console.log(`Updating ${seatType} seats: ${currentQuantity} -> ${newQuantity}`);
+
+      if (newQuantity > currentQuantity) {
+        const seatsToAdd = newQuantity - currentQuantity;
+        for (let i = 0; i < seatsToAdd; i++) {
+          await prisma.seatSubscription.create({
+            data: {
+              organizationSubscriptionId: orgSubscription.id,
+              seatType,
+              stripeCustomerId: invoice.customer,
+              stripeSubscriptionId: `${invoice.subscription}_${item.id}_${currentQuantity + i}`,
+              stripePriceId: priceId,
+              stripeProductId: item.price.product as string,
+              status: stripeSubscription.status.toUpperCase() as any,
+              currentPeriodStart: new Date(item.current_period_start * 1000),
+              currentPeriodEnd: new Date(item.current_period_end * 1000),
+              cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end,
+              trialStart: stripeSubscription.trial_start ? new Date(stripeSubscription.trial_start * 1000) : null,
+              trialEnd: stripeSubscription.trial_end ? new Date(stripeSubscription.trial_end * 1000) : null,
+              metadata: {
+                subscriptionItemId: item.id,
+                seatIndex: currentQuantity + i,
+                originalStripeSubscriptionId: invoice.subscription,
+                addedViaUpdate: true,
+                updateInvoiceId: invoice.id
+              },
+            },
+          });
+        }
+      } else if (newQuantity < currentQuantity) {
+        // Remove excess seats (cancel the ones without assigned users first)
+        const seatsToRemove = currentQuantity - newQuantity;
+        
+        // Sort seats to remove unassigned ones first
+        const sortedSeats = currentSeats.sort((a, b) => {
+          if (!a.userId && b.userId) return -1;
+          if (a.userId && !b.userId) return 1;
+          return 0;
+        });
+
+        const seatsToCancel = sortedSeats.slice(0, seatsToRemove);
+        
+        for (const seat of seatsToCancel) {
+          await prisma.$transaction(async (tx) => {
+            // If seat is assigned to a user, unassign them first
+            if (seat.userId) {
+              await tx.user.update({
+                where: { id: seat.userId },
+                data: {
+                  subscriptionType: 'FREE',
+                  seatType: null,
+                  organizationId: null
+                }
+              });
+            }
+
+            // Mark seat as canceled
+            await tx.seatSubscription.update({
+              where: { id: seat.id },
+              data: {
+                status: 'CANCELED',
+                canceledAt: new Date(),
+                userId: null
+              }
+            });
+          });
+        }
+      }
+
+      // Update remaining active seats with new period dates
+      await prisma.seatSubscription.updateMany({
+        where: {
+          organizationSubscriptionId: orgSubscription.id,
+          seatType,
+          status: 'ACTIVE',
+          stripeSubscriptionId: {
+            startsWith: invoice.subscription
+          }
+        },
+        data: {
+          currentPeriodStart: new Date(item.current_period_start * 1000),
+          currentPeriodEnd: new Date(item.current_period_end * 1000),
+          cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end,
+        }
+      });
+    }
+
+    console.log(`Successfully updated seat quantities for organization: ${orgSubscription.id}`);
+
+  } catch (error) {
+    console.error('Error handling subscription quantity update:', error);
   }
 };
 
@@ -869,6 +1016,76 @@ const getExpiringSubscriptions = catchAsync(async (req: Request, res: Response):
   });
 });
 
+const getOrganizationSeatDetails = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { organizationSubscriptionId } = req.params;
+  const userId = req.user!.userId;
+
+  const organizationSubscription = await prisma.organizationSubscription.findUnique({
+    where: { id: organizationSubscriptionId },
+    include: {
+      owner: true,
+      organization: true,
+      seatSubscriptions: {
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              firstName: true,
+              lastName: true,
+              isActive: true
+            }
+          }
+        },
+        orderBy: { createdAt: 'desc' }
+      }
+    }
+  });
+
+  if (!organizationSubscription) {
+    return responseHandler.notFound(res, 'Organization subscription not found');
+  }
+
+  if (organizationSubscription.ownerId !== userId) {
+    return responseHandler.forbidden(res, 'Not authorized to view this organization subscription');
+  }
+
+  const seatCounts = await getOrganizationSeatCounts(organizationSubscriptionId);
+
+  responseHandler.success(res, 'Organization seat details retrieved successfully', {
+    organization: organizationSubscription,
+    seatCounts,
+    totalSeats: seatCounts.ADVANCED + seatCounts.LIMITED
+  });
+});
+
+const syncSubscriptionWithStripeManually = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { subscriptionId } = req.body;
+  const userId = req.user!.userId;
+
+  // Verify user has permission to sync this subscription
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      organizationOwnership: {
+        where: { status: 'ACTIVE' }
+      }
+    }
+  });
+
+  if (!user || !user.organizationOwnership.length) {
+    return responseHandler.forbidden(res, 'Not authorized to sync subscriptions');
+  }
+
+  try {
+    const result = await syncSubscriptionWithStripe(subscriptionId);
+    responseHandler.success(res, 'Subscription synced successfully', result);
+  } catch (error) {
+    console.error('Error syncing subscription:', error);
+    return responseHandler.error(res, 'Failed to sync subscription');
+  }
+});
+
 export {
   createIndividualCheckout,
   createOrganizationCheckout,
@@ -882,5 +1099,7 @@ export {
   unassignSeat,
   getOrganizationSeats,
   stripeWebhook,
-  getExpiringSubscriptions
+  getExpiringSubscriptions,
+  getOrganizationSeatDetails,
+  syncSubscriptionWithStripeManually
 };

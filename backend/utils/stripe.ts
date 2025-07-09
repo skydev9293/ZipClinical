@@ -483,7 +483,6 @@ export const processMultipleSeatCheckout = async (session: Stripe.Checkout.Sessi
       throw new Error('Organization subscription not found');
     }
 
-    // Process each subscription item
     for (const item of stripeSubscription.items.data) {
       const priceId = item.price.id;
       const quantity = item.quantity || 1;
@@ -788,6 +787,177 @@ export async function getUserSubscriptionDetails(userId: string) {
       },
     },
   });
+}
+
+export async function getOrganizationSeatCounts(organizationSubscriptionId: string) {
+  const seatCounts = await prisma.seatSubscription.groupBy({
+    by: ['seatType'],
+    where: {
+      organizationSubscriptionId,
+      status: 'ACTIVE',
+    },
+    _count: {
+      id: true,
+    },
+  });
+
+  const result = {
+    ADVANCED: 0,
+    LIMITED: 0,
+  };
+
+  seatCounts.forEach(count => {
+    result[count.seatType] = count._count.id;
+  });
+
+  return result;
+}
+
+export async function getSubscriptionFromStripe(subscriptionId: string) {
+  try {
+    const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
+      expand: ['items.data.price']
+    });
+    return subscription;
+  } catch (error) {
+    console.error('Error retrieving subscription from Stripe:', error);
+    throw new Error('Failed to retrieve subscription from Stripe');
+  }
+}
+
+export async function syncSubscriptionWithStripe(subscriptionId: string) {
+  try {
+    const stripeSubscription = await getSubscriptionFromStripe(subscriptionId);
+    
+    // Find the subscription in our database
+    const orgSub = await prisma.organizationSubscription.findFirst({
+      where: { 
+        OR: [
+          { stripeSubscriptionId: subscriptionId },
+          { 
+            seatSubscriptions: {
+              some: {
+                stripeSubscriptionId: {
+                  startsWith: subscriptionId
+                }
+              }
+            }
+          }
+        ]
+      },
+      include: {
+        seatSubscriptions: {
+          where: { status: 'ACTIVE' }
+        }
+      }
+    });
+
+    if (!orgSub) {
+      throw new Error('Organization subscription not found');
+    }
+
+    // Compare quantities and update if needed
+    const currentCounts = await getOrganizationSeatCounts(orgSub.id);
+    
+    for (const item of stripeSubscription.items.data) {
+      const priceId = item.price.id;
+      const stripeQuantity = item.quantity || 0;
+      
+      let seatType: 'ADVANCED' | 'LIMITED';
+      if (priceId === SEAT_PRICE_IDS.ADVANCED) {
+        seatType = 'ADVANCED';
+      } else if (priceId === SEAT_PRICE_IDS.LIMITED) {
+        seatType = 'LIMITED';
+      } else {
+        continue;
+      }
+
+      const currentQuantity = currentCounts[seatType];
+      
+      if (stripeQuantity !== currentQuantity) {
+        console.log(`Syncing ${seatType} seats: ${currentQuantity} -> ${stripeQuantity}`);
+        
+        if (stripeQuantity > currentQuantity) {
+          // Add missing seats
+          const seatsToAdd = stripeQuantity - currentQuantity;
+          for (let i = 0; i < seatsToAdd; i++) {
+            await prisma.seatSubscription.create({
+              data: {
+                organizationSubscriptionId: orgSub.id,
+                seatType,
+                stripeCustomerId: stripeSubscription.customer as string,
+                stripeSubscriptionId: `${subscriptionId}_${item.id}_${currentQuantity + i}`,
+                stripePriceId: priceId,
+                stripeProductId: item.price.product as string,
+                status: stripeSubscription.status.toUpperCase() as any,
+                currentPeriodStart: new Date(item.current_period_start * 1000),
+                currentPeriodEnd: new Date(item.current_period_end * 1000),
+                cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end,
+                trialStart: stripeSubscription.trial_start ? new Date(stripeSubscription.trial_start * 1000) : null,
+                trialEnd: stripeSubscription.trial_end ? new Date(stripeSubscription.trial_end * 1000) : null,
+                metadata: {
+                  subscriptionItemId: item.id,
+                  seatIndex: currentQuantity + i,
+                  originalStripeSubscriptionId: subscriptionId,
+                  addedViaSync: true,
+                },
+              },
+            });
+          }
+        } else {
+          // Remove excess seats
+          const seatsToRemove = currentQuantity - stripeQuantity;
+          const currentSeats = orgSub.seatSubscriptions.filter(seat => 
+            seat.seatType === seatType && 
+            seat.stripeSubscriptionId.startsWith(subscriptionId)
+          );
+          
+          // Sort to remove unassigned seats first
+          const sortedSeats = currentSeats.sort((a, b) => {
+            if (!a.userId && b.userId) return -1;
+            if (a.userId && !b.userId) return 1;
+            return 0;
+          });
+
+          const seatsToCancel = sortedSeats.slice(0, seatsToRemove);
+          
+          for (const seat of seatsToCancel) {
+            await prisma.$transaction(async (tx) => {
+              if (seat.userId) {
+                await tx.user.update({
+                  where: { id: seat.userId },
+                  data: {
+                    subscriptionType: 'FREE',
+                    seatType: null,
+                    organizationId: null
+                  }
+                });
+              }
+
+              await tx.seatSubscription.update({
+                where: { id: seat.id },
+                data: {
+                  status: 'CANCELED',
+                  canceledAt: new Date(),
+                  userId: null
+                }
+              });
+            });
+          }
+        }
+      }
+    }
+
+    return {
+      success: true,
+      message: 'Subscription synced successfully',
+      currentCounts: await getOrganizationSeatCounts(orgSub.id)
+    };
+
+  } catch (error) {
+    console.error('Error syncing subscription:', error);
+    throw error;
+  }
 }
 
 export default stripe;

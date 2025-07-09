@@ -11,7 +11,10 @@ import {
   unassignSeat,
   getOrganizationSeats,
   stripeWebhook,
-  createMultipleSeatCheckout
+  createMultipleSeatCheckout,
+  getExpiringSubscriptions,
+  getOrganizationSeatDetails,
+  syncSubscriptionWithStripeManually
 } from '../controllers/billingController';
 import { authenticate } from '../middlewares/Auth';
 
@@ -31,7 +34,11 @@ router.post('/subscription/cancel', cancelUserSubscription);
 router.post('/subscription/reactivate', reactivateUserSubscription);
 
 router.get('/organization/seats', getOrganizationSeats);
+router.get('/organization/:organizationSubscriptionId/seats', getOrganizationSeatDetails);
 router.post('/seats/assign', assignSeatToUser);
 router.post('/seats/unassign', unassignSeat);
+
+router.get('/subscriptions/expiring', getExpiringSubscriptions);
+router.post('/subscription/sync', syncSubscriptionWithStripeManually);
 
 export default router;

@@ -45,6 +45,7 @@ interface CreateMultipleSeatCheckoutRequest {
   seats: Array<{ type: 'ADVANCED' | 'LIMITED'; quantity: number }>;
   successUrl: string;
   cancelUrl: string;
+  promoCode?: string;
 }
 
 interface CustomerPortalRequest {
@@ -356,7 +357,7 @@ const createSeatCheckout = catchAsync(async (req: Request<{}, {}, CreateSeatChec
 });
 
 const createMultipleSeatCheckout = catchAsync(async (req: Request<{}, {}, CreateMultipleSeatCheckoutRequest>, res: Response): Promise<void> => {
-  const { organizationSubscriptionId, seats, successUrl, cancelUrl } = req.body;
+  const { organizationSubscriptionId, seats, successUrl, cancelUrl, promoCode } = req.body;
   console.log('body', req.body);
   const userId = req.user!.userId;
 
@@ -381,7 +382,8 @@ const createMultipleSeatCheckout = catchAsync(async (req: Request<{}, {}, Create
     organizationSubscriptionId,
     seats,
     successUrl,
-    cancelUrl
+    cancelUrl,
+    promoCode
   );
 
   responseHandler.success(res, 'Multiple seat checkout session created successfully', { 

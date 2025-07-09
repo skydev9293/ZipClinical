@@ -52,6 +52,7 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
   const [promoCode, setPromoCode] = useState('');
   const [showPromoInput, setShowPromoInput] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showBillingModal, setShowBillingModal] = useState(false);
 
   useEffect(() => {
     loadSubscriptionData();
@@ -154,15 +155,40 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
   };
 
   const handleCustomerPortal = async () => {
+    // Instead of trying to create Stripe portal, open our custom modal
+    setShowBillingModal(true);
+  };
+
+  const handleCancelSubscription = async (subscriptionId: string) => {
     try {
-      const session = await stripeService.createCustomerPortal({
-        returnUrl: window.location.href
+      setPurchasing(true);
+      await stripeService.cancelSubscription({
+        subscriptionId,
+        cancelAtPeriodEnd: true
       });
-      
-      window.location.href = session.url;
+      await loadSubscriptionData(); // Refresh data
+      setShowBillingModal(false);
     } catch (error) {
-      console.error('Error opening customer portal:', error);
-      setError('Failed to open customer portal');
+      console.error('Error canceling subscription:', error);
+      setError('Failed to cancel subscription');
+    } finally {
+      setPurchasing(false);
+    }
+  };
+
+  const handleReactivateSubscription = async (subscriptionId: string) => {
+    try {
+      setPurchasing(true);
+      await stripeService.reactivateSubscription({
+        subscriptionId
+      });
+      await loadSubscriptionData(); // Refresh data
+      setShowBillingModal(false);
+    } catch (error) {
+      console.error('Error reactivating subscription:', error);
+      setError('Failed to reactivate subscription');
+    } finally {
+      setPurchasing(false);
     }
   };
 
@@ -565,6 +591,144 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
             >
               {purchasing ? 'Processing...' : 'Start Organization Plan'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Billing Management Modal */}
+      {showBillingModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-gray-200">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-semibold text-gray-900">Billing Management</h2>
+                <button
+                  onClick={() => setShowBillingModal(false)}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-6">
+              {/* Current Subscription Info */}
+              <div className="bg-gray-50 rounded-lg p-4">
+                <h3 className="text-lg font-medium text-gray-900 mb-2">Current Subscription</h3>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Plan Type:</span>
+                    <span className="font-medium">
+                      {subscriptionDetails?.user.subscriptionType === 'INDIVIDUAL' && 'Individual Plan ($29/month)'}
+                      {subscriptionDetails?.user.subscriptionType === 'ORGANIZATION_OWNER' && 'Organization Owner ($29/month)'}
+                      {subscriptionDetails?.user.subscriptionType === 'ORGANIZATION_MEMBER' && `Organization Member (${subscriptionDetails?.user.seatType})`}
+                    </span>
+                  </div>
+                  {isOrgOwner && currentOrgSubscription && (
+                    <>
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Advanced Seats:</span>
+                        <span className="font-medium">
+                          {currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'ADVANCED').length || 0}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Limited Seats:</span>
+                        <span className="font-medium">
+                          {currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'LIMITED').length || 0}
+                        </span>
+                      </div>
+                      <div className="flex justify-between border-t border-gray-200 pt-2 mt-2">
+                        <span className="text-gray-600">Total Monthly Cost:</span>
+                        <span className="font-bold text-lg">
+                          ${(
+                            29 + // Base org cost
+                            (currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'ADVANCED').length || 0) * 29 +
+                            (currentOrgSubscription.seatSubscriptions?.filter((s: any) => s.seatType === 'LIMITED').length || 0) * 14.99
+                          ).toFixed(2)}
+                        </span>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Quick Actions */}
+              <div className="space-y-4">
+                <h3 className="text-lg font-medium text-gray-900">Quick Actions</h3>
+                
+                {/* Update Payment Method */}
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="font-medium text-gray-900">Update Payment Method</h4>
+                      <p className="text-sm text-gray-600">Change your billing card or payment details</p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setError('Payment method updates will be available once Stripe Customer Portal is configured. For now, please contact support.');
+                      }}
+                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                    >
+                      Update
+                    </button>
+                  </div>
+                </div>
+
+                {/* Download Invoices */}
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="font-medium text-gray-900">Download Invoices</h4>
+                      <p className="text-sm text-gray-600">Get your billing history and receipts</p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setError('Invoice downloads will be available once Stripe Customer Portal is configured. For now, please contact support.');
+                      }}
+                      className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700"
+                    >
+                      Download
+                    </button>
+                  </div>
+                </div>
+
+                {/* Cancel Subscription */}
+                <div className="border border-red-200 rounded-lg p-4 bg-red-50">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="font-medium text-red-900">Cancel Subscription</h4>
+                      <p className="text-sm text-red-600">Cancel your subscription (will remain active until period end)</p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        if (subscriptionDetails?.user.individualSubscription?.stripeSubscriptionId) {
+                          handleCancelSubscription(subscriptionDetails.user.individualSubscription.stripeSubscriptionId);
+                        } else if (currentOrgSubscription?.stripeSubscriptionId) {
+                          handleCancelSubscription(currentOrgSubscription.stripeSubscriptionId);
+                        }
+                      }}
+                      disabled={purchasing}
+                      className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {purchasing ? 'Processing...' : 'Cancel'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Close Modal */}
+              <div className="flex justify-end pt-4 border-t border-gray-200">
+                <button
+                  onClick={() => setShowBillingModal(false)}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

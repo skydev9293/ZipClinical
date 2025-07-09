@@ -423,7 +423,7 @@ const createCustomerPortal = catchAsync(async (req: Request<{}, {}, CustomerPort
 
   const session = await createCustomerPortalSession(user.stripeCustomerId, returnUrl);
 
-  responseHandler.success(res, 'Customer portal session created successfully', { 
+  responseHandler.success(res, 'Customer portal session created successfully', {
     url: session.url 
   });
 });

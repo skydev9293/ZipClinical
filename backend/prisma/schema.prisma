@@ -180,7 +180,7 @@ model SeatSubscription {
   seatType              SeatType
   
   stripeCustomerId      String
-  stripeSubscriptionId  String   @unique
+  stripeSubscriptionId  String   @unique // Keep unique constraint with our new format
   stripePriceId         String
   stripeProductId       String
   

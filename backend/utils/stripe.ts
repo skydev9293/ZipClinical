@@ -413,6 +413,7 @@ export const createMultipleSeatCheckoutSession = async (
         quantity: item.quantity,
       }
     })
+    
     const orgSubscription = await prisma.organizationSubscription.findUnique({
       where: { id: organizationSubscriptionId },
       include: { owner: true, organization: true }
@@ -445,6 +446,7 @@ export const createMultipleSeatCheckoutSession = async (
       allow_promotion_codes: true,
     };
 
+    // Apply promo code if provided
     if (promoCode && PROMO_CODES[promoCode]) {
       sessionParams.discounts = [
         {
@@ -471,6 +473,7 @@ export const processMultipleSeatCheckout = async (session: Stripe.Checkout.Sessi
       expand: ['items.data.price']
     });
     console.log('stripeSubscription ---------->', stripeSubscription);
+    
     const orgSubscription = await prisma.organizationSubscription.findUnique({
       where: { id: organizationSubscriptionId },
       include: { owner: true, organization: true }
@@ -480,6 +483,7 @@ export const processMultipleSeatCheckout = async (session: Stripe.Checkout.Sessi
       throw new Error('Organization subscription not found');
     }
 
+    // Process each subscription item
     for (const item of stripeSubscription.items.data) {
       const priceId = item.price.id;
       const quantity = item.quantity || 1;
@@ -500,7 +504,7 @@ export const processMultipleSeatCheckout = async (session: Stripe.Checkout.Sessi
             organizationSubscriptionId: organizationSubscriptionId as string,
             seatType,
             stripeCustomerId: stripeSubscription.customer as string,
-            stripeSubscriptionId: stripeSubscription.id,
+            stripeSubscriptionId: `${stripeSubscription.id}_${item.id}_${i}`,
             stripePriceId: priceId,
             stripeProductId: item.price.product as string,
             status: stripeSubscription.status.toUpperCase() as any,
@@ -512,11 +516,15 @@ export const processMultipleSeatCheckout = async (session: Stripe.Checkout.Sessi
             metadata: {
               checkoutSessionId: session.id,
               subscriptionItemId: item.id,
+              seatIndex: i,
+              originalStripeSubscriptionId: stripeSubscription.id, // Keep original for reference
             },
           },
         });
       }
     }
+
+    console.log(`Successfully processed ${stripeSubscription.items.data.length} subscription items`);
 
   } catch (error) {
     console.error('Error processing multiple seat checkout:', error);
@@ -529,24 +537,40 @@ async function processSeatSubscription(
   seatType: 'ADVANCED' | 'LIMITED',
   subscriptionData: SubscriptionData
 ): Promise<void> {
-  await prisma.seatSubscription.create({
-    data: {
-      organizationSubscriptionId,
-      seatType,
-      stripeCustomerId: subscriptionData.customerId,
-      stripeSubscriptionId: subscriptionData.subscriptionId,
-      stripePriceId: subscriptionData.priceId,
-      stripeProductId: subscriptionData.productId,
-      status: subscriptionData.status.toUpperCase() as any,
-      currentPeriodStart: subscriptionData.currentPeriodStart,
-      currentPeriodEnd: subscriptionData.currentPeriodEnd,
-      cancelAtPeriodEnd: subscriptionData.cancelAtPeriodEnd,
-      canceledAt: subscriptionData.canceledAt,
-      trialStart: subscriptionData.trialStart,
-      trialEnd: subscriptionData.trialEnd,
-      metadata: subscriptionData.metadata,
-    },
+  // For single seat subscriptions, we still need to handle the quantity
+  const stripeSubscription = await stripe.subscriptions.retrieve(subscriptionData.subscriptionId, {
+    expand: ['items.data.price']
   });
+  
+  const subscriptionItem = stripeSubscription.items.data[0];
+  const quantity = subscriptionItem.quantity || 1;
+  
+  // Create individual seat records for each quantity
+  for (let i = 0; i < quantity; i++) {
+    await prisma.seatSubscription.create({
+      data: {
+        organizationSubscriptionId,
+        seatType,
+        stripeCustomerId: subscriptionData.customerId,
+        stripeSubscriptionId: `${subscriptionData.subscriptionId}_${subscriptionItem.id}_${i}`, // Make unique per seat
+        stripePriceId: subscriptionData.priceId,
+        stripeProductId: subscriptionData.productId,
+        status: subscriptionData.status.toUpperCase() as any,
+        currentPeriodStart: subscriptionData.currentPeriodStart,
+        currentPeriodEnd: subscriptionData.currentPeriodEnd,
+        cancelAtPeriodEnd: subscriptionData.cancelAtPeriodEnd,
+        canceledAt: subscriptionData.canceledAt,
+        trialStart: subscriptionData.trialStart,
+        trialEnd: subscriptionData.trialEnd,
+        metadata: {
+          ...subscriptionData.metadata,
+          seatIndex: i,
+          subscriptionItemId: subscriptionItem.id,
+          originalStripeSubscriptionId: subscriptionData.subscriptionId, // Keep original for reference
+        },
+      },
+    });
+  }
 }
 
 export async function cancelSubscription(subscriptionId: string, cancelAtPeriodEnd: boolean = true): Promise<void> {
@@ -610,14 +634,29 @@ async function updateSubscriptionStatus(
     return;
   }
 
-  await prisma.seatSubscription.updateMany({
-    where: { stripeSubscriptionId: subscriptionId },
-    data: {
-      status: updates.status?.toUpperCase() as any,
-      cancelAtPeriodEnd: updates.cancelAtPeriodEnd,
-      canceledAt: updates.canceledAt,
+  // For seat subscriptions, find by stripeSubscriptionId that starts with the original subscription ID
+  const seatSubscriptions = await prisma.seatSubscription.findMany({
+    where: {
+      stripeSubscriptionId: {
+        startsWith: subscriptionId,
+      },
     },
   });
+
+  if (seatSubscriptions.length > 0) {
+    await prisma.seatSubscription.updateMany({
+      where: {
+        stripeSubscriptionId: {
+          startsWith: subscriptionId,
+        },
+      },
+      data: {
+        status: updates.status?.toUpperCase() as any,
+        cancelAtPeriodEnd: updates.cancelAtPeriodEnd,
+        canceledAt: updates.canceledAt,
+      },
+    });
+  }
 }
 
 export async function createCustomerPortalSession(

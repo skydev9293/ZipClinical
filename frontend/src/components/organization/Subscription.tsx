@@ -8,7 +8,7 @@ import {
   Minus, 
   Check, 
   Crown, 
-  Building2, 
+  Building2,
   User,
   AlertCircle,
   ExternalLink,

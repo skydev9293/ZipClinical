@@ -14,7 +14,12 @@ import {
   createMultipleSeatCheckout,
   getExpiringSubscriptions,
   getOrganizationSeatDetails,
-  syncSubscriptionWithStripeManually
+  syncSubscriptionWithStripeManually,
+  getPaymentMethods,
+  getBillingSubscriptions,
+  setDefaultPaymentMethod,
+  deletePaymentMethod,
+  createSetupIntent
 } from '../controllers/billingController';
 import { authenticate } from '../middlewares/Auth';
 
@@ -40,5 +45,12 @@ router.post('/seats/unassign', unassignSeat);
 
 router.get('/subscriptions/expiring', getExpiringSubscriptions);
 router.post('/subscription/sync', syncSubscriptionWithStripeManually);
+
+// Billing management routes
+router.get('/payment-methods', getPaymentMethods);
+router.get('/subscriptions', getBillingSubscriptions);
+router.post('/payment-methods/default', setDefaultPaymentMethod);
+router.delete('/payment-methods/:paymentMethodId', deletePaymentMethod);
+router.post('/setup-intent', createSetupIntent);
 
 export default router;

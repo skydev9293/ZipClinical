@@ -446,7 +446,6 @@ export const createMultipleSeatCheckoutSession = async (
       allow_promotion_codes: true,
     };
 
-    // Apply promo code if provided
     if (promoCode && PROMO_CODES[promoCode]) {
       sessionParams.discounts = [
         {
@@ -472,7 +471,6 @@ export const processMultipleSeatCheckout = async (session: Stripe.Checkout.Sessi
     const stripeSubscription = await stripe.subscriptions.retrieve(session.subscription as string, {
       expand: ['items.data.price']
     });
-    console.log('stripeSubscription ---------->', stripeSubscription);
     
     const orgSubscription = await prisma.organizationSubscription.findUnique({
       where: { id: organizationSubscriptionId },
@@ -496,15 +494,49 @@ export const processMultipleSeatCheckout = async (session: Stripe.Checkout.Sessi
         console.warn(`Unknown price ID: ${priceId}, skipping`);
         continue;
       }
-
-      for (let i = 0; i < quantity; i++) {
+      
+      const existingSeatSubscription = await prisma.seatSubscription.findFirst({
+        where: {
+          organizationSubscriptionId: organizationSubscriptionId as string,
+          seatType,
+        }
+      });
+      
+      if(existingSeatSubscription) {
+        await prisma.seatSubscription.update({
+          where: { id: existingSeatSubscription.id },
+          data: {
+            quantity: existingSeatSubscription.quantity + quantity,
+            stripeSubscriptionId: stripeSubscription.id,
+            stripePriceId: priceId,
+            stripeProductId: item.price.product as string,
+            status: stripeSubscription.status.toUpperCase() as any,
+            currentPeriodStart: new Date(item.current_period_start * 1000),
+            currentPeriodEnd: new Date(item.current_period_end * 1000),
+            cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end,
+            trialStart: stripeSubscription.trial_start ? new Date(stripeSubscription.trial_start * 1000) : null,
+            trialEnd: stripeSubscription.trial_end ? new Date(stripeSubscription.trial_end * 1000) : null,
+            metadata: {
+              ...(existingSeatSubscription.metadata as object || {}),
+              lastCheckoutSessionId: session.id,
+              subscriptionItemId: item.id,
+              originalStripeSubscriptionId: stripeSubscription.id,
+              updatedAt: new Date().toISOString(),
+            },
+          }
+        });
+        
+        console.log(`Updated existing ${seatType} seat subscription. New quantity: ${existingSeatSubscription.quantity + quantity}`);
+      } else {
+        // Create new subscription if none exists
         await prisma.seatSubscription.create({
           data: {
             organizationSubscriptionId: organizationSubscriptionId as string,
             seatType,
             stripeCustomerId: stripeSubscription.customer as string,
-            stripeSubscriptionId: `${stripeSubscription.id}_${item.id}_${i}`,
+            stripeSubscriptionId: stripeSubscription.id,
             stripePriceId: priceId,
+            quantity,
             stripeProductId: item.price.product as string,
             status: stripeSubscription.status.toUpperCase() as any,
             currentPeriodStart: new Date(item.current_period_start * 1000),
@@ -515,11 +547,13 @@ export const processMultipleSeatCheckout = async (session: Stripe.Checkout.Sessi
             metadata: {
               checkoutSessionId: session.id,
               subscriptionItemId: item.id,
-              seatIndex: i,
-              originalStripeSubscriptionId: stripeSubscription.id, // Keep original for reference
+              originalStripeSubscriptionId: stripeSubscription.id,
+              createdAt: new Date().toISOString(),
             },
           },
         });
+        
+        console.log(`Created new ${seatType} seat subscription with quantity: ${quantity}`);
       }
     }
 
@@ -536,7 +570,6 @@ async function processSeatSubscription(
   seatType: 'ADVANCED' | 'LIMITED',
   subscriptionData: SubscriptionData
 ): Promise<void> {
-  // For single seat subscriptions, we still need to handle the quantity
   const stripeSubscription = await stripe.subscriptions.retrieve(subscriptionData.subscriptionId, {
     expand: ['items.data.price']
   });

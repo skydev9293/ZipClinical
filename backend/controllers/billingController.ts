@@ -361,12 +361,16 @@ const createSeatCheckout = catchAsync(async (req: Request<{}, {}, CreateSeatChec
 
 const createMultipleSeatCheckout = catchAsync(async (req: Request<{}, {}, CreateMultipleSeatCheckoutRequest>, res: Response): Promise<void> => {
   const { organizationSubscriptionId, seats, successUrl, cancelUrl, promoCode } = req.body;
-  console.log('body', req.body);
   const userId = req.user!.userId;
 
   const orgSubscription = await prisma.organizationSubscription.findUnique({
     where: { id: organizationSubscriptionId },
-    include: { owner: true }
+    include: { 
+      owner: true,
+      seatSubscriptions: {
+        where: { status: 'ACTIVE' }
+      }
+    }
   });
 
   if (!orgSubscription) {
@@ -381,18 +385,78 @@ const createMultipleSeatCheckout = catchAsync(async (req: Request<{}, {}, Create
     return responseHandler.badRequest(res, 'Organization subscription is not active');
   }
 
-  const session = await createMultipleSeatCheckoutSession(
-    organizationSubscriptionId,
-    seats,
-    successUrl,
-    cancelUrl,
-    promoCode
-  );
+  const existingSeats = orgSubscription.seatSubscriptions;
+  const seatsToUpdate: Array<{ seatType: 'ADVANCED' | 'LIMITED'; newQuantity: number; existingSubscription: any }> = [];
+  const seatsToCreate: Array<{ type: 'ADVANCED' | 'LIMITED'; quantity: number }> = [];
 
-  responseHandler.success(res, 'Multiple seat checkout session created successfully', { 
-    sessionId: session.id,
-    url: session.url 
-  });
+  for (const seat of seats) {
+    const existingSeat = existingSeats.find(s => s.seatType === seat.type);
+    
+    if (existingSeat) {
+      seatsToUpdate.push({
+        seatType: seat.type,
+        newQuantity: existingSeat.quantity + seat.quantity,
+        existingSubscription: existingSeat
+      });
+    } else {
+      seatsToCreate.push(seat);
+    }
+  }
+
+  try {
+    for (const seatUpdate of seatsToUpdate) {
+      await stripe.subscriptions.update(seatUpdate.existingSubscription.stripeSubscriptionId, {
+        items: [{
+          id: seatUpdate.existingSubscription.metadata?.subscriptionItemId,
+          quantity: seatUpdate.newQuantity
+        }]
+      });
+
+      await prisma.seatSubscription.update({
+        where: { id: seatUpdate.existingSubscription.id },
+        data: {
+          quantity: seatUpdate.newQuantity,
+          metadata: {
+            ...seatUpdate.existingSubscription.metadata,
+            updatedAt: new Date().toISOString(),
+            lastUpdateReason: 'quantity_increase'
+          }
+        }
+      });
+
+      console.log(`Updated existing ${seatUpdate.seatType} seat subscription to quantity: ${seatUpdate.newQuantity}`);
+    }
+
+    if (seatsToCreate.length > 0) {
+      const session = await createMultipleSeatCheckoutSession(
+        organizationSubscriptionId,
+        seatsToCreate,
+        successUrl,
+        cancelUrl,
+        promoCode
+      );
+
+      responseHandler.success(res, 'Seat subscriptions updated and new checkout session created', { 
+        updated: seatsToUpdate.map(s => ({ 
+          seatType: s.seatType, 
+          newQuantity: s.newQuantity 
+        })),
+        sessionId: session.id,
+        url: session.url 
+      });
+    } else {
+      responseHandler.success(res, 'All seat subscriptions updated successfully', { 
+        updated: seatsToUpdate.map(s => ({ 
+          seatType: s.seatType, 
+          newQuantity: s.newQuantity 
+        }))
+      });
+    }
+
+  } catch (error) {
+    console.error('Error updating seat subscriptions:', error);
+    responseHandler.internalError(res, 'Failed to update seat subscriptions');
+  }
 });
 
 const getSubscriptionDetails = catchAsync(async (req: Request, res: Response): Promise<void> => {
@@ -1086,6 +1150,155 @@ const syncSubscriptionWithStripeManually = catchAsync(async (req: Request, res: 
   }
 });
 
+const getPaymentMethods = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const userId = req.user!.userId;
+  
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { stripeCustomerId: true }
+  });
+
+  if (!user?.stripeCustomerId) {
+    return responseHandler.success(res, 'No payment methods found', []);
+  }
+
+  const paymentMethods = await stripe.paymentMethods.list({
+    customer: user.stripeCustomerId,
+    type: 'card'
+  });
+
+  // Get the default payment method
+  const customer = await stripe.customers.retrieve(user.stripeCustomerId);
+  const defaultPaymentMethodId = (customer as any).invoice_settings?.default_payment_method;
+
+  const formattedPaymentMethods = paymentMethods.data.map(pm => ({
+    id: pm.id,
+    type: pm.type,
+    card: pm.card,
+    isDefault: pm.id === defaultPaymentMethodId
+  }));
+
+  responseHandler.success(res, 'Payment methods retrieved successfully', formattedPaymentMethods);
+});
+
+const getBillingSubscriptions = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const userId = req.user!.userId;
+  
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      individualSubscription: true,
+      organizationOwnership: true,
+      seatSubscriptions: true
+    }
+  });
+
+  if (!user) {
+    return responseHandler.notFound(res, 'User not found');
+  }
+
+  const subscriptions: any[] = [];
+
+  // Add individual subscription
+  if (user.individualSubscription) {
+    subscriptions.push({
+      id: user.individualSubscription.stripeSubscriptionId,
+      type: 'individual',
+      status: user.individualSubscription.status.toLowerCase(),
+      priceId: user.individualSubscription.stripePriceId,
+      amount: 2900, // $29.00 in cents
+      currency: 'usd',
+      interval: 'month',
+      currentPeriodEnd: user.individualSubscription.currentPeriodEnd,
+      cancelAtPeriodEnd: user.individualSubscription.cancelAtPeriodEnd
+    });
+  }
+
+  // Add organization subscriptions
+  for (const orgSub of user.organizationOwnership) {
+    subscriptions.push({
+      id: orgSub.stripeSubscriptionId,
+      type: 'organization',
+      status: orgSub.status.toLowerCase(),
+      priceId: orgSub.stripePriceId,
+      amount: 2900, // $29.00 in cents
+      currency: 'usd',
+      interval: 'month',
+      currentPeriodEnd: orgSub.currentPeriodEnd,
+      cancelAtPeriodEnd: orgSub.cancelAtPeriodEnd
+    });
+  }
+
+  // Add seat subscriptions
+  for (const seatSub of user.seatSubscriptions) {
+    subscriptions.push({
+      id: seatSub.stripeSubscriptionId,
+      type: 'seat',
+      status: seatSub.status.toLowerCase(),
+      priceId: seatSub.stripePriceId,
+      amount: seatSub.seatType === 'ADVANCED' ? 2900 : 1499, // $29.00 or $14.99 in cents
+      currency: 'usd',
+      interval: 'month',
+      currentPeriodEnd: seatSub.currentPeriodEnd,
+      cancelAtPeriodEnd: seatSub.cancelAtPeriodEnd,
+      seatType: seatSub.seatType,
+      quantity: seatSub.quantity
+    });
+  }
+
+  responseHandler.success(res, 'Subscriptions retrieved successfully', subscriptions);
+});
+
+const setDefaultPaymentMethod = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const userId = req.user!.userId;
+  const { paymentMethodId } = req.body;
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { stripeCustomerId: true }
+  });
+
+  if (!user?.stripeCustomerId) {
+    return responseHandler.badRequest(res, 'No Stripe customer found');
+  }
+
+  await stripe.customers.update(user.stripeCustomerId, {
+    invoice_settings: {
+      default_payment_method: paymentMethodId
+    }
+  });
+
+  responseHandler.success(res, 'Default payment method updated successfully');
+});
+
+const deletePaymentMethod = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { paymentMethodId } = req.params;
+
+  await stripe.paymentMethods.detach(paymentMethodId);
+
+  responseHandler.success(res, 'Payment method deleted successfully');
+});
+
+const createSetupIntent = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const userId = req.user!.userId;
+  
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { stripeCustomerId: true }
+  });
+
+  if (!user?.stripeCustomerId) {
+    return responseHandler.badRequest(res, 'No Stripe customer found');
+  }
+
+  const setupIntent = await stripe.setupIntents.create({
+    customer: user.stripeCustomerId,
+    payment_method_types: ['card']
+  });
+
+  responseHandler.success(res, 'Setup intent created successfully', { setupIntent });
+});
+
 export {
   createIndividualCheckout,
   createOrganizationCheckout,
@@ -1101,5 +1314,10 @@ export {
   stripeWebhook,
   getExpiringSubscriptions,
   getOrganizationSeatDetails,
-  syncSubscriptionWithStripeManually
+  syncSubscriptionWithStripeManually,
+  getPaymentMethods,
+  getBillingSubscriptions,
+  setDefaultPaymentMethod,
+  deletePaymentMethod,
+  createSetupIntent
 };

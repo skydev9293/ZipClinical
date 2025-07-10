@@ -177,7 +177,9 @@ model SeatSubscription {
   user                  User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   
   seatType              SeatType
-  
+  quantity              Int     @default(0)
+
+
   stripeCustomerId      String
   stripeSubscriptionId  String   @unique // Keep unique constraint with our new format
   stripePriceId         String

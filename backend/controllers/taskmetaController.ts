@@ -117,7 +117,6 @@ export const toggleTaskStatusStatus = async (req: Request, res: Response) => {
   }
 };
 
-// Task Type Controllers
 export const getTaskTypes = async (req: Request, res: Response) => {
   try {
     const types = await prisma.taskType.findMany({

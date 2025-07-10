@@ -26,7 +26,6 @@ interface UpdateOrganizationRequest extends CreateOrganizationRequest {
 
 const getOrganizationProfile = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { organizationId } = req.user as AuthenticatedUser;
-  console.log('organizationId------------>', organizationId);
   const organization = await prisma.organization.findUnique({
     where: { id: organizationId },
     select: {

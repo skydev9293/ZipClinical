@@ -19,6 +19,7 @@ import {
   Star,
 } from 'lucide-react';
 import { stripeService } from '../../lib/api/services/stripe.service';
+import BillingManagement from './BillingManagement';
 
 interface SubscriptionProps {
   onBack?: () => void;
@@ -50,6 +51,7 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
   const [promoCode, setPromoCode] = useState('');
   const [showPromoInput, setShowPromoInput] = useState<'advanced' | 'limited' | 'individual' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showBillingManagement, setShowBillingManagement] = useState(false);
 
   useEffect(() => {
     loadSubscriptionData();
@@ -117,17 +119,8 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
     }
   };
 
-  const handleCustomerPortal = async () => {
-    try {
-      const session = await stripeService.createCustomerPortal({
-        returnUrl: window.location.href
-      });
-      
-      window.location.href = session.url;
-    } catch (error) {
-      console.error('Error opening customer portal:', error);
-      setError('Failed to open customer portal');
-    }
+  const handleCustomerPortal = () => {
+    setShowBillingManagement(true);
   };
 
   if (loading) {
@@ -158,8 +151,12 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
   const limitedPricing = calculatePrice(limitedQuantity, 14.99, showPromoInput === 'limited');
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
-      <div className="max-w-5xl mx-auto px-4 py-6">
+    <>
+      {showBillingManagement && (
+        <BillingManagement onClose={() => setShowBillingManagement(false)} />
+      )}
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
+        <div className="max-w-5xl mx-auto px-4 py-6">
         {/* Header */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">
@@ -553,6 +550,7 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
         )}
       </div>
     </div>
+    </>
   );
 };
 

@@ -173,12 +173,13 @@ model SeatSubscription {
   organizationSubscriptionId String @db.ObjectId
   organizationSubscription   OrganizationSubscription @relation(fields: [organizationSubscriptionId], references: [id], onDelete: Cascade)
   
-  // User assigned to this seat (optional - can be purchased before assignment)
   userId                String?  @db.ObjectId
   user                  User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   
   seatType              SeatType
-  
+  quantity              Int     @default(0)
+
+
   stripeCustomerId      String
   stripeSubscriptionId  String   @unique // Keep unique constraint with our new format
   stripePriceId         String

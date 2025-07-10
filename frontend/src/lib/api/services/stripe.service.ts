@@ -401,6 +401,30 @@ async createMultipleSeatCheckout(data: CreateMultipleSeatCheckoutData): Promise<
       total: advanced + limited
     }
   }
+
+  // Billing Management Methods
+  async getPaymentMethods(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/billing/payment-methods')
+    return response.data!
+  }
+
+  async getBillingSubscriptions(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/billing/subscriptions')
+    return response.data!
+  }
+
+  async setDefaultPaymentMethod(paymentMethodId: string): Promise<void> {
+    await apiClient.post('/billing/payment-methods/default', { paymentMethodId })
+  }
+
+  async deletePaymentMethod(paymentMethodId: string): Promise<void> {
+    await apiClient.delete(`/billing/payment-methods/${paymentMethodId}`)
+  }
+
+  async createSetupIntent(): Promise<{ setupIntent: any }> {
+    const response = await apiClient.post<{ setupIntent: any }>('/billing/setup-intent')
+    return response.data!
+  }
 }
 
 export const stripeService = new StripeService()

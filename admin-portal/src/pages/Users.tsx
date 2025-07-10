@@ -262,6 +262,37 @@ const Users: React.FC = () => {
     setLoadingPaymentHistory(true);
     setPaymentHistoryError(null);
     setPaymentHistory([]);
+    
+    try {
+      const token = localStorage.getItem('accessToken');
+      const response = await fetch(`https://api.zipclinical.com/api/v1/users/${userId}/payment-history`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const result = await response.json();
+      
+      // Handle the nested response structure properly
+      const paymentData = result?.data?.paymentHistory || result?.paymentHistory || [];
+      
+      console.log('Payment history response:', result);
+      console.log('Extracted payment data:', paymentData);
+      
+      setPaymentHistory(paymentData);
+    } catch (error: any) {
+      console.error('Error fetching payment history:', error);
+      setPaymentHistoryError(error.message || 'Failed to fetch payment history');
+      setPaymentHistory([]);
+    } finally {
+      setLoadingPaymentHistory(false);
+    }
   };
 
   const handleToggleStatus = async (userId: string) => {
@@ -299,10 +330,12 @@ const Users: React.FC = () => {
   };
 
   const formatCurrency = (amount: number, currency: string = 'USD') => {
+    // Stripe amounts are in cents, so divide by 100 for display
+    const actualAmount = amount;
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: currency.toUpperCase(),
-    }).format(amount);
+    }).format(actualAmount);
   };
 
   const formatDate = (dateString: string) => {
@@ -330,6 +363,16 @@ const Users: React.FC = () => {
       return 'Invalid Date';
     }
   };
+
+  // Debug effect to monitor payment history state changes
+  useEffect(() => {
+    console.log('Payment history state updated:', {
+      loading: loadingPaymentHistory,
+      error: paymentHistoryError,
+      count: paymentHistory.length,
+      data: paymentHistory
+    });
+  }, [loadingPaymentHistory, paymentHistoryError, paymentHistory]);
 
   return (
     <div className="p-6">
@@ -903,6 +946,113 @@ const Users: React.FC = () => {
                     </div>
                   )}
                 </div>
+              </div>
+
+              {/* Payment History */}
+              <div className="mt-6">
+                <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-3">
+                  Payment Transaction History
+                </h4>
+                
+                {/* Debug info - you can remove this in production */}
+                <div className="mb-2 text-xs text-gray-400">
+                  Debug: {paymentHistory.length} transactions loaded, Loading: {loadingPaymentHistory.toString()}, Error: {paymentHistoryError || 'none'}
+                </div>
+                
+                {loadingPaymentHistory ? (
+                  <div className="flex justify-center items-center py-8">
+                    <div className="text-gray-500">Loading payment history...</div>
+                  </div>
+                ) : paymentHistoryError ? (
+                  <div className="text-center py-8">
+                    <div className="text-red-500 mb-2">Error loading payment history</div>
+                    <div className="text-sm text-gray-500">{paymentHistoryError}</div>
+                    <button 
+                      onClick={() => fetchUserPaymentHistory(selectedUser.id)}
+                      className="mt-2 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : paymentHistory.length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200">
+                      <thead className="bg-gray-50">
+                        <tr>
+                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Date
+                          </th>
+                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Amount
+                          </th>
+                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Status
+                          </th>
+                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Description
+                          </th>
+                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Type
+                          </th>
+                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Invoice
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {paymentHistory.map((transaction) => (
+                          <tr key={transaction.id} className="hover:bg-gray-50">
+                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
+                              {transaction.paidAt ? formatDate(transaction.paidAt) : formatDate(transaction.createdAt)}
+                            </td>
+                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900 font-medium">
+                              {formatCurrency(transaction.amount, transaction.currency)}
+                            </td>
+                            <td className="px-4 py-2 whitespace-nowrap">
+                              <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                                transaction.status === 'paid'
+                                  ? 'bg-green-100 text-green-800'
+                                  : transaction.status === 'pending'
+                                  ? 'bg-yellow-100 text-yellow-800'
+                                  : transaction.status === 'failed'
+                                  ? 'bg-red-100 text-red-800'
+                                  : 'bg-gray-100 text-gray-800'
+                              }`}>
+                                {transaction.status.charAt(0).toUpperCase() + transaction.status.slice(1)}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
+                              {transaction.description}
+                            </td>
+                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
+                              <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
+                                {transaction.subscriptionType}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
+                              {transaction.invoiceUrl ? (
+                                <a 
+                                  href={transaction.invoiceUrl} 
+                                  target="_blank" 
+                                  rel="noopener noreferrer"
+                                  className="text-blue-600 hover:text-blue-800 underline"
+                                >
+                                  {transaction.invoiceNumber || 'View Invoice'}
+                                </a>
+                              ) : (
+                                <span className="text-gray-500">-</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="text-center py-8 text-gray-500">
+                    No payment transactions found for this user.
+                  </div>
+                )}
               </div>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getProfile, updateProfile, changePassword, transferToOrganization, deleteAccount, getUsers, getOneUser, updateUser, deleteUser } from '../controllers/userController';
+import { getProfile, updateProfile, changePassword, transferToOrganization, deleteAccount, getUsers, getOneUser, updateUser, deleteUser, getUserPaymentHistory } from '../controllers/userController';
 import { authenticate } from '../middlewares/Auth';
 
 const router = Router();
@@ -8,6 +8,7 @@ router.use(authenticate);
 
 router.get('/', getUsers); 
 router.get('/:id', getOneUser); 
+router.get('/:userId/payment-history', getUserPaymentHistory);
 router.put('/', updateUser);
 router.delete('/:id', deleteUser);
 

@@ -4,6 +4,7 @@ import { PrismaClient } from '@prisma/client';
 import { responseHandler } from '../utils/response';
 import { catchAsync } from '../middlewares/errorHandler';
 import { MESSAGES, BCRYPT_SALT_ROUNDS } from '../constants';
+import stripe from '../utils/stripe';
 
 const prisma = new PrismaClient();
 
@@ -88,11 +89,44 @@ const getUsers = catchAsync(async (req: Request, res: Response): Promise<void> =
   const users = await prisma.user.findMany({
     where: { isActive: true, isAdmin: false },
     include: {
-      organization: true
+      organization: true,
+      role: true,
+      individualSubscription: true,
+      organizationOwnership: {
+        include: {
+          organization: true
+        }
+      }
     },
     orderBy: { createdAt: 'desc' }
   });
-  responseHandler.success(res, 'Users retrieved successfully', { users });
+
+  const usersWithSeatSubscriptions = await Promise.all(
+    users.map(async (user) => {
+      const seatSubscriptions = user.stripeCustomerId 
+        ? await prisma.seatSubscription.findMany({
+            where: {
+              stripeCustomerId: user.stripeCustomerId,
+              status: 'ACTIVE'
+            },
+            include: {
+              organizationSubscription: {
+                include: {
+                  organization: true
+                }
+              }
+            }
+          })
+        : [];
+      
+      return {
+        ...user,
+        seatSubscriptions
+      };
+    })
+  );
+
+  responseHandler.success(res, 'Users retrieved successfully', { users: usersWithSeatSubscriptions });
 });
 
 
@@ -296,6 +330,120 @@ const deleteAccount = catchAsync(async (req: Request, res: Response): Promise<vo
   responseHandler.success(res, 'Account deleted successfully');
 });
 
+const getUserPaymentHistory = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { userId } = req.params;
+  
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      individualSubscription: true,
+      organizationOwnership: true,
+      seatSubscriptions: true
+    }
+  });
+
+  if (!user) {
+    return responseHandler.notFound(res, 'User not found');
+  }
+
+  const paymentHistory: any[] = [];
+
+  try {
+    // Get individual subscription payments
+    if (user.individualSubscription) {
+      const invoices = await stripe.invoices.list({
+        customer: user.individualSubscription.stripeCustomerId,
+        limit: 100
+      });
+
+      for (const invoice of invoices.data) {
+        paymentHistory.push({
+          id: invoice.id,
+          amount: invoice.amount_paid / 100, // Convert from cents to dollars
+          currency: invoice.currency.toUpperCase(),
+          status: invoice.status,
+          description: invoice.description || 'Individual Subscription',
+          subscriptionType: 'Individual',
+          billingReason: invoice.billing_reason,
+          invoiceNumber: invoice.number,
+          invoiceUrl: invoice.hosted_invoice_url,
+          paymentMethodType: 'card', // Default to card as Stripe invoices don't expose payment method types directly
+          paidAt: invoice.status_transitions?.paid_at ? new Date(invoice.status_transitions.paid_at * 1000) : null,
+          dueDate: invoice.due_date ? new Date(invoice.due_date * 1000) : null,
+          createdAt: new Date(invoice.created * 1000),
+          metadata: invoice.metadata
+        });
+      }
+    }
+
+    // Get organization subscription payments
+    if (user.organizationOwnership && user.organizationOwnership.length > 0) {
+      for (const orgSub of user.organizationOwnership) {
+        const invoices = await stripe.invoices.list({
+          customer: orgSub.stripeCustomerId,
+          limit: 100
+        });
+
+        for (const invoice of invoices.data) {
+          paymentHistory.push({
+            id: invoice.id,
+            amount: invoice.amount_paid / 100,
+            currency: invoice.currency.toUpperCase(),
+            status: invoice.status,
+                      description: invoice.description || 'Organization Subscription',
+          subscriptionType: 'Organization',
+          billingReason: invoice.billing_reason,
+          invoiceNumber: invoice.number,
+          invoiceUrl: invoice.hosted_invoice_url,
+          paymentMethodType: 'card', // Default to card as Stripe invoices don't expose payment method types directly
+          paidAt: invoice.status_transitions?.paid_at ? new Date(invoice.status_transitions.paid_at * 1000) : null,
+            dueDate: invoice.due_date ? new Date(invoice.due_date * 1000) : null,
+            createdAt: new Date(invoice.created * 1000),
+            metadata: invoice.metadata
+          });
+        }
+      }
+    }
+
+    // Get seat subscription payments
+    if (user.seatSubscriptions && user.seatSubscriptions.length > 0) {
+      for (const seatSub of user.seatSubscriptions) {
+        const invoices = await stripe.invoices.list({
+          customer: seatSub.stripeCustomerId,
+          limit: 100
+        });
+
+        for (const invoice of invoices.data) {
+          paymentHistory.push({
+            id: invoice.id,
+            amount: invoice.amount_paid / 100,
+            currency: invoice.currency.toUpperCase(),
+            status: invoice.status,
+                      description: invoice.description || `Seat Subscription (${seatSub.seatType})`,
+          subscriptionType: 'Seat',
+          billingReason: invoice.billing_reason,
+          invoiceNumber: invoice.number,
+          invoiceUrl: invoice.hosted_invoice_url,
+          paymentMethodType: 'card', // Default to card as Stripe invoices don't expose payment method types directly
+          paidAt: invoice.status_transitions?.paid_at ? new Date(invoice.status_transitions.paid_at * 1000) : null,
+            dueDate: invoice.due_date ? new Date(invoice.due_date * 1000) : null,
+            createdAt: new Date(invoice.created * 1000),
+            metadata: invoice.metadata
+          });
+        }
+      }
+    }
+
+    // Sort by creation date (newest first)
+    paymentHistory.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    responseHandler.success(res, 'Payment history retrieved successfully', { paymentHistory });
+  } catch (error) {
+    console.error('Error fetching payment history:', error);
+    responseHandler.error(res, 'Failed to fetch payment history');
+  }
+});
+
 export {
   getProfile,
   updateProfile,
@@ -305,5 +453,6 @@ export {
   getUsers,
   getOneUser,
   updateUser,
-  deleteUser
+  deleteUser,
+  getUserPaymentHistory
 };

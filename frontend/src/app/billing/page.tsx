@@ -301,14 +301,6 @@ export default function SubscriptionCheckout() {
                     `Start ${isPersonalAccount ? 'Individual' : 'Organization'} Subscription`
                   )}
                 </button>
-                
-                <button
-                  onClick={handleSkipForNow}
-                  disabled={loading}
-                  className="flex-1 sm:flex-none sm:px-8 py-4 border border-white/30 hover:bg-white/10 text-white font-semibold rounded-lg transition-all duration-200 disabled:opacity-50"
-                >
-                  Skip for Now
-                </button>
               </div>
 
               <div className="text-center text-white/60 text-sm">

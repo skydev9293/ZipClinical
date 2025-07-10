@@ -46,7 +46,6 @@ router.post('/seats/unassign', unassignSeat);
 router.get('/subscriptions/expiring', getExpiringSubscriptions);
 router.post('/subscription/sync', syncSubscriptionWithStripeManually);
 
-// Billing management routes
 router.get('/payment-methods', getPaymentMethods);
 router.get('/subscriptions', getBillingSubscriptions);
 router.post('/payment-methods/default', setDefaultPaymentMethod);

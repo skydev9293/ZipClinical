@@ -1229,22 +1229,60 @@ const getBillingSubscriptions = catchAsync(async (req: Request, res: Response): 
     });
   }
 
-  // Add seat subscriptions
-  for (const seatSub of user.seatSubscriptions) {
+  // Add seat subscriptions (group by organization and seat type)
+  const seatSubsByOrg = await prisma.seatSubscription.findMany({
+    where: {
+      organizationSubscription: {
+        ownerId: userId
+      },
+      status: 'ACTIVE'
+    },
+    include: {
+      organizationSubscription: {
+        include: {
+          organization: true
+        }
+      }
+    }
+  });
+
+  // Group seat subscriptions by organization and seat type
+  const groupedSeats = seatSubsByOrg.reduce((acc, seatSub) => {
+    const key = `${seatSub.organizationSubscriptionId}_${seatSub.seatType}`;
+    if (!acc[key]) {
+      acc[key] = {
+        organizationSubscriptionId: seatSub.organizationSubscriptionId,
+        organizationName: seatSub.organizationSubscription.organization?.name || 'Organization',
+        seatType: seatSub.seatType,
+        quantity: 0,
+        stripeSubscriptionId: seatSub.stripeSubscriptionId,
+        currentPeriodEnd: seatSub.currentPeriodEnd,
+        cancelAtPeriodEnd: seatSub.cancelAtPeriodEnd
+      };
+    }
+    acc[key].quantity += seatSub.quantity;
+    return acc;
+  }, {} as Record<string, any>);
+
+  // Add grouped seat subscriptions
+  Object.values(groupedSeats).forEach((groupedSeat: any) => {
     subscriptions.push({
-      id: seatSub.stripeSubscriptionId,
+      id: groupedSeat.stripeSubscriptionId,
       type: 'seat',
-      status: seatSub.status.toLowerCase(),
-      priceId: seatSub.stripePriceId,
-      amount: seatSub.seatType === 'ADVANCED' ? 2900 : 1499, // $29.00 or $14.99 in cents
+      status: 'active',
+      priceId: '', // Will be determined by seat type
+      amount: groupedSeat.seatType === 'ADVANCED' ? 2900 : 1499,
       currency: 'usd',
       interval: 'month',
-      currentPeriodEnd: seatSub.currentPeriodEnd,
-      cancelAtPeriodEnd: seatSub.cancelAtPeriodEnd,
-      seatType: seatSub.seatType,
-      quantity: seatSub.quantity
+      currentPeriodEnd: groupedSeat.currentPeriodEnd,
+      cancelAtPeriodEnd: groupedSeat.cancelAtPeriodEnd,
+      seatType: groupedSeat.seatType,
+      quantity: groupedSeat.quantity,
+      organizationSubscriptionId: groupedSeat.organizationSubscriptionId,
+      organizationName: groupedSeat.organizationName,
+      canEdit: true
     });
-  }
+  });
 
   responseHandler.success(res, 'Subscriptions retrieved successfully', subscriptions);
 });

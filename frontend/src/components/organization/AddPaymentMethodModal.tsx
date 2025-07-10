@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
-import { X, CreditCard, AlertCircle } from 'lucide-react';
+import { X, CreditCard, AlertCircle, Info } from 'lucide-react';
+import { loadStripe } from '@stripe/stripe-js';
+import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
+import { stripeService } from '../../lib/api/services/stripe.service';
+
+// Load Stripe with publishable key
+const stripePublishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '';
+const stripePromise = stripePublishableKey ? loadStripe(stripePublishableKey) : null;
 
 interface AddPaymentMethodModalProps {
   onClose: () => void;
@@ -7,25 +14,33 @@ interface AddPaymentMethodModalProps {
   setupIntent: any;
 }
 
-const AddPaymentMethodModal: React.FC<AddPaymentMethodModalProps> = ({ 
+const AddPaymentMethodForm: React.FC<AddPaymentMethodModalProps> = ({ 
   onClose, 
   onSuccess, 
   setupIntent 
 }) => {
+  const stripe = useStripe();
+  const elements = useElements();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [cardDetails, setCardDetails] = useState({
-    number: '',
-    expiry: '',
-    cvc: '',
-    name: ''
-  });
+  const [cardholderName, setCardholderName] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!cardDetails.number || !cardDetails.expiry || !cardDetails.cvc || !cardDetails.name) {
-      setError('Please fill in all card details');
+    if (!stripe || !elements) {
+      setError('Stripe has not loaded yet. Please try again.');
+      return;
+    }
+
+    if (!cardholderName.trim()) {
+      setError('Please enter the cardholder name');
+      return;
+    }
+
+    const cardElement = elements.getElement(CardElement);
+    if (!cardElement) {
+      setError('Card element not found');
       return;
     }
 
@@ -33,41 +48,53 @@ const AddPaymentMethodModal: React.FC<AddPaymentMethodModalProps> = ({
     setError(null);
 
     try {
-      // This is a simplified implementation
-      // In a real app, you'd use Stripe Elements or similar secure collection
-      
-      // For now, we'll show a message that this needs proper Stripe integration
-      setError('Payment method collection requires Stripe Elements integration. Please contact support to add a payment method.');
-      
+      // Confirm the setup intent with the card
+      const { error: confirmError, setupIntent: confirmedSetupIntent } = await stripe.confirmCardSetup(
+        setupIntent.client_secret,
+        {
+          payment_method: {
+            card: cardElement,
+            billing_details: {
+              name: cardholderName,
+            },
+          },
+        }
+      );
+
+      if (confirmError) {
+        setError(confirmError.message || 'Failed to add payment method');
+        return;
+      }
+
+      if (confirmedSetupIntent?.status === 'succeeded') {
+        // Payment method was successfully attached
+        onSuccess();
+      } else {
+        setError('Payment method setup was not completed');
+      }
     } catch (error) {
-      console.error('Error adding payment method:', error);
+      console.error('Error confirming setup intent:', error);
       setError('Failed to add payment method');
     } finally {
       setLoading(false);
     }
   };
 
-  const formatCardNumber = (value: string) => {
-    const v = value.replace(/\s+/g, '').replace(/[^0-9]/gi, '');
-    const matches = v.match(/\d{4,16}/g);
-    const match = matches && matches[0] || '';
-    const parts = [];
-    for (let i = 0, len = match.length; i < len; i += 4) {
-      parts.push(match.substring(i, i + 4));
-    }
-    if (parts.length) {
-      return parts.join(' ');
-    } else {
-      return v;
-    }
-  };
-
-  const formatExpiry = (value: string) => {
-    const v = value.replace(/\s+/g, '').replace(/[^0-9]/gi, '');
-    if (v.length >= 2) {
-      return v.substring(0, 2) + (v.length > 2 ? '/' + v.substring(2, 4) : '');
-    }
-    return v;
+  const cardElementOptions = {
+    style: {
+      base: {
+        fontSize: '16px',
+        color: '#424770',
+        '::placeholder': {
+          color: '#aab7c4',
+        },
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+      },
+      invalid: {
+        color: '#9e2146',
+      },
+    },
+    hidePostalCode: true,
   };
 
   return (
@@ -109,18 +136,6 @@ const AddPaymentMethodModal: React.FC<AddPaymentMethodModalProps> = ({
 
         {/* Form */}
         <div className="p-6">
-          <div className="mb-4 p-4 bg-yellow-50 border-l-4 border-yellow-400 rounded">
-            <div className="flex items-start space-x-2">
-              <AlertCircle className="w-5 h-5 text-yellow-600 mt-0.5 flex-shrink-0" />
-              <div>
-                <h4 className="text-sm font-medium text-yellow-800">Development Notice</h4>
-                <p className="text-sm text-yellow-700 mt-1">
-                  This form is for demonstration only. In production, this would use Stripe Elements for secure payment collection.
-                </p>
-              </div>
-            </div>
-          </div>
-
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -128,66 +143,21 @@ const AddPaymentMethodModal: React.FC<AddPaymentMethodModalProps> = ({
               </label>
               <input
                 type="text"
-                value={cardDetails.name}
-                onChange={(e) => setCardDetails(prev => ({ ...prev, name: e.target.value }))}
+                value={cardholderName}
+                onChange={(e) => setCardholderName(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 placeholder="John Doe"
                 disabled={loading}
+                required
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Card Number
+                Card Information
               </label>
-              <input
-                type="text"
-                value={cardDetails.number}
-                onChange={(e) => setCardDetails(prev => ({ 
-                  ...prev, 
-                  number: formatCardNumber(e.target.value)
-                }))}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="1234 5678 9012 3456"
-                maxLength={19}
-                disabled={loading}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Expiry Date
-                </label>
-                <input
-                  type="text"
-                  value={cardDetails.expiry}
-                  onChange={(e) => setCardDetails(prev => ({ 
-                    ...prev, 
-                    expiry: formatExpiry(e.target.value)
-                  }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="MM/YY"
-                  maxLength={5}
-                  disabled={loading}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  CVC
-                </label>
-                <input
-                  type="text"
-                  value={cardDetails.cvc}
-                  onChange={(e) => setCardDetails(prev => ({ 
-                    ...prev, 
-                    cvc: e.target.value.replace(/[^0-9]/g, '').substring(0, 4)
-                  }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="123"
-                  maxLength={4}
-                  disabled={loading}
-                />
+              <div className="border border-gray-300 rounded-lg p-3 focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-transparent">
+                <CardElement options={cardElementOptions} />
               </div>
             </div>
 
@@ -203,7 +173,7 @@ const AddPaymentMethodModal: React.FC<AddPaymentMethodModalProps> = ({
               <button
                 type="submit"
                 className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center justify-center space-x-2"
-                disabled={loading}
+                disabled={loading || !stripe}
               >
                 {loading ? (
                   <>
@@ -218,11 +188,99 @@ const AddPaymentMethodModal: React.FC<AddPaymentMethodModalProps> = ({
           </form>
 
           <div className="mt-4 text-xs text-gray-500 text-center">
-            <p>🔒 Your payment information would be securely processed by Stripe</p>
+            <p>🔒 Your payment information is securely processed by Stripe</p>
           </div>
         </div>
       </div>
     </div>
+  );
+};
+
+const AddPaymentMethodModal: React.FC<AddPaymentMethodModalProps> = (props) => {
+  // Check if Stripe is properly configured
+  if (!stripePublishableKey) {
+    return (
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60]">
+        <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+          {/* Header */}
+          <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-6 text-white rounded-t-xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
+                  <CreditCard className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold">Add Payment Method</h2>
+                  <p className="text-blue-100 text-sm">Configuration Required</p>
+                </div>
+              </div>
+              <button
+                onClick={props.onClose}
+                className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center hover:bg-white/30 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Configuration Message */}
+          <div className="p-6">
+            <div className="mb-4 p-4 bg-blue-50 border-l-4 border-blue-400 rounded">
+              <div className="flex items-start space-x-3">
+                <Info className="w-5 h-5 text-blue-600 mt-0.5 flex-shrink-0" />
+                <div className="flex-1">
+                  <h3 className="text-sm font-medium text-blue-800">Stripe Configuration Required</h3>
+                  <div className="text-sm text-blue-700 mt-2 space-y-2">
+                    <p>To enable payment method collection, you need to:</p>
+                    <ol className="list-decimal list-inside space-y-1 ml-2">
+                      <li>Get your Stripe publishable key from your Stripe dashboard</li>
+                      <li>Create a <code className="bg-blue-100 px-1 rounded">.env.local</code> file in the frontend directory</li>
+                      <li>Add: <code className="bg-blue-100 px-1 rounded">NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...</code></li>
+                      <li>Restart the development server</li>
+                    </ol>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={props.onClose}
+              className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!stripePromise) {
+    return (
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60]">
+        <div className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4">
+          <div className="p-6 text-center">
+            <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-gray-900 mb-2">Failed to Load Stripe</h3>
+            <p className="text-sm text-gray-600 mb-4">
+              There was an error loading Stripe. Please check your configuration and try again.
+            </p>
+            <button
+              onClick={props.onClose}
+              className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Elements stripe={stripePromise}>
+      <AddPaymentMethodForm {...props} />
+    </Elements>
   );
 };
 

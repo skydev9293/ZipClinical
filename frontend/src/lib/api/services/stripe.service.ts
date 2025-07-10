@@ -394,7 +394,6 @@ export class StripeService {
     }
   }
 
-  // Billing Management Methods
   async getPaymentMethods(): Promise<any[]> {
     const response = await apiClient.get<any[]>('/billing/payment-methods')
     return response.data!

@@ -23,6 +23,7 @@ const OrganizationManagement: React.FC = () => {
   const navigate = useRouter();
   const [activeSection, setActiveSection] = useState<'members' | 'subscription' | 'tasks' | 'profile'>('profile');
   const [isPersonalAccount, setIsPersonalAccount] = useState(false);
+  const [isInitialized, setIsInitialized] = useState(false);
   
   useEffect(() => {
     const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
@@ -30,11 +31,23 @@ const OrganizationManagement: React.FC = () => {
     const isPersonal = !currentUser?.organizationId;
     setIsPersonalAccount(isPersonal);
     
-    if (isPersonal) {
-      setActiveSection('profile');
+    const savedActiveSection = typeof window !== 'undefined' ? localStorage.getItem('activeSection') : null;
+    
+    if (savedActiveSection) {
+      const validSections = isPersonal 
+        ? ['profile', 'tasks', 'subscription']
+        : ['profile', 'tasks', 'subscription', 'members'];
+      
+      if (validSections.includes(savedActiveSection)) {
+        setActiveSection(savedActiveSection as any);
+      } else {
+        setActiveSection(isPersonal ? 'profile' : 'members');
+      }
     } else {
-      setActiveSection('members');
+      setActiveSection(isPersonal ? 'profile' : 'members');
     }
+    
+    setIsInitialized(true);
   }, []);
 
   const getSidebarItems = () => {
@@ -61,6 +74,13 @@ const OrganizationManagement: React.FC = () => {
     navigate.push('/dashboard');
   }
 
+  const handleSectionChange = (sectionId: string) => {
+    setActiveSection(sectionId as any);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('activeSection', sectionId);
+    }
+  };
+
   const renderActiveComponent = () => {
     switch (activeSection) {
       case 'members':
@@ -75,6 +95,10 @@ const OrganizationManagement: React.FC = () => {
         return isPersonalAccount ? <Profile /> : <Members />;
     }
   };
+
+  if (!isInitialized) {
+    return <div>Loading...</div>;
+  }
 
   return (
     <NotificationProvider>
@@ -104,7 +128,7 @@ const OrganizationManagement: React.FC = () => {
               return (
                 <button
                   key={item.id}
-                  onClick={() => setActiveSection(item.id as any)}
+                  onClick={() => handleSectionChange(item.id)}
                   className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg text-left transition-colors ${
                     activeSection === item.id
                       ? 'bg-blue-50 text-blue-700 border-r-2 border-blue-600'

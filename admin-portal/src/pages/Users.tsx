@@ -43,6 +43,43 @@ interface Subscription {
   updatedAt: string;
 }
 
+interface OrganizationOwnership {
+  id: string;
+  ownerId: string;
+  organizationId: string;
+  stripeCustomerId: string;
+  stripeSubscriptionId: string;
+  stripePriceId: string;
+  stripeProductId: string;
+  status: string;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  cancelAtPeriodEnd: boolean;
+  canceledAt?: string;
+  organization: Organization;
+}
+
+interface SeatSubscription {
+  id: string;
+  organizationSubscriptionId: string;
+  userId?: string;
+  seatType: string;
+  quantity: number;
+  stripeCustomerId: string;
+  stripeSubscriptionId: string;
+  stripePriceId: string;
+  stripeProductId: string;
+  status: string;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  cancelAtPeriodEnd: boolean;
+  canceledAt?: string;
+  organizationSubscription: {
+    id: string;
+    organization: Organization;
+  };
+}
+
 interface PromoCodeUsage {
   id: string;
   stripeCouponId: string;
@@ -52,6 +89,23 @@ interface PromoCodeUsage {
   discountAmount: number;
   discountType: string;
   usedAt: string;
+}
+
+interface PaymentTransaction {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  description: string;
+  subscriptionType: string;
+  billingReason: string;
+  invoiceNumber?: string;
+  invoiceUrl?: string;
+  paymentMethodType: string;
+  paidAt?: string;
+  dueDate?: string;
+  createdAt: string;
+  metadata?: any;
 }
 
 interface User {
@@ -66,19 +120,8 @@ interface User {
   organization?: Organization;
   role: Role;
   individualSubscription?: Subscription;
-  organizationOwnership?: Array<{
-    id: string;
-    organization: Organization;
-  }>;
-  seatSubscriptions?: Array<{
-    id: string;
-    seatType: string;
-    organizationSubscription: {
-      id: string;
-      organization: Organization;
-    };
-  }>;
-  promoCodeUsage?: PromoCodeUsage[];
+  organizationOwnership?: OrganizationOwnership[];
+  seatSubscriptions?: SeatSubscription[];
   createdAt: string;
   updatedAt: string;
 }
@@ -111,6 +154,9 @@ const Users: React.FC = () => {
   });
   const [users, setUsers] = useState<User[]>([]);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [paymentHistory, setPaymentHistory] = useState<PaymentTransaction[]>([]);
+  const [loadingPaymentHistory, setLoadingPaymentHistory] = useState(false);
+  const [paymentHistoryError, setPaymentHistoryError] = useState<string | null>(null);
 
   const [isLoading, fetchUserList] = useGetCallback('/users', {
     errorMessage: 'Failed to fetch users'
@@ -209,6 +255,13 @@ const Users: React.FC = () => {
   const handleView = (user: User) => {
     setSelectedUser(user);
     setShowViewModal(true);
+    fetchUserPaymentHistory(user.id);
+  };
+
+  const fetchUserPaymentHistory = async (userId: string) => {
+    setLoadingPaymentHistory(true);
+    setPaymentHistoryError(null);
+    setPaymentHistory([]);
   };
 
   const handleToggleStatus = async (userId: string) => {
@@ -238,6 +291,45 @@ const Users: React.FC = () => {
     
     return matchesSearch && matchesOrganization && matchesStatus && matchesRole;
   });
+
+  const formatSubscriptionType = (type: string) => {
+    return type.replace(/_/g, ' ').toLowerCase().split(' ').map(word => 
+      word.charAt(0).toUpperCase() + word.slice(1)
+    ).join(' ');
+  };
+
+  const formatCurrency = (amount: number, currency: string = 'USD') => {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: currency.toUpperCase(),
+    }).format(amount);
+  };
+
+  const formatDate = (dateString: string) => {
+    try {
+      return new Date(dateString).toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      });
+    } catch {
+      return 'Invalid Date';
+    }
+  };
+
+  const formatDateTime = (dateString: string) => {
+    try {
+      return new Date(dateString).toLocaleString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch {
+      return 'Invalid Date';
+    }
+  };
 
   return (
     <div className="p-6">
@@ -332,13 +424,13 @@ const Users: React.FC = () => {
           <tbody className="bg-white divide-y divide-gray-200">
             {isLoading ? (
               <tr>
-                <td colSpan={7} className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={6} className="px-6 py-4 text-center text-gray-500">
                   Loading users...
                 </td>
               </tr>
             ) : filteredUsers.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={6} className="px-6 py-4 text-center text-gray-500">
                   No users found
                 </td>
               </tr>
@@ -390,7 +482,7 @@ const Users: React.FC = () => {
                         ? 'bg-blue-100 text-blue-800'
                         : 'bg-purple-100 text-purple-800'
                     }`}>
-                      {user.subscriptionType.replace('_', ' ')}
+                      {formatSubscriptionType(user.subscriptionType)}
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
@@ -445,6 +537,7 @@ const Users: React.FC = () => {
         </table>
       </div>
 
+      {/* Add/Edit Modal */}
       {(showAddModal || showEditModal) && (
         <div className="fixed inset-0 backdrop-blur-sm flex items-center justify-center z-50">
           <div className="bg-white rounded-lg shadow-lg max-w-md w-full mx-4">
@@ -580,13 +673,17 @@ const Users: React.FC = () => {
       {/* View Modal */}
       {showViewModal && selectedUser && (
         <div className="fixed inset-0 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-lg max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-lg shadow-lg max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between p-6 border-b">
               <h3 className="text-lg font-medium text-gray-900">
-                User Details
+                User Details - {selectedUser.firstName} {selectedUser.lastName}
               </h3>
               <button
-                onClick={() => setShowViewModal(false)}
+                onClick={() => {
+                  setShowViewModal(false);
+                  setPaymentHistory([]);
+                  setPaymentHistoryError(null);
+                }}
                 className="text-gray-400 hover:text-gray-600"
               >
                 <X className="w-5 h-5" />
@@ -624,7 +721,7 @@ const Users: React.FC = () => {
                   <div className="space-y-3">
                     <div>
                       <span className="text-sm font-medium text-gray-700">Role:</span>
-                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ml-2 ${
                         selectedUser.role.name === 'admin' || selectedUser.isAdmin
                           ? 'bg-purple-100 text-purple-800'
                           : selectedUser.role.name === 'owner'
@@ -636,7 +733,7 @@ const Users: React.FC = () => {
                     </div>
                     <div>
                       <span className="text-sm font-medium text-gray-700">Status:</span>
-                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ml-2 ${
                         selectedUser.isActive
                           ? 'bg-green-100 text-green-800'
                           : 'bg-red-100 text-red-800'
@@ -647,13 +744,13 @@ const Users: React.FC = () => {
                     <div>
                       <span className="text-sm font-medium text-gray-700">Created:</span>
                       <p className="text-sm text-gray-900">
-                        {new Date(selectedUser.createdAt).toLocaleDateString()}
+                        {formatDate(selectedUser.createdAt)}
                       </p>
                     </div>
                     <div>
                       <span className="text-sm font-medium text-gray-700">Last Updated:</span>
                       <p className="text-sm text-gray-900">
-                        {new Date(selectedUser.updatedAt).toLocaleDateString()}
+                        {formatDate(selectedUser.updatedAt)}
                       </p>
                     </div>
                   </div>
@@ -664,9 +761,9 @@ const Users: React.FC = () => {
                 <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-3">
                   Subscription Information
                 </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 gap-6">
                   <div>
-                    <span className="text-sm font-medium text-gray-700">Type:</span>
+                    <span className="text-sm font-medium text-gray-700">Subscription Type:</span>
                     <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ml-2 ${
                       selectedUser.subscriptionType === 'FREE'
                         ? 'bg-gray-100 text-gray-800'
@@ -676,15 +773,15 @@ const Users: React.FC = () => {
                         ? 'bg-blue-100 text-blue-800'
                         : 'bg-purple-100 text-purple-800'
                     }`}>
-                      {selectedUser.subscriptionType.replace('_', ' ')}
+                      {formatSubscriptionType(selectedUser.subscriptionType)}
                     </span>
                   </div>
                   
                   {selectedUser.individualSubscription && (
-                    <div className="col-span-full">
+                    <div>
                       <div className="bg-gray-50 p-4 rounded-lg">
                         <h5 className="text-sm font-medium text-gray-700 mb-2">Individual Subscription</h5>
-                        <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                           <div>
                             <span className="text-gray-600">Status:</span>
                             <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ml-2 ${
@@ -698,19 +795,22 @@ const Users: React.FC = () => {
                             </span>
                           </div>
                           <div>
-                            <span className="text-gray-600">Stripe ID:</span>
-                            <span className="text-gray-900 ml-2">{selectedUser.individualSubscription.stripeSubscriptionId}</span>
+                            <span className="text-gray-600">Stripe Subscription:</span>
+                            <span className="text-gray-900 ml-2 font-mono text-xs">{selectedUser.individualSubscription.stripeSubscriptionId}</span>
                           </div>
                           <div>
                             <span className="text-gray-600">Current Period:</span>
                             <span className="text-gray-900 ml-2">
-                              {new Date(selectedUser.individualSubscription.currentPeriodStart).toLocaleDateString()} - 
-                              {new Date(selectedUser.individualSubscription.currentPeriodEnd).toLocaleDateString()}
+                              {formatDate(selectedUser.individualSubscription.currentPeriodStart)} - {formatDate(selectedUser.individualSubscription.currentPeriodEnd)}
                             </span>
                           </div>
                           <div>
                             <span className="text-gray-600">Cancel at Period End:</span>
-                            <span className="text-gray-900 ml-2">
+                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ml-2 ${
+                              selectedUser.individualSubscription.cancelAtPeriodEnd 
+                                ? 'bg-red-100 text-red-800' 
+                                : 'bg-green-100 text-green-800'
+                            }`}>
                               {selectedUser.individualSubscription.cancelAtPeriodEnd ? 'Yes' : 'No'}
                             </span>
                           </div>
@@ -720,14 +820,39 @@ const Users: React.FC = () => {
                   )}
                   
                   {selectedUser.organizationOwnership && selectedUser.organizationOwnership.length > 0 && (
-                    <div className="col-span-full">
-                      <div className="bg-gray-50 p-4 rounded-lg">
-                        <h5 className="text-sm font-medium text-gray-700 mb-2">Organization Ownership</h5>
-                        <div className="space-y-2">
+                    <div>
+                      <div className="bg-blue-50 p-4 rounded-lg">
+                        <h5 className="text-sm font-medium text-gray-700 mb-3">Organization Ownership</h5>
+                        <div className="space-y-4">
                           {selectedUser.organizationOwnership.map((ownership) => (
-                            <div key={ownership.id} className="text-sm">
-                              <span className="font-medium text-gray-900">{ownership.organization.name}</span>
-                              <span className="text-gray-600 ml-2">({ownership.organization.description || 'No description'})</span>
+                            <div key={ownership.id} className="border-l-4 border-blue-400 pl-4">
+                              <div className="flex justify-between items-start mb-2">
+                                <div>
+                                  <h6 className="font-medium text-gray-900">{ownership.organization.name}</h6>
+                                  {ownership.organization.description && (
+                                    <p className="text-sm text-gray-600">{ownership.organization.description}</p>
+                                  )}
+                                </div>
+                                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                                  ownership.status === 'ACTIVE'
+                                    ? 'bg-green-100 text-green-800'
+                                    : 'bg-red-100 text-red-800'
+                                }`}>
+                                  {ownership.status}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-gray-600">
+                                <div>
+                                  <span className="font-medium">Subscription ID:</span>
+                                  <span className="ml-1 font-mono">{ownership.stripeSubscriptionId}</span>
+                                </div>
+                                <div>
+                                  <span className="font-medium">Period:</span>
+                                  <span className="ml-1">
+                                    {formatDate(ownership.currentPeriodStart)} - {formatDate(ownership.currentPeriodEnd)}
+                                  </span>
+                                </div>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -736,14 +861,41 @@ const Users: React.FC = () => {
                   )}
                   
                   {selectedUser.seatSubscriptions && selectedUser.seatSubscriptions.length > 0 && (
-                    <div className="col-span-full">
-                      <div className="bg-gray-50 p-4 rounded-lg">
-                        <h5 className="text-sm font-medium text-gray-700 mb-2">Seat Subscriptions</h5>
-                        <div className="space-y-2">
+                    <div>
+                      <div className="bg-purple-50 p-4 rounded-lg">
+                        <h5 className="text-sm font-medium text-gray-700 mb-3">Seat Subscriptions</h5>
+                        <div className="space-y-4">
                           {selectedUser.seatSubscriptions.map((seat) => (
-                            <div key={seat.id} className="text-sm">
-                              <span className="font-medium text-gray-900">{seat.seatType}</span>
-                              <span className="text-gray-600 ml-2">in {seat.organizationSubscription.organization.name}</span>
+                            <div key={seat.id} className="border-l-4 border-purple-400 pl-4">
+                              <div className="flex justify-between items-start mb-2">
+                                <div>
+                                  <h6 className="font-medium text-gray-900">
+                                    {seat.seatType} Seats ({seat.quantity})
+                                  </h6>
+                                  <p className="text-sm text-gray-600">
+                                    Organization: {seat.organizationSubscription.organization.name}
+                                  </p>
+                                </div>
+                                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                                  seat.status === 'ACTIVE'
+                                    ? 'bg-green-100 text-green-800'
+                                    : 'bg-red-100 text-red-800'
+                                }`}>
+                                  {seat.status}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-gray-600">
+                                <div>
+                                  <span className="font-medium">Subscription ID:</span>
+                                  <span className="ml-1 font-mono">{seat.stripeSubscriptionId}</span>
+                                </div>
+                                <div>
+                                  <span className="font-medium">Period:</span>
+                                  <span className="ml-1">
+                                    {formatDate(seat.currentPeriodStart)} - {formatDate(seat.currentPeriodEnd)}
+                                  </span>
+                                </div>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -752,53 +904,6 @@ const Users: React.FC = () => {
                   )}
                 </div>
               </div>
-
-              {/* Transaction History */}
-              {selectedUser.promoCodeUsage && selectedUser.promoCodeUsage.length > 0 && (
-                <div className="mt-6">
-                  <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-3">
-                    Transaction History
-                  </h4>
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-gray-200">
-                      <thead className="bg-gray-50">
-                        <tr>
-                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                            Date
-                          </th>
-                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                            Type
-                          </th>
-                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                            Discount
-                          </th>
-                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                            Amount
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="bg-white divide-y divide-gray-200">
-                        {selectedUser.promoCodeUsage.map((usage) => (
-                          <tr key={usage.id}>
-                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
-                              {new Date(usage.usedAt).toLocaleDateString()}
-                            </td>
-                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
-                              {usage.subscriptionType.replace('_', ' ')}
-                            </td>
-                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
-                              {usage.discountType}
-                            </td>
-                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
-                              {usage.discountType === 'percentage' ? `${usage.discountAmount}%` : `$${usage.discountAmount}`}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         </div>

@@ -14,6 +14,9 @@ import CompanyManagement from './pages/CompanyManagement';
 import TaskStatuses from './pages/TaskStatuses';
 import TaskTypes from './pages/TaskTypes';
 import TaskTags from './pages/TaskTags';
+import StripeProducts from './pages/StripeProducts';
+import StripePrices from './pages/StripePrices';
+import StripePromoCodes from './pages/StripePromoCodes';
 import Layout from './components/Layout';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -135,6 +138,36 @@ const App: React.FC = () => {
               <ProtectedRoute>
                 <Layout>
                   <TaskTags />
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/stripe-products" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <StripeProducts />
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/stripe-prices" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <StripePrices />
+                </Layout>
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/stripe-promo-codes" 
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <StripePromoCodes />
                 </Layout>
               </ProtectedRoute>
             } 

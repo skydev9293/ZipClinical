@@ -76,7 +76,7 @@ const handleSubscriptionExpiration = async (stripeSubscriptionId: string) => {
       await prisma.$transaction(async (tx) => {
         await tx.individualSubscription.update({
           where: { stripeSubscriptionId },
-          data: { 
+          data: {
             status: 'CANCELED',
             canceledAt: new Date()
           }
@@ -84,7 +84,7 @@ const handleSubscriptionExpiration = async (stripeSubscriptionId: string) => {
 
         await tx.user.update({
           where: { id: individualSub.userId },
-          data: { 
+          data: {
             subscriptionType: 'FREE',
             seatType: null,
             organizationId: null
@@ -98,7 +98,7 @@ const handleSubscriptionExpiration = async (stripeSubscriptionId: string) => {
 
     const orgSub = await prisma.organizationSubscription.findUnique({
       where: { stripeSubscriptionId },
-      include: { 
+      include: {
         owner: true,
         seatSubscriptions: {
           include: { user: true }
@@ -110,7 +110,7 @@ const handleSubscriptionExpiration = async (stripeSubscriptionId: string) => {
       await prisma.$transaction(async (tx) => {
         await tx.organizationSubscription.update({
           where: { stripeSubscriptionId },
-          data: { 
+          data: {
             status: 'CANCELED',
             canceledAt: new Date()
           }
@@ -118,7 +118,7 @@ const handleSubscriptionExpiration = async (stripeSubscriptionId: string) => {
 
         await tx.user.update({
           where: { id: orgSub.ownerId },
-          data: { 
+          data: {
             subscriptionType: 'FREE',
             seatType: null,
             organizationId: null
@@ -129,7 +129,7 @@ const handleSubscriptionExpiration = async (stripeSubscriptionId: string) => {
           if (seat.user) {
             await tx.user.update({
               where: { id: seat.user.id },
-              data: { 
+              data: {
                 subscriptionType: 'FREE',
                 seatType: null,
                 organizationId: null
@@ -145,7 +145,7 @@ const handleSubscriptionExpiration = async (stripeSubscriptionId: string) => {
 
     const seatSub = await prisma.seatSubscription.findUnique({
       where: { stripeSubscriptionId },
-      include: { 
+      include: {
         user: true,
         organizationSubscription: {
           include: { owner: true }
@@ -157,7 +157,7 @@ const handleSubscriptionExpiration = async (stripeSubscriptionId: string) => {
       await prisma.$transaction(async (tx) => {
         await tx.seatSubscription.update({
           where: { stripeSubscriptionId },
-          data: { 
+          data: {
             status: 'CANCELED',
             canceledAt: new Date()
           }
@@ -166,7 +166,7 @@ const handleSubscriptionExpiration = async (stripeSubscriptionId: string) => {
         if (seatSub.user) {
           await tx.user.update({
             where: { id: seatSub.user.id },
-            data: { 
+            data: {
               subscriptionType: 'FREE',
               seatType: null,
               organizationId: null
@@ -281,9 +281,9 @@ const createIndividualCheckout = catchAsync(async (req: Request<{}, {}, CreateIn
     `${user.firstName} ${user.lastName}`
   );
 
-  responseHandler.success(res, 'Checkout session created successfully', { 
+  responseHandler.success(res, 'Checkout session created successfully', {
     sessionId: session.id,
-    url: session.url 
+    url: session.url
   });
 });
 
@@ -317,9 +317,9 @@ const createOrganizationCheckout = catchAsync(async (req: Request<{}, {}, Create
     `${user.firstName} ${user.lastName}`
   );
 
-  responseHandler.success(res, 'Organization checkout session created successfully', { 
+  responseHandler.success(res, 'Organization checkout session created successfully', {
     sessionId: session.id,
-    url: session.url 
+    url: session.url
   });
 });
 
@@ -353,9 +353,9 @@ const createSeatCheckout = catchAsync(async (req: Request<{}, {}, CreateSeatChec
     cancelUrl
   );
 
-  responseHandler.success(res, 'Seat checkout session created successfully', { 
+  responseHandler.success(res, 'Seat checkout session created successfully', {
     sessionId: session.id,
-    url: session.url 
+    url: session.url
   });
 });
 
@@ -367,7 +367,7 @@ const createMultipleSeatCheckout = catchAsync(async (req: Request<{}, {}, Create
 
   const orgSubscription = await prisma.organizationSubscription.findUnique({
     where: { id: organizationSubscriptionId },
-    include: { 
+    include: {
       owner: true,
       seatSubscriptions: {
         where: { status: 'ACTIVE' }
@@ -393,7 +393,7 @@ const createMultipleSeatCheckout = catchAsync(async (req: Request<{}, {}, Create
 
   for (const seat of seats) {
     const existingSeat = existingSeats.find(s => s.seatType === seat.type);
-    
+
     if (existingSeat) {
       seatsToUpdate.push({
         seatType: seat.type,
@@ -401,7 +401,7 @@ const createMultipleSeatCheckout = catchAsync(async (req: Request<{}, {}, Create
         existingSubscription: existingSeat
       });
     } else {
-      if(seat.quantity > 0) {
+      if (seat.quantity > 0) {
         seatsToCreate.push(seat);
       }
     }
@@ -440,19 +440,19 @@ const createMultipleSeatCheckout = catchAsync(async (req: Request<{}, {}, Create
         promoCode
       );
 
-      responseHandler.success(res, 'Seat subscriptions updated and new checkout session created', { 
-        updated: seatsToUpdate.map(s => ({ 
-          seatType: s.seatType, 
-          newQuantity: s.newQuantity 
+      responseHandler.success(res, 'Seat subscriptions updated and new checkout session created', {
+        updated: seatsToUpdate.map(s => ({
+          seatType: s.seatType,
+          newQuantity: s.newQuantity
         })),
         sessionId: session.id,
-        url: session.url 
+        url: session.url
       });
     } else {
-      responseHandler.success(res, 'All seat subscriptions updated successfully', { 
-        updated: seatsToUpdate.map(s => ({ 
-          seatType: s.seatType, 
-          newQuantity: s.newQuantity 
+      responseHandler.success(res, 'All seat subscriptions updated successfully', {
+        updated: seatsToUpdate.map(s => ({
+          seatType: s.seatType,
+          newQuantity: s.newQuantity
         }))
       });
     }
@@ -494,8 +494,8 @@ const createCustomerPortal = catchAsync(async (req: Request<{}, {}, CustomerPort
 
   const session = await createCustomerPortalSession(user.stripeCustomerId, returnUrl);
 
-  responseHandler.success(res, 'Customer portal session created successfully', { 
-    url: session.url 
+  responseHandler.success(res, 'Customer portal session created successfully', {
+    url: session.url
   });
 });
 
@@ -515,7 +515,7 @@ const cancelUserSubscription = catchAsync(async (req: Request<{}, {}, CancelSubs
 
   const seatSub = await prisma.seatSubscription.findUnique({
     where: { stripeSubscriptionId: subscriptionId },
-    include: { 
+    include: {
       organizationSubscription: {
         include: { owner: true }
       }
@@ -559,7 +559,7 @@ const reactivateUserSubscription = catchAsync(async (req: Request, res: Response
 
   const seatSub = await prisma.seatSubscription.findUnique({
     where: { stripeSubscriptionId: subscriptionId },
-    include: { 
+    include: {
       organizationSubscription: {
         include: { owner: true }
       }
@@ -727,8 +727,8 @@ const getOrganizationSeats = catchAsync(async (req: Request, res: Response): Pro
     }
   });
 
-  responseHandler.success(res, 'Organization seats retrieved successfully', { 
-    organizations: organizationSubscriptions 
+  responseHandler.success(res, 'Organization seats retrieved successfully', {
+    organizations: organizationSubscriptions
   });
 });
 
@@ -740,7 +740,7 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<vo
     switch (event.type) {
       case 'checkout.session.completed':
         const session = event.data.object;
-        
+
         if (session.metadata?.type === 'multiple_seats') {
           await processMultipleSeatCheckout(session);
         } else {
@@ -762,11 +762,11 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<vo
         const succeededInvoice = event.data.object;
         console.log(`Payment succeeded for subscription: ${succeededInvoice.subscription}`);
         console.log('succeededInvoice -------------->', succeededInvoice);
-        
+
         if (succeededInvoice.billing_reason === 'subscription_cycle') {
           await handleSuccessfulPayment(succeededInvoice);
         }
-        
+
         if (succeededInvoice.billing_reason === 'subscription_update') {
           await handleSubscriptionQuantityUpdate(succeededInvoice);
         }
@@ -775,7 +775,7 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<vo
       case 'invoice.payment_failed':
         const failedInvoice = event.data.object;
         console.log(`Payment failed for subscription: ${failedInvoice.subscription}`);
-        
+
         await handleFailedPayment(failedInvoice);
         break;
 
@@ -795,7 +795,7 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response): Promise<vo
     }
 
     await markWebhookEventProcessed(event.id);
-    
+
     responseHandler.success(res, 'Webhook processed successfully');
   } catch (error) {
     console.error('Webhook processing error:', error);
@@ -840,7 +840,7 @@ const handleSubscriptionQuantityUpdate = async (invoice: any) => {
   try {
 
     console.log('invoice -----------> ', invoice);
-    const { subscription} = invoice.parent.subscription_details;
+    const { subscription } = invoice.parent.subscription_details;
     if (!invoice) {
       console.error('No subscription ID found in invoice');
       return;
@@ -888,8 +888,8 @@ const handleSubscriptionQuantityUpdate = async (invoice: any) => {
         continue;
       }
 
-      const currentSeats = orgSubscription.seatSubscriptions.filter(seat => 
-        seat.seatType === seatType && 
+      const currentSeats = orgSubscription.seatSubscriptions.filter(seat =>
+        seat.seatType === seatType &&
         seat.stripeSubscriptionId.startsWith(invoice.subscription)
       );
 
@@ -927,7 +927,7 @@ const handleSubscriptionQuantityUpdate = async (invoice: any) => {
       } else if (newQuantity < currentQuantity) {
         // Remove excess seats (cancel the ones without assigned users first)
         const seatsToRemove = currentQuantity - newQuantity;
-        
+
         // Sort seats to remove unassigned ones first
         const sortedSeats = currentSeats.sort((a, b) => {
           if (!a.userId && b.userId) return -1;
@@ -936,7 +936,7 @@ const handleSubscriptionQuantityUpdate = async (invoice: any) => {
         });
 
         const seatsToCancel = sortedSeats.slice(0, seatsToRemove);
-        
+
         for (const seat of seatsToCancel) {
           await prisma.$transaction(async (tx) => {
             // If seat is assigned to a user, unassign them first
@@ -1156,7 +1156,7 @@ const syncSubscriptionWithStripeManually = catchAsync(async (req: Request, res: 
 
 const getPaymentMethods = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const userId = req.user!.userId;
-  
+
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { stripeCustomerId: true }
@@ -1187,7 +1187,7 @@ const getPaymentMethods = catchAsync(async (req: Request, res: Response): Promis
 
 const getBillingSubscriptions = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const userId = req.user!.userId;
-  
+
   const user = await prisma.user.findUnique({
     where: { id: userId },
     include: {
@@ -1323,7 +1323,7 @@ const deletePaymentMethod = catchAsync(async (req: Request, res: Response): Prom
 
 const createSetupIntent = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const userId = req.user!.userId;
-  
+
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { stripeCustomerId: true }
@@ -1339,6 +1339,600 @@ const createSetupIntent = catchAsync(async (req: Request, res: Response): Promis
   });
 
   responseHandler.success(res, 'Setup intent created successfully', { setupIntent });
+});
+
+// Admin functions for Stripe management
+export const getStripeProducts = catchAsync(async (req: Request, res: Response) => {
+  const { active, limit = 100, starting_after, ending_before } = req.query;
+
+  const params: any = {
+    limit: Math.min(Number(limit), 100)
+  };
+
+  if (active !== undefined) params.active = active === 'true';
+  if (starting_after) params.starting_after = starting_after;
+  if (ending_before) params.ending_before = ending_before;
+
+  const products = await stripe.products.list(params);
+
+  // Get associated prices for each product
+  const productsWithPrices = await Promise.all(
+    products.data.map(async (product) => {
+      const prices = await stripe.prices.list({
+        product: product.id,
+        active: true,
+        limit: 10
+      });
+      return {
+        ...product,
+        prices: prices.data
+      };
+    })
+  );
+
+  responseHandler.success(res, 'Stripe products retrieved successfully', {
+    data: productsWithPrices,
+    has_more: products.has_more,
+    total_count: products.data.length
+  });
+});
+
+export const createStripeProduct = catchAsync(async (req: Request, res: Response) => {
+  const { name, description, active = true, images, metadata, url, package_dimensions, statement_descriptor } = req.body;
+
+  const productData: any = {
+    name,
+    active
+  };
+
+  if (description) productData.description = description;
+  if (images) productData.images = images;
+  if (metadata) productData.metadata = metadata;
+  if (url) productData.url = url;
+  if (package_dimensions) productData.package_dimensions = package_dimensions;
+  if (statement_descriptor) productData.statement_descriptor = statement_descriptor;
+
+  const product = await stripe.products.create(productData);
+
+  responseHandler.success(res, 'Stripe product created successfully', product);
+});
+
+export const updateStripeProduct = catchAsync(async (req: Request, res: Response) => {
+  const { productId } = req.params;
+  const { name, description, active, images, metadata, url, package_dimensions, statement_descriptor } = req.body;
+
+  const updateData: any = {};
+
+  if (name !== undefined) updateData.name = name;
+  if (description !== undefined) updateData.description = description;
+  if (active !== undefined) updateData.active = active;
+  if (images !== undefined) updateData.images = images;
+  if (metadata !== undefined) updateData.metadata = metadata;
+  if (url !== undefined) updateData.url = url;
+  if (package_dimensions !== undefined) updateData.package_dimensions = package_dimensions;
+  if (statement_descriptor !== undefined) updateData.statement_descriptor = statement_descriptor;
+
+  const product = await stripe.products.update(productId, updateData);
+
+  responseHandler.success(res, 'Stripe product updated successfully', product);
+});
+
+export const getStripeProductById = catchAsync(async (req: Request, res: Response) => {
+  const { productId } = req.params;
+
+  const product = await stripe.products.retrieve(productId);
+  const prices = await stripe.prices.list({
+    product: productId,
+    limit: 100
+  });
+
+  responseHandler.success(res, 'Stripe product retrieved successfully', {
+    ...product,
+    prices: prices.data
+  });
+});
+
+export const deleteStripeProduct = catchAsync(async (req: Request, res: Response) => {
+  const { productId } = req.params;
+
+  const product = await stripe.products.del(productId);
+
+  responseHandler.success(res, 'Stripe product deleted successfully', product);
+});
+
+export const bulkUpdateStripeProducts = catchAsync(async (req: Request, res: Response) => {
+  const { products } = req.body;
+
+  const results = await Promise.allSettled(
+    products.map(async (product: any) => {
+      const updateData: any = {};
+      if (product.name !== undefined) updateData.name = product.name;
+      if (product.description !== undefined) updateData.description = product.description;
+      if (product.active !== undefined) updateData.active = product.active;
+      if (product.metadata !== undefined) updateData.metadata = product.metadata;
+
+      return await stripe.products.update(product.id, updateData);
+    })
+  );
+
+  const successful = results.filter(r => r.status === 'fulfilled').length;
+  const failed = results.filter(r => r.status === 'rejected').length;
+
+  responseHandler.success(res, 'Bulk product update completed', {
+    successful,
+    failed,
+    total: products.length,
+    results: results.map((r, i) => ({
+      id: products[i].id,
+      status: r.status,
+      error: r.status === 'rejected' ? r.reason.message : null
+    }))
+  });
+});
+
+export const getStripePrices = catchAsync(async (req: Request, res: Response) => {
+  const { product, active, limit = 100, starting_after, ending_before, currency, type } = req.query;
+
+  const params: any = {
+    limit: Math.min(Number(limit), 100)
+  };
+
+  if (product) params.product = product;
+  if (active !== undefined) params.active = active === 'true';
+  if (starting_after) params.starting_after = starting_after;
+  if (ending_before) params.ending_before = ending_before;
+  if (currency) params.currency = currency;
+  if (type) params.type = type;
+
+  const prices = await stripe.prices.list(params);
+
+  // Get product details for each price
+  const pricesWithProducts = await Promise.all(
+    prices.data.map(async (price) => {
+      const product = await stripe.products.retrieve(price.product as string);
+      return {
+        ...price,
+        product_details: product
+      };
+    })
+  );
+
+  responseHandler.success(res, 'Stripe prices retrieved successfully', {
+    data: pricesWithProducts,
+    has_more: prices.has_more,
+    total_count: prices.data.length
+  });
+});
+
+export const createStripePrice = catchAsync(async (req: Request, res: Response) => {
+  const {
+    product,
+    currency,
+    unit_amount,
+    recurring,
+    nickname,
+    active = true,
+    billing_scheme,
+    tiers,
+    tiers_mode,
+    transform_quantity,
+    metadata,
+    lookup_key,
+    tax_behavior
+  } = req.body;
+
+  const priceData: any = {
+    product,
+    currency,
+    active
+  };
+
+  if (nickname) priceData.nickname = nickname;
+  if (metadata) priceData.metadata = metadata;
+  if (lookup_key) priceData.lookup_key = lookup_key;
+  if (tax_behavior) priceData.tax_behavior = tax_behavior;
+  if (transform_quantity) priceData.transform_quantity = transform_quantity;
+
+  // Handle billing scheme
+  if (billing_scheme === 'tiered') {
+    priceData.billing_scheme = 'tiered';
+    priceData.tiers = tiers;
+    priceData.tiers_mode = tiers_mode;
+  } else if (billing_scheme === 'per_unit') {
+    priceData.billing_scheme = 'per_unit';
+    priceData.unit_amount = unit_amount;
+  }
+
+  // Handle recurring prices
+  if (recurring) {
+    priceData.recurring = recurring;
+  }
+
+  const price = await stripe.prices.create(priceData);
+
+  responseHandler.success(res, 'Stripe price created successfully', price);
+});
+
+export const updateStripePrice = catchAsync(async (req: Request, res: Response) => {
+  const { priceId } = req.params;
+  const { nickname, active, metadata, lookup_key, tax_behavior } = req.body;
+
+  const updateData: any = {};
+
+  if (nickname !== undefined) updateData.nickname = nickname;
+  if (active !== undefined) updateData.active = active;
+  if (metadata !== undefined) updateData.metadata = metadata;
+  if (lookup_key !== undefined) updateData.lookup_key = lookup_key;
+  if (tax_behavior !== undefined) updateData.tax_behavior = tax_behavior;
+
+  const price = await stripe.prices.update(priceId, updateData);
+
+  responseHandler.success(res, 'Stripe price updated successfully', price);
+});
+
+export const getStripePriceById = catchAsync(async (req: Request, res: Response) => {
+  const { priceId } = req.params;
+
+  const price = await stripe.prices.retrieve(priceId);
+  const product = await stripe.products.retrieve(price.product as string);
+
+  responseHandler.success(res, 'Stripe price retrieved successfully', {
+    ...price,
+    product_details: product
+  });
+});
+
+export const bulkUpdateStripePrices = catchAsync(async (req: Request, res: Response) => {
+  const { prices } = req.body;
+
+  const results = await Promise.allSettled(
+    prices.map(async (price: any) => {
+      const updateData: any = {};
+      if (price.nickname !== undefined) updateData.nickname = price.nickname;
+      if (price.active !== undefined) updateData.active = price.active;
+      if (price.metadata !== undefined) updateData.metadata = price.metadata;
+      if (price.lookup_key !== undefined) updateData.lookup_key = price.lookup_key;
+
+      return await stripe.prices.update(price.id, updateData);
+    })
+  );
+
+  const successful = results.filter(r => r.status === 'fulfilled').length;
+  const failed = results.filter(r => r.status === 'rejected').length;
+
+  responseHandler.success(res, 'Bulk price update completed', {
+    successful,
+    failed,
+    total: prices.length,
+    results: results.map((r, i) => ({
+      id: prices[i].id,
+      status: r.status,
+      error: r.status === 'rejected' ? r.reason.message : null
+    }))
+  });
+});
+
+export const getStripeCoupons = catchAsync(async (req: Request, res: Response) => {
+  const { limit = 100, starting_after, ending_before, created } = req.query;
+
+  const params: any = {
+    limit: Math.min(Number(limit), 100)
+  };
+
+  if (starting_after) params.starting_after = starting_after;
+  if (ending_before) params.ending_before = ending_before;
+  if (created) params.created = created;
+
+  const coupons = await stripe.coupons.list(params);
+
+  // Get usage stats for each coupon
+  const couponsWithStats = await Promise.all(
+    coupons.data.map(async (coupon) => {
+      try {
+        const promoCodes = await stripe.promotionCodes.list({
+          coupon: coupon.id,
+          limit: 100
+        });
+
+        const totalRedemptions = promoCodes.data.reduce((sum, promo) => sum + promo.times_redeemed, 0);
+
+        return {
+          ...coupon,
+          promo_codes_count: promoCodes.data.length,
+          total_redemptions: totalRedemptions,
+          active_promo_codes: promoCodes.data.filter(p => p.active).length
+        };
+      } catch (error) {
+        return {
+          ...coupon,
+          promo_codes_count: 0,
+          total_redemptions: coupon.times_redeemed,
+          active_promo_codes: 0
+        };
+      }
+    })
+  );
+
+  responseHandler.success(res, 'Stripe coupons retrieved successfully', {
+    data: couponsWithStats,
+    has_more: coupons.has_more,
+    total_count: coupons.data.length
+  });
+});
+
+export const createStripeCoupon = catchAsync(async (req: Request, res: Response) => {
+  const {
+    id,
+    name,
+    percent_off,
+    amount_off,
+    currency,
+    duration,
+    duration_in_months,
+    max_redemptions,
+    redeem_by
+  } = req.body;
+
+  const couponData: any = {
+    name,
+    duration
+  };
+
+  if (id) couponData.id = id;
+  if (percent_off) couponData.percent_off = percent_off;
+  if (amount_off) {
+    couponData.amount_off = amount_off;
+    couponData.currency = currency;
+  }
+  if (duration_in_months) couponData.duration_in_months = duration_in_months;
+  if (max_redemptions) couponData.max_redemptions = max_redemptions;
+  if (redeem_by) couponData.redeem_by = redeem_by;
+
+  const coupon = await stripe.coupons.create(couponData);
+
+  responseHandler.success(res, 'Stripe coupon created successfully', coupon);
+});
+
+export const updateStripeCoupon = catchAsync(async (req: Request, res: Response) => {
+  const { couponId } = req.params;
+  const { name } = req.body;
+
+  const coupon = await stripe.coupons.update(couponId, {
+    name
+  });
+
+  responseHandler.success(res, 'Stripe coupon updated successfully', coupon);
+});
+
+export const deleteStripeCoupon = catchAsync(async (req: Request, res: Response) => {
+  const { couponId } = req.params;
+
+  const coupon = await stripe.coupons.del(couponId);
+
+  responseHandler.success(res, 'Stripe coupon deleted successfully', coupon);
+});
+
+export const getStripePromoCodes = catchAsync(async (req: Request, res: Response) => {
+  const { limit = 100, starting_after, ending_before, active, coupon, customer, created } = req.query;
+
+  const params: any = {
+    limit: Math.min(Number(limit), 100)
+  };
+
+  if (starting_after) params.starting_after = starting_after;
+  if (ending_before) params.ending_before = ending_before;
+  if (active !== undefined) params.active = active === 'true';
+  if (coupon) params.coupon = coupon;
+  if (customer) params.customer = customer;
+  if (created) params.created = created;
+
+  const promoCodes = await stripe.promotionCodes.list(params);
+  const promoCodesWithDetails = await Promise.all(
+    promoCodes.data.map(async (promoCode) => {
+      if (promoCode.active) {
+        const couponId = typeof promoCode.coupon === 'string' ? promoCode.coupon : promoCode.coupon.id;
+        const couponDetails = await stripe.coupons.retrieve(couponId);
+        return {
+          ...promoCode,
+          coupon_details: couponDetails
+        };
+      } else {
+        return {
+          ...promoCode,
+          coupon_details: null
+        };
+      }
+
+    })
+  );
+  console.log('promoCodesWithDetails -> ', promoCodesWithDetails);
+  responseHandler.success(res, 'Stripe promo codes retrieved successfully', {
+    data: promoCodesWithDetails,
+    has_more: promoCodes.has_more,
+    total_count: promoCodes.data.length
+  });
+});
+
+export const createStripePromoCode = catchAsync(async (req: Request, res: Response) => {
+  const {
+    coupon,
+    code,
+    active = true,
+    expires_at,
+    max_redemptions,
+    restrictions
+  } = req.body;
+
+  const promoCodeData: any = {
+    coupon,
+    active
+  };
+
+  if (code) promoCodeData.code = code;
+  if (expires_at) promoCodeData.expires_at = expires_at;
+  if (max_redemptions) promoCodeData.max_redemptions = max_redemptions;
+  if (restrictions) promoCodeData.restrictions = restrictions;
+
+  const promoCode = await stripe.promotionCodes.create(promoCodeData);
+
+  responseHandler.success(res, 'Stripe promo code created successfully', promoCode);
+});
+
+export const updateStripePromoCode = catchAsync(async (req: Request, res: Response) => {
+  const { active, metadata, id } = req.body;
+
+  const updateData: any = {};
+  if (active !== undefined) updateData.active = active;
+  if (metadata !== undefined) updateData.metadata = metadata;
+
+  const promoCode = await stripe.promotionCodes.update(id, updateData);
+
+  responseHandler.success(res, 'Stripe promo code updated successfully', promoCode);
+});
+
+export const getStripeCouponById = catchAsync(async (req: Request, res: Response) => {
+  const { couponId } = req.params;
+
+  const coupon = await stripe.coupons.retrieve(couponId);
+  const promoCodes = await stripe.promotionCodes.list({
+    coupon: couponId,
+    limit: 100
+  });
+
+  const totalRedemptions = promoCodes.data.reduce((sum, promo) => sum + promo.times_redeemed, 0);
+
+  responseHandler.success(res, 'Stripe coupon retrieved successfully', {
+    ...coupon,
+    promo_codes: promoCodes.data,
+    promo_codes_count: promoCodes.data.length,
+    total_redemptions: totalRedemptions,
+    active_promo_codes: promoCodes.data.filter(p => p.active).length
+  });
+});
+
+export const getStripePromoCodeById = catchAsync(async (req: Request, res: Response) => {
+  const { promoCodeId } = req.params;
+
+  const promoCode = await stripe.promotionCodes.retrieve(promoCodeId);
+  const couponId = typeof promoCode.coupon === 'string' ? promoCode.coupon : promoCode.coupon.id;
+  const couponDetails = await stripe.coupons.retrieve(couponId);
+
+  responseHandler.success(res, 'Stripe promo code retrieved successfully', {
+    ...promoCode,
+    coupon_details: couponDetails
+  });
+});
+
+export const bulkCreateStripePromoCodes = catchAsync(async (req: Request, res: Response) => {
+  const { coupon, count, prefix, active = true, expires_at, restrictions } = req.body;
+
+  const promoCodes: any[] = [];
+  const errors: any[] = [];
+
+  for (let i = 0; i < count; i++) {
+    try {
+      const promoCodeData: any = {
+        coupon,
+        active
+      };
+
+      if (prefix) {
+        promoCodeData.code = `${prefix}${String(i + 1).padStart(3, '0')}`;
+      }
+      if (expires_at) promoCodeData.expires_at = expires_at;
+      if (restrictions) promoCodeData.restrictions = restrictions;
+
+      const promoCode = await stripe.promotionCodes.create(promoCodeData);
+      promoCodes.push(promoCode);
+    } catch (error) {
+      errors.push({
+        index: i,
+        error: (error as Error).message
+      });
+    }
+  }
+
+  responseHandler.success(res, 'Bulk promo codes creation completed', {
+    successful: promoCodes.length,
+    failed: errors.length,
+    total: count,
+    promo_codes: promoCodes,
+    errors
+  });
+});
+
+export const getStripeAnalytics = catchAsync(async (req: Request, res: Response) => {
+  const { period = '30d' } = req.query;
+
+  // Calculate date range
+  const endDate = new Date();
+  const startDate = new Date();
+
+  switch (period) {
+    case '7d':
+      startDate.setDate(startDate.getDate() - 7);
+      break;
+    case '30d':
+      startDate.setDate(startDate.getDate() - 30);
+      break;
+    case '90d':
+      startDate.setDate(startDate.getDate() - 90);
+      break;
+    default:
+      startDate.setDate(startDate.getDate() - 30);
+  }
+
+  const startTimestamp = Math.floor(startDate.getTime() / 1000);
+  const endTimestamp = Math.floor(endDate.getTime() / 1000);
+
+  // Get analytics data
+  const [products, prices, coupons, promoCodes] = await Promise.all([
+    stripe.products.list({ limit: 100 }),
+    stripe.prices.list({ limit: 100 }),
+    stripe.coupons.list({ limit: 100 }),
+    stripe.promotionCodes.list({ limit: 100 })
+  ]);
+
+  // Calculate metrics
+  const activeProducts = products.data.filter(p => p.active).length;
+  const activePrices = prices.data.filter(p => p.active).length;
+  const activePromoCodes = promoCodes.data.filter(p => p.active).length;
+
+  const totalCouponRedemptions = coupons.data.reduce((sum, coupon) => sum + coupon.times_redeemed, 0);
+  const totalPromoCodeRedemptions = promoCodes.data.reduce((sum, promo) => sum + promo.times_redeemed, 0);
+
+  responseHandler.success(res, 'Stripe analytics retrieved successfully', {
+    period,
+    date_range: {
+      start: startDate.toISOString(),
+      end: endDate.toISOString()
+    },
+    metrics: {
+      products: {
+        total: products.data.length,
+        active: activeProducts,
+        inactive: products.data.length - activeProducts
+      },
+      prices: {
+        total: prices.data.length,
+        active: activePrices,
+        inactive: prices.data.length - activePrices,
+        one_time: prices.data.filter(p => !p.recurring).length,
+        recurring: prices.data.filter(p => p.recurring).length
+      },
+      coupons: {
+        total: coupons.data.length,
+        valid: coupons.data.filter(c => c.valid).length,
+        total_redemptions: totalCouponRedemptions
+      },
+      promo_codes: {
+        total: promoCodes.data.length,
+        active: activePromoCodes,
+        inactive: promoCodes.data.length - activePromoCodes,
+        total_redemptions: totalPromoCodeRedemptions
+      }
+    }
+  });
 });
 
 export {

@@ -43,6 +43,9 @@ interface SubscriptionInfo {
   cancelAtPeriodEnd: boolean;
   seatType?: string;
   quantity?: number;
+  organizationSubscriptionId?: string;
+  organizationName?: string;
+  canEdit?: boolean;
 }
 
 const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
@@ -53,6 +56,8 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
   const [processing, setProcessing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showAddPaymentMethod, setShowAddPaymentMethod] = useState(false);
+  const [editingQuantity, setEditingQuantity] = useState<string | null>(null);
+  const [newQuantities, setNewQuantities] = useState<Record<string, number>>({});
 
   useEffect(() => {
     loadBillingData();
@@ -175,6 +180,65 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
     } catch (error) {
       console.error('Error reactivating subscription:', error);
       setError('Failed to reactivate subscription');
+    } finally {
+      setProcessing(null);
+    }
+  };
+
+  const handleEditQuantity = (subscriptionId: string, currentQuantity: number) => {
+    setEditingQuantity(subscriptionId);
+    setNewQuantities(prev => ({ ...prev, [subscriptionId]: currentQuantity }));
+  };
+
+  const handleCancelEdit = (subscriptionId: string) => {
+    setEditingQuantity(null);
+    setNewQuantities(prev => {
+      const updated = { ...prev };
+      delete updated[subscriptionId];
+      return updated;
+    });
+  };
+
+  const handleUpdateQuantity = async (subscription: SubscriptionInfo) => {
+    if (!subscription.organizationSubscriptionId || !subscription.seatType) return;
+    
+    const newQuantity = newQuantities[subscription.id];
+    const currentQuantity = subscription.quantity || 0;
+    
+    if (newQuantity === currentQuantity) {
+      handleCancelEdit(subscription.id);
+      return;
+    }
+
+    try {
+      setProcessing(subscription.id);
+      
+      if (newQuantity > currentQuantity) {
+        // Add more seats
+        const additionalSeats = newQuantity - currentQuantity;
+        await stripeService.purchaseMultipleSeats(
+          subscription.organizationSubscriptionId,
+          subscription.seatType === 'ADVANCED' ? additionalSeats : 0,
+          subscription.seatType === 'LIMITED' ? additionalSeats : 0,
+          undefined,
+          window.location.href,
+          window.location.href
+        );
+      } else {
+        // This would require a different API to reduce seats
+        // For now, we'll show an error
+        setError('Reducing seat quantities is not yet supported. Please contact support.');
+        handleCancelEdit(subscription.id);
+        return;
+      }
+      
+      // Reload data after successful update
+      await loadBillingData();
+      handleCancelEdit(subscription.id);
+      setError(null);
+    } catch (error) {
+      console.error('Error updating quantity:', error);
+      setError('Failed to update seat quantity');
     } finally {
       setProcessing(null);
     }
@@ -408,8 +472,12 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
                               <span className="font-medium text-gray-900">
                                 {subscription.type === 'individual' && 'Individual Plan'}
                                 {subscription.type === 'organization' && 'Organization Plan'}
-                                {subscription.type === 'seat' && `${subscription.seatType} Seat`}
-                                {subscription.quantity && subscription.quantity > 1 && ` (${subscription.quantity})`}
+                                {subscription.type === 'seat' && (
+                                  <>
+                                    {subscription.seatType} Seats
+                                    {subscription.organizationName && ` - ${subscription.organizationName}`}
+                                  </>
+                                )}
                               </span>
                               <span className={`px-2 py-1 rounded text-xs font-medium ${
                                 subscription.status === 'active' 
@@ -426,29 +494,82 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
                             </div>
                             <p className="text-sm text-gray-500">
                               {formatAmount(subscription.amount, subscription.currency)} per {subscription.interval}
+                              {subscription.type === 'seat' && subscription.quantity && ` × ${subscription.quantity} = ${formatAmount((subscription.amount * subscription.quantity), subscription.currency)}`}
                             </p>
+                            {subscription.type === 'seat' && subscription.canEdit && (
+                              <div className="flex items-center space-x-2 mt-1">
+                                <span className="text-sm text-gray-500">Quantity:</span>
+                                {editingQuantity === subscription.id ? (
+                                  <div className="flex items-center space-x-2">
+                                    <input
+                                      type="number"
+                                      min="1"
+                                      max="100"
+                                      value={newQuantities[subscription.id] || subscription.quantity || 1}
+                                      onChange={(e) => setNewQuantities(prev => ({ 
+                                        ...prev, 
+                                        [subscription.id]: parseInt(e.target.value) || 1 
+                                      }))}
+                                      className="w-16 px-2 py-1 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                    <button
+                                      onClick={() => handleUpdateQuantity(subscription)}
+                                      disabled={processing === subscription.id}
+                                      className="px-2 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                                    >
+                                      {processing === subscription.id ? '...' : 'Save'}
+                                    </button>
+                                    <button
+                                      onClick={() => handleCancelEdit(subscription.id)}
+                                      className="px-2 py-1 text-xs border border-gray-300 rounded hover:bg-gray-50"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center space-x-2">
+                                    <span className="text-sm font-medium text-gray-900">{subscription.quantity}</span>
+                                    <button
+                                      onClick={() => handleEditQuantity(subscription.id, subscription.quantity || 1)}
+                                      className="p-1 text-gray-400 hover:text-blue-600 transition-colors"
+                                      title="Edit quantity"
+                                    >
+                                      <Edit3 className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                             <p className="text-sm text-gray-500">
                               {subscription.cancelAtPeriodEnd ? 'Ends' : 'Renews'} on {formatDate(subscription.currentPeriodEnd)}
                             </p>
                           </div>
                         </div>
                         <div className="flex items-center space-x-2">
-                          {subscription.cancelAtPeriodEnd ? (
-                            <button
-                              onClick={() => handleReactivateSubscription(subscription.id)}
-                              disabled={processing === subscription.id}
-                              className="px-3 py-1 text-sm bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors disabled:opacity-50"
-                            >
-                              {processing === subscription.id ? 'Reactivating...' : 'Reactivate'}
-                            </button>
+                          {subscription.type === 'seat' && subscription.canEdit ? (
+                            <div className="text-sm text-gray-500 italic">
+                              Use quantity editor to modify seats
+                            </div>
                           ) : (
-                            <button
-                              onClick={() => handleCancelSubscription(subscription.id)}
-                              disabled={processing === subscription.id}
-                              className="px-3 py-1 text-sm border border-red-300 text-red-600 rounded-md hover:bg-red-50 transition-colors disabled:opacity-50"
-                            >
-                              {processing === subscription.id ? 'Canceling...' : 'Cancel'}
-                            </button>
+                            <>
+                              {subscription.cancelAtPeriodEnd ? (
+                                <button
+                                  onClick={() => handleReactivateSubscription(subscription.id)}
+                                  disabled={processing === subscription.id}
+                                  className="px-3 py-1 text-sm bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors disabled:opacity-50"
+                                >
+                                  {processing === subscription.id ? 'Reactivating...' : 'Reactivate'}
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() => handleCancelSubscription(subscription.id)}
+                                  disabled={processing === subscription.id}
+                                  className="px-3 py-1 text-sm border border-red-300 text-red-600 rounded-md hover:bg-red-50 transition-colors disabled:opacity-50"
+                                >
+                                  {processing === subscription.id ? 'Canceling...' : 'Cancel'}
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </div>

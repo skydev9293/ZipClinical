@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  CreditCard, 
-  X, 
-  Plus, 
-  Trash2, 
+import {
+  CreditCard,
+  X,
+  Plus,
+  Trash2,
   Edit3,
   Check,
   AlertCircle,
@@ -70,7 +70,7 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
         stripeService.getPaymentMethods(),
         stripeService.getBillingSubscriptions()
       ]);
-      
+
       setPaymentMethods(paymentMethodsData);
       setSubscriptions(subscriptionsData);
     } catch (error) {
@@ -85,15 +85,15 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
     try {
       setProcessing(paymentMethodId);
       await stripeService.setDefaultPaymentMethod(paymentMethodId);
-      
+
       // Update local state
-      setPaymentMethods(prev => 
+      setPaymentMethods(prev =>
         prev.map(pm => ({
           ...pm,
           isDefault: pm.id === paymentMethodId
         }))
       );
-      
+
       setError(null);
     } catch (error) {
       console.error('Error setting default payment method:', error);
@@ -105,11 +105,11 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
 
   const handleDeletePaymentMethod = async (paymentMethodId: string) => {
     if (!confirm('Are you sure you want to delete this payment method?')) return;
-    
+
     try {
       setProcessing(paymentMethodId);
       await stripeService.deletePaymentMethod(paymentMethodId);
-      
+
       // Update local state
       setPaymentMethods(prev => prev.filter(pm => pm.id !== paymentMethodId));
       setError(null);
@@ -125,7 +125,7 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
     try {
       setProcessing('add-payment-method');
       const { setupIntent } = await stripeService.createSetupIntent();
-      
+
       // This would typically integrate with Stripe Elements
       // For now, we'll just show a placeholder
       setShowAddPaymentMethod(true);
@@ -140,20 +140,20 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
 
   const handleCancelSubscription = async (subscriptionId: string) => {
     if (!confirm('Are you sure you want to cancel this subscription? It will remain active until the end of the current billing period.')) return;
-    
+
     try {
       setProcessing(subscriptionId);
       await stripeService.cancelSubscription({ subscriptionId });
-      
+
       // Update local state
-      setSubscriptions(prev => 
-        prev.map(sub => 
-          sub.id === subscriptionId 
+      setSubscriptions(prev =>
+        prev.map(sub =>
+          sub.id === subscriptionId
             ? { ...sub, cancelAtPeriodEnd: true }
             : sub
         )
       );
-      
+
       setError(null);
     } catch (error) {
       console.error('Error canceling subscription:', error);
@@ -167,15 +167,15 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
     try {
       setProcessing(subscriptionId);
       await stripeService.reactivateSubscription({ subscriptionId });
-      
-      setSubscriptions(prev => 
-        prev.map(sub => 
-          sub.id === subscriptionId 
+
+      setSubscriptions(prev =>
+        prev.map(sub =>
+          sub.id === subscriptionId
             ? { ...sub, cancelAtPeriodEnd: false }
             : sub
         )
       );
-      
+
       setError(null);
     } catch (error) {
       console.error('Error reactivating subscription:', error);
@@ -201,10 +201,10 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
 
   const handleUpdateQuantity = async (subscription: SubscriptionInfo) => {
     if (!subscription.organizationSubscriptionId || !subscription.seatType) return;
-    
+
     const newQuantity = newQuantities[subscription.id];
     const currentQuantity = subscription.quantity || 0;
-    
+
     if (newQuantity === currentQuantity) {
       handleCancelEdit(subscription.id);
       return;
@@ -212,27 +212,17 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
 
     try {
       setProcessing(subscription.id);
-      
-      if (newQuantity > currentQuantity) {
-        // Add more seats
-        const additionalSeats = newQuantity - currentQuantity;
-        await stripeService.purchaseMultipleSeats(
-          subscription.organizationSubscriptionId,
-          subscription.seatType === 'ADVANCED' ? additionalSeats : 0,
-          subscription.seatType === 'LIMITED' ? additionalSeats : 0,
-          undefined,
-          window.location.href,
-          window.location.href
-        );
-      } else {
-        // This would require a different API to reduce seats
-        // For now, we'll show an error
-        setError('Reducing seat quantities is not yet supported. Please contact support.');
-        handleCancelEdit(subscription.id);
-        return;
-      }
-      
-      // Reload data after successful update
+
+
+      const additionalSeats = newQuantity - currentQuantity;
+      await stripeService.purchaseMultipleSeats(
+        subscription.organizationSubscriptionId,
+        subscription.seatType === 'ADVANCED' ? additionalSeats : 0,
+        subscription.seatType === 'LIMITED' ? additionalSeats : 0,
+        undefined,
+        window.location.href,
+        window.location.href
+      );
       await loadBillingData();
       handleCancelEdit(subscription.id);
       setError(null);
@@ -307,7 +297,7 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
               <div className="flex-1">
                 <h3 className="text-sm font-medium text-red-800">Error</h3>
                 <p className="text-sm text-red-700 mt-1">{error}</p>
-                <button 
+                <button
                   onClick={() => setError(null)}
                   className="text-sm text-red-600 underline mt-2 hover:text-red-800 transition-colors"
                 >
@@ -323,21 +313,19 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
           <nav className="flex space-x-8 px-6">
             <button
               onClick={() => setActiveTab('payment-methods')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm ${
-                activeTab === 'payment-methods'
+              className={`py-4 px-1 border-b-2 font-medium text-sm ${activeTab === 'payment-methods'
                   ? 'border-blue-500 text-blue-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
+                }`}
             >
               Payment Methods
             </button>
             <button
               onClick={() => setActiveTab('subscriptions')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm ${
-                activeTab === 'subscriptions'
+              className={`py-4 px-1 border-b-2 font-medium text-sm ${activeTab === 'subscriptions'
                   ? 'border-blue-500 text-blue-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
+                }`}
             >
               Subscriptions
             </button>
@@ -382,9 +370,8 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
                   {paymentMethods.map((method) => (
                     <div
                       key={method.id}
-                      className={`border rounded-lg p-4 ${
-                        method.isDefault ? 'border-blue-500 bg-blue-50' : 'border-gray-200'
-                      }`}
+                      className={`border rounded-lg p-4 ${method.isDefault ? 'border-blue-500 bg-blue-50' : 'border-gray-200'
+                        }`}
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-3">
@@ -450,19 +437,17 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
                   {subscriptions.map((subscription) => (
                     <div
                       key={subscription.id}
-                      className={`border rounded-lg p-4 ${
-                        subscription.cancelAtPeriodEnd 
-                          ? 'border-orange-200 bg-orange-50' 
+                      className={`border rounded-lg p-4 ${subscription.cancelAtPeriodEnd
+                          ? 'border-orange-200 bg-orange-50'
                           : 'border-gray-200'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-3">
-                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                            subscription.type === 'individual' ? 'bg-blue-100' :
-                            subscription.type === 'organization' ? 'bg-purple-100' :
-                            'bg-green-100'
-                          }`}>
+                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${subscription.type === 'individual' ? 'bg-blue-100' :
+                              subscription.type === 'organization' ? 'bg-purple-100' :
+                                'bg-green-100'
+                            }`}>
                             {subscription.type === 'individual' && <Shield className="w-5 h-5 text-blue-600" />}
                             {subscription.type === 'organization' && <Settings className="w-5 h-5 text-purple-600" />}
                             {subscription.type === 'seat' && <CreditCard className="w-5 h-5 text-green-600" />}
@@ -479,11 +464,10 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
                                   </>
                                 )}
                               </span>
-                              <span className={`px-2 py-1 rounded text-xs font-medium ${
-                                subscription.status === 'active' 
-                                  ? 'bg-green-100 text-green-700' 
+                              <span className={`px-2 py-1 rounded text-xs font-medium ${subscription.status === 'active'
+                                  ? 'bg-green-100 text-green-700'
                                   : 'bg-gray-100 text-gray-700'
-                              }`}>
+                                }`}>
                                 {subscription.status}
                               </span>
                               {subscription.cancelAtPeriodEnd && (
@@ -506,9 +490,9 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
                                       min="1"
                                       max="100"
                                       value={newQuantities[subscription.id] || subscription.quantity || 1}
-                                      onChange={(e) => setNewQuantities(prev => ({ 
-                                        ...prev, 
-                                        [subscription.id]: parseInt(e.target.value) || 1 
+                                      onChange={(e) => setNewQuantities(prev => ({
+                                        ...prev,
+                                        [subscription.id]: parseInt(e.target.value) || 1
                                       }))}
                                       className="w-16 px-2 py-1 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
@@ -548,7 +532,7 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
                         <div className="flex items-center space-x-2">
                           {subscription.type === 'seat' && subscription.canEdit ? (
                             <div className="text-sm text-gray-500 italic">
-                              Use quantity editor to modify seats
+                              
                             </div>
                           ) : (
                             <>

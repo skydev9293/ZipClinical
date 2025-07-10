@@ -363,6 +363,8 @@ const createMultipleSeatCheckout = catchAsync(async (req: Request<{}, {}, Create
   const { organizationSubscriptionId, seats, successUrl, cancelUrl, promoCode } = req.body;
   const userId = req.user!.userId;
 
+  console.log('payload ----------->', req.body);
+
   const orgSubscription = await prisma.organizationSubscription.findUnique({
     where: { id: organizationSubscriptionId },
     include: { 
@@ -399,7 +401,9 @@ const createMultipleSeatCheckout = catchAsync(async (req: Request<{}, {}, Create
         existingSubscription: existingSeat
       });
     } else {
-      seatsToCreate.push(seat);
+      if(seat.quantity > 0) {
+        seatsToCreate.push(seat);
+      }
     }
   }
 

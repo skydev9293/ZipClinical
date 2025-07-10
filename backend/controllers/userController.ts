@@ -88,7 +88,24 @@ const getUsers = catchAsync(async (req: Request, res: Response): Promise<void> =
   const users = await prisma.user.findMany({
     where: { isActive: true, isAdmin: false },
     include: {
-      organization: true
+      organization: true,
+      role: true,
+      individualSubscription: true,
+      organizationOwnership: {
+        include: {
+          organization: true
+        }
+      },
+      seatSubscriptions: {
+        include: {
+          organizationSubscription: {
+            include: {
+              organization: true
+            }
+          }
+        }
+      },
+      promoCodeUsage: true
     },
     orderBy: { createdAt: 'desc' }
   });

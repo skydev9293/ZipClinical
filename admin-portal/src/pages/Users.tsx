@@ -22,6 +22,38 @@ interface Organization {
   description?: string;
 }
 
+interface Role {
+  id: string;
+  name: string;
+  displayName: string;
+  description?: string;
+}
+
+interface Subscription {
+  id: string;
+  status: string;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  cancelAtPeriodEnd: boolean;
+  canceledAt?: string;
+  stripeSubscriptionId: string;
+  stripePriceId: string;
+  stripeProductId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface PromoCodeUsage {
+  id: string;
+  stripeCouponId: string;
+  stripePromotionCodeId?: string;
+  subscriptionType: string;
+  subscriptionId: string;
+  discountAmount: number;
+  discountType: string;
+  usedAt: string;
+}
+
 interface User {
   id: string;
   firstName: string;
@@ -29,8 +61,24 @@ interface User {
   email: string;
   isActive: boolean;
   isAdmin: boolean;
+  subscriptionType: string;
   organizationId?: string;
   organization?: Organization;
+  role: Role;
+  individualSubscription?: Subscription;
+  organizationOwnership?: Array<{
+    id: string;
+    organization: Organization;
+  }>;
+  seatSubscriptions?: Array<{
+    id: string;
+    seatType: string;
+    organizationSubscription: {
+      id: string;
+      organization: Organization;
+    };
+  }>;
+  promoCodeUsage?: PromoCodeUsage[];
   createdAt: string;
   updatedAt: string;
 }
@@ -184,8 +232,9 @@ const Users: React.FC = () => {
                          (statusFilter === 'active' && user.isActive) ||
                          (statusFilter === 'inactive' && !user.isActive);
     const matchesRole = roleFilter === 'all' ||
-                       (roleFilter === 'admin' && user.isAdmin) ||
-                       (roleFilter === 'user' && !user.isAdmin);
+                       (roleFilter === 'admin' && (user.role.name === 'admin' || user.isAdmin)) ||
+                       (roleFilter === 'owner' && user.role.name === 'owner') ||
+                       (roleFilter === 'user' && user.role.name === 'user');
     
     return matchesSearch && matchesOrganization && matchesStatus && matchesRole;
   });
@@ -249,6 +298,7 @@ const Users: React.FC = () => {
           >
             <option value="all">All Roles</option>
             <option value="admin">Admin</option>
+            <option value="owner">Owner</option>
             <option value="user">User</option>
           </select>
         </div>
@@ -269,6 +319,9 @@ const Users: React.FC = () => {
                 Role
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Subscription
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Status
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -279,13 +332,13 @@ const Users: React.FC = () => {
           <tbody className="bg-white divide-y divide-gray-200">
             {isLoading ? (
               <tr>
-                <td colSpan={6} className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={7} className="px-6 py-4 text-center text-gray-500">
                   Loading users...
                 </td>
               </tr>
             ) : filteredUsers.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={7} className="px-6 py-4 text-center text-gray-500">
                   No users found
                 </td>
               </tr>
@@ -318,11 +371,26 @@ const Users: React.FC = () => {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                      user.isAdmin
+                      user.role.name === 'admin' || user.isAdmin
                         ? 'bg-purple-100 text-purple-800'
+                        : user.role.name === 'owner'
+                        ? 'bg-yellow-100 text-yellow-800'
                         : 'bg-blue-100 text-blue-800'
                     }`}>
-                      {user.isAdmin ? 'Admin' : 'User'}
+                      {user.role.displayName}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                      user.subscriptionType === 'FREE'
+                        ? 'bg-gray-100 text-gray-800'
+                        : user.subscriptionType === 'INDIVIDUAL'
+                        ? 'bg-green-100 text-green-800'
+                        : user.subscriptionType === 'ORGANIZATION_OWNER'
+                        ? 'bg-blue-100 text-blue-800'
+                        : 'bg-purple-100 text-purple-800'
+                    }`}>
+                      {user.subscriptionType.replace('_', ' ')}
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
@@ -557,11 +625,13 @@ const Users: React.FC = () => {
                     <div>
                       <span className="text-sm font-medium text-gray-700">Role:</span>
                       <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                        selectedUser.isAdmin
+                        selectedUser.role.name === 'admin' || selectedUser.isAdmin
                           ? 'bg-purple-100 text-purple-800'
+                          : selectedUser.role.name === 'owner'
+                          ? 'bg-yellow-100 text-yellow-800'
                           : 'bg-blue-100 text-blue-800'
                       }`}>
-                        {selectedUser.isAdmin ? 'Admin' : 'User'}
+                        {selectedUser.role.displayName}
                       </span>
                     </div>
                     <div>
@@ -589,6 +659,146 @@ const Users: React.FC = () => {
                   </div>
                 </div>
               </div>
+
+              <div className="mt-6">
+                <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-3">
+                  Subscription Information
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <span className="text-sm font-medium text-gray-700">Type:</span>
+                    <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ml-2 ${
+                      selectedUser.subscriptionType === 'FREE'
+                        ? 'bg-gray-100 text-gray-800'
+                        : selectedUser.subscriptionType === 'INDIVIDUAL'
+                        ? 'bg-green-100 text-green-800'
+                        : selectedUser.subscriptionType === 'ORGANIZATION_OWNER'
+                        ? 'bg-blue-100 text-blue-800'
+                        : 'bg-purple-100 text-purple-800'
+                    }`}>
+                      {selectedUser.subscriptionType.replace('_', ' ')}
+                    </span>
+                  </div>
+                  
+                  {selectedUser.individualSubscription && (
+                    <div className="col-span-full">
+                      <div className="bg-gray-50 p-4 rounded-lg">
+                        <h5 className="text-sm font-medium text-gray-700 mb-2">Individual Subscription</h5>
+                        <div className="grid grid-cols-2 gap-4 text-sm">
+                          <div>
+                            <span className="text-gray-600">Status:</span>
+                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ml-2 ${
+                              selectedUser.individualSubscription.status === 'ACTIVE'
+                                ? 'bg-green-100 text-green-800'
+                                : selectedUser.individualSubscription.status === 'CANCELED'
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-yellow-100 text-yellow-800'
+                            }`}>
+                              {selectedUser.individualSubscription.status}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-gray-600">Stripe ID:</span>
+                            <span className="text-gray-900 ml-2">{selectedUser.individualSubscription.stripeSubscriptionId}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-600">Current Period:</span>
+                            <span className="text-gray-900 ml-2">
+                              {new Date(selectedUser.individualSubscription.currentPeriodStart).toLocaleDateString()} - 
+                              {new Date(selectedUser.individualSubscription.currentPeriodEnd).toLocaleDateString()}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-gray-600">Cancel at Period End:</span>
+                            <span className="text-gray-900 ml-2">
+                              {selectedUser.individualSubscription.cancelAtPeriodEnd ? 'Yes' : 'No'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {selectedUser.organizationOwnership && selectedUser.organizationOwnership.length > 0 && (
+                    <div className="col-span-full">
+                      <div className="bg-gray-50 p-4 rounded-lg">
+                        <h5 className="text-sm font-medium text-gray-700 mb-2">Organization Ownership</h5>
+                        <div className="space-y-2">
+                          {selectedUser.organizationOwnership.map((ownership) => (
+                            <div key={ownership.id} className="text-sm">
+                              <span className="font-medium text-gray-900">{ownership.organization.name}</span>
+                              <span className="text-gray-600 ml-2">({ownership.organization.description || 'No description'})</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {selectedUser.seatSubscriptions && selectedUser.seatSubscriptions.length > 0 && (
+                    <div className="col-span-full">
+                      <div className="bg-gray-50 p-4 rounded-lg">
+                        <h5 className="text-sm font-medium text-gray-700 mb-2">Seat Subscriptions</h5>
+                        <div className="space-y-2">
+                          {selectedUser.seatSubscriptions.map((seat) => (
+                            <div key={seat.id} className="text-sm">
+                              <span className="font-medium text-gray-900">{seat.seatType}</span>
+                              <span className="text-gray-600 ml-2">in {seat.organizationSubscription.organization.name}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Transaction History */}
+              {selectedUser.promoCodeUsage && selectedUser.promoCodeUsage.length > 0 && (
+                <div className="mt-6">
+                  <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-3">
+                    Transaction History
+                  </h4>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200">
+                      <thead className="bg-gray-50">
+                        <tr>
+                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Date
+                          </th>
+                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Type
+                          </th>
+                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Discount
+                          </th>
+                          <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Amount
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {selectedUser.promoCodeUsage.map((usage) => (
+                          <tr key={usage.id}>
+                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
+                              {new Date(usage.usedAt).toLocaleDateString()}
+                            </td>
+                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
+                              {usage.subscriptionType.replace('_', ' ')}
+                            </td>
+                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
+                              {usage.discountType}
+                            </td>
+                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
+                              {usage.discountType === 'percentage' ? `${usage.discountAmount}%` : `$${usage.discountAmount}`}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

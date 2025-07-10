@@ -253,7 +253,7 @@ const assignUsersToOrganization = catchAsync(async (req: Request, res: Response)
 
 const getOrganizationMembers = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { organizationId } = req.user!;
-
+  console.log('organizationId', organizationId);
   const members = await prisma.user.findMany({
     where: {
       organizationId,

@@ -220,26 +220,16 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
     try {
       setProcessing(subscription.id);
 
-      if (newQuantity > currentQuantity) {
-        // Add more seats
-        const additionalSeats = newQuantity - currentQuantity;
-        await stripeService.purchaseMultipleSeats(
-          subscription.organizationSubscriptionId,
-          subscription.seatType === 'ADVANCED' ? additionalSeats : 0,
-          subscription.seatType === 'LIMITED' ? additionalSeats : 0,
-          undefined,
-          window.location.href,
-          window.location.href
-        );
-      } else {
-        // This would require a different API to reduce seats
-        // For now, we'll show an error
-        setError('Reducing seat quantities is not yet supported. Please contact support.');
-        handleCancelEdit(subscription.id);
-        return;
-      }
 
-      // Reload data after successful update
+      const additionalSeats = newQuantity - currentQuantity;
+      await stripeService.purchaseMultipleSeats(
+        subscription.organizationSubscriptionId,
+        subscription.seatType === 'ADVANCED' ? additionalSeats : 0,
+        subscription.seatType === 'LIMITED' ? additionalSeats : 0,
+        undefined,
+        window.location.href,
+        window.location.href
+      );
       await loadBillingData();
       handleCancelEdit(subscription.id);
       setError(null);

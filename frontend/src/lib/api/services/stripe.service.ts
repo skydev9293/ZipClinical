@@ -258,7 +258,7 @@ export class StripeService {
   async hasLimitedAccess(): Promise<boolean> {
     const details = await this.getSubscriptionDetails()
     return (
-      details.user.subscriptionType === 'ORGANIZATION_MEMBER' && 
+      details.user.subscriptionType === 'ORGANIZATION_MEMBER' &&
       details.user.seatType === 'LIMITED'
     )
   }
@@ -275,31 +275,31 @@ export class StripeService {
     return organization?.seatSubscriptions?.filter(seat => seat.userId && seat.status === 'ACTIVE') || []
   }
 
-async createMultipleSeatCheckout(data: CreateMultipleSeatCheckoutData): Promise<CheckoutSession> {
+  async createMultipleSeatCheckout(data: CreateMultipleSeatCheckoutData): Promise<CheckoutSession> {
     const response = await apiClient.post<CheckoutSession>('/billing/checkout/seats/multiple', data)
     return response.data!
   }
 
   calculateSeatPricing(
-    advancedQuantity: number, 
-    limitedQuantity: number, 
+    advancedQuantity: number,
+    limitedQuantity: number,
     promoCode?: string
   ): SeatPurchaseSummary {
     const ADVANCED_PRICE = 29;
     const LIMITED_PRICE = 14.99;
-    
+
     const advancedTotal = advancedQuantity * ADVANCED_PRICE;
     const limitedTotal = limitedQuantity * LIMITED_PRICE;
     const subtotal = advancedTotal + limitedTotal;
-    
+
     // Calculate discount (50% for SAVE50 promo code)
     let discount = 0;
     if (promoCode?.toLowerCase() === 'save50') {
       discount = subtotal * 0.5;
     }
-    
+
     const total = subtotal - discount;
-    
+
     return {
       advancedSeats: advancedQuantity,
       limitedSeats: limitedQuantity,
@@ -319,19 +319,11 @@ async createMultipleSeatCheckout(data: CreateMultipleSeatCheckoutData): Promise<
     cancelUrl?: string
   ): Promise<CheckoutSession> {
     const seats = [];
-    
-    if (advancedQuantity > 0) {
-      seats.push({ type: 'ADVANCED' as const, quantity: advancedQuantity });
-    }
-    
-    if (limitedQuantity > 0) {
-      seats.push({ type: 'LIMITED' as const, quantity: limitedQuantity });
-    }
-    
-    if (seats.length === 0) {
-      throw new Error('At least one seat must be selected');
-    }
-    
+
+    seats.push({ type: 'ADVANCED' as const, quantity: advancedQuantity });
+
+    seats.push({ type: 'LIMITED' as const, quantity: limitedQuantity });
+
     return await this.createMultipleSeatCheckout({
       organizationSubscriptionId,
       seats,
@@ -353,7 +345,7 @@ async createMultipleSeatCheckout(data: CreateMultipleSeatCheckoutData): Promise<
   }> {
     const seats = await this.getOrganizationSeats();
     const organization = seats.organizations.find(org => org.id === organizationSubscriptionId);
-    
+
     if (!organization) {
       return {
         totalSeats: 0,
@@ -365,16 +357,16 @@ async createMultipleSeatCheckout(data: CreateMultipleSeatCheckoutData): Promise<
         monthlyCost: 0
       };
     }
-    
+
     const allSeats = organization.seatSubscriptions || [];
     const activeSeats = allSeats.filter(seat => seat.status === 'ACTIVE');
     const advancedSeats = activeSeats.filter(seat => seat.seatType === 'ADVANCED');
     const limitedSeats = activeSeats.filter(seat => seat.seatType === 'LIMITED');
     const assignedSeats = activeSeats.filter(seat => seat.userId);
     const availableSeats = activeSeats.filter(seat => !seat.userId);
-    
+
     const monthlyCost = (advancedSeats.length * 29) + (limitedSeats.length * 14.99);
-    
+
     return {
       totalSeats: allSeats.length,
       advancedSeats: advancedSeats.length,
@@ -391,10 +383,10 @@ async createMultipleSeatCheckout(data: CreateMultipleSeatCheckoutData): Promise<
     const seats = await this.getOrganizationSeats()
     const organization = seats.organizations.find(org => org.id === organizationSubscriptionId)
     const allSeats = organization?.seatSubscriptions || []
-    
+
     const advanced = allSeats.filter(seat => seat.seatType === 'ADVANCED' && seat.status === 'ACTIVE').length
     const limited = allSeats.filter(seat => seat.seatType === 'LIMITED' && seat.status === 'ACTIVE').length
-    
+
     return {
       advanced,
       limited,

@@ -18,7 +18,10 @@ import {
   Building2,
   Tag,
   Layout as LayoutIcon,
-  CheckSquare
+  CheckSquare,
+  CreditCard,
+  Package,
+  DollarSign
 } from 'lucide-react';
 
 interface LayoutProps {
@@ -44,6 +47,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     { name: 'Task Statuses', href: '/task-statuses', icon: CheckSquare },
     { name: 'Task Types', href: '/task-types', icon: Tag },
     { name: 'Task Tags', href: '/task-tags', icon: LayoutIcon },
+    ...(isOwner ? [
+      { name: 'Stripe Products', href: '/stripe-products', icon: Package },
+      { name: 'Stripe Prices', href: '/stripe-prices', icon: DollarSign },
+      { name: 'Stripe Promo Codes', href: '/stripe-promo-codes', icon: CreditCard }
+    ] : []),
     // { name: 'Roles', href: '/roles', icon: UserCheck },
     // { name: 'Settings', href: '/settings', icon: Settings },
   ];

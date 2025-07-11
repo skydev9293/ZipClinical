@@ -109,10 +109,6 @@ export default function Home() {
               email,
               password
             })
-            
-            setTimeout(() => {
-              router.push('/billing')
-            }, 1500)
           } catch (autoSignInError) {
             setSuccess('Account created successfully! Please check your email to verify your account and then sign in.')
             setTimeout(() => {
@@ -138,7 +134,6 @@ export default function Home() {
         }
 
         const response = await authService.signIn(signInData)
-        console.log('response', response);
         setSuccess('Signed in successfully! Redirecting...')
         
         setTimeout(() => {

@@ -27,28 +27,6 @@ export class UserService {
     await apiClient.delete('/users/account')
   }
 
-  async getTeamMembers(): Promise<TeamMember[]> {
-    const response = await apiClient.get<{ members: TeamMember[] }>('/auth/team/members')
-    return response.data!.members
-  }
-
-  async inviteTeamMember(data: InviteTeamMemberData): Promise<TeamMember> {
-    const response = await apiClient.post<{ member: TeamMember }>('/auth/team/invite', data)
-    return response.data!.member
-  }
-
-  async updateMemberRole(memberId: string, data: UpdateMemberRoleData): Promise<TeamMember> {
-    const response = await apiClient.put<{ member: TeamMember }>(
-      `/auth/team/members/${memberId}/role`,
-      data
-    )
-    return response.data!.member
-  }
-
-  async removeMember(memberId: string): Promise<void> {
-    await apiClient.delete(`/auth/team/members/${memberId}`)
-  }
-
   async transferToOrganization(
     companyName: string, 
     companyDescription?: string,

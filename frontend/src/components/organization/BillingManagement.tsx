@@ -220,7 +220,6 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
     try {
       setProcessing(subscription.id);
 
-
       const additionalSeats = newQuantity - currentQuantity;
       await stripeService.purchaseMultipleSeats(
         subscription.organizationSubscriptionId,
@@ -507,12 +506,12 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
                                     <div className="flex items-center space-x-2">
                                       <input
                                         type="number"
-                                        min="1"
+                                        min="0"
                                         max="100"
-                                        value={newQuantities[subscription.id] || subscription.quantity || 1}
+                                        value={newQuantities[subscription.id] ?? subscription.quantity ?? 0}
                                         onChange={(e) => setNewQuantities(prev => ({
                                           ...prev,
-                                          [subscription.id]: parseInt(e.target.value) || 1
+                                          [subscription.id]: parseInt(e.target.value) || 0
                                         }))}
                                         className="w-16 px-2 py-1 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                       />
@@ -534,7 +533,7 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
                                     <div className="flex items-center space-x-2">
                                       <span className="text-sm font-medium text-gray-900">{subscription.quantity}</span>
                                       <button
-                                        onClick={() => handleEditQuantity(subscription.id, subscription.quantity || 1)}
+                                        onClick={() => handleEditQuantity(subscription.id, subscription.quantity || 0)}
                                         className="p-1 text-gray-400 hover:text-blue-600 transition-colors"
                                         title="Edit quantity"
                                       >
@@ -590,4 +589,4 @@ const BillingManagement: React.FC<BillingManagementProps> = ({ onClose }) => {
   );
 };
 
-export default BillingManagement; 
+export default BillingManagement;

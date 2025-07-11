@@ -122,7 +122,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
   const isTaskCompleted = (task: Task) => {
     return task.status?.isFinal;
   };
-  
+
   const shouldHideCompletedTask = (task: Task) => {
     if (!isTaskCompleted(task)) return false;
     
@@ -133,13 +133,6 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
     
     return taskUpdated < midnight;
   };
-
-  // useEffect(() => {
-  //   const tab = window.localStorage.getItem('taskTab');
-  //   if (tab) {
-  //     setActiveTab(tab as TabType);
-  //   }
-  // }, []);
 
   useEffect(() => {
     const delayedSearch = setTimeout(() => {
@@ -260,7 +253,6 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
         }
 
         response = await taskService.getTasks(query);
-        // Filter to only show completed tasks
         response.items = response.items.filter(task => task.status?.isFinal);
       } else {
         const query: GetTasksQuery = {
@@ -284,18 +276,11 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
 
         response = await taskService.getTasks(query);
       }
-      console.log('active tab ----------->', activeTab);
       setDoneTasks(response.items);
-      console.log('doneTasks', response.items.filter(task => task.status?.isFinal));
-      
-      // For done-tasks tab, show all completed tasks (don't filter out old ones)
-      // For other tabs, filter out old completed tasks
       const filteredTasks = activeTab === 'done-tasks' 
         ? response.items 
         : response.items.filter(task => !shouldHideCompletedTask(task));
       
-      console.log('filteredTasks', filteredTasks);
-      console.log('response', response.items);
       setAllTasks(filteredTasks);
     } catch (error) {
       setAllTasks([]);

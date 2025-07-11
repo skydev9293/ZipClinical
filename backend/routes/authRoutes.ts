@@ -12,7 +12,6 @@ import {
     googleOAuthCallback,
     getCurrentUser 
 } from '../controllers/authController';
-import { getTeamMembers,inviteTeamMember,updateMemberRole,removeMember } from '../controllers/teamController';
 import {
     authenticate,
     requireOwner,
@@ -34,10 +33,5 @@ router.post('/refresh-token', refreshToken);
 router.use(authenticate);
 router.get('/me', getCurrentUser);
 router.post('/signout', signout);
-
-router.get('/team/members', getTeamMembers);
-router.post('/team/invite', requireOwner, inviteTeamMember);
-router.put('/team/members/:memberId/role', requireOwner, updateMemberRole);
-router.delete('/team/members/:memberId', requireOwner, removeMember);
 
 export default router;

@@ -12,7 +12,7 @@ import ChatMessages from '../../components/ChatMessages';
 import ChatInput from '../../components/ChatInput';
 import TaskManagement from '../../components/organization/Tasks';
 import { NotificationProvider } from '../../components/NotificationContainer';
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 
 interface ChatFile {
   file: File;
@@ -58,8 +58,7 @@ const AIAssistantPlatform: React.FC = () => {
   useEffect(() => {
     const userString = window ? window.localStorage.getItem("user") || "{}" : "{}";
     const user = JSON.parse(userString);
-    console.log('subscriptionType', user.subscriptionType);
-    if (user.subscriptionType === "FREE") {
+    if (user.subscriptionType === "FREE" && !user.seatType) {
       router.push('/billing');
     }
   }, []);
@@ -359,8 +358,6 @@ const AIAssistantPlatform: React.FC = () => {
         abortControllerRef.current.signal
       );
 
-      // Check if prompt title contains "copilot" - if so, skip code extraction
-      console.log('selectedPrompt', selectedPrompt.title);
       const shouldExtractCodes = !selectedPrompt.title.toLowerCase().includes('copilot');
 
       if (shouldExtractCodes) {

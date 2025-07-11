@@ -24,8 +24,6 @@ const MedicalCodesDisplay: React.FC<MedicalCodesDisplayProps> = ({ extractedCode
   const [isExpanded, setIsExpanded] = useState(true);
   const [isCopyHelperOpen, setIsCopyHelperOpen] = useState(false);
 
-  // Helper functions
-  console.log('extracted Codes', extractedCodes);
   const getAllCodes = (codes: ExtractedCodes): MedicalCode[] => {
     const allCodes: MedicalCode[] = [
       ...codes.icd10Codes,

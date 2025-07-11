@@ -12,8 +12,6 @@ import {
   Building,
   X,
   Save,
-  UserCheck,
-  UserX
 } from 'lucide-react';
 
 interface Organization {
@@ -330,7 +328,6 @@ const Users: React.FC = () => {
   };
 
   const formatCurrency = (amount: number, currency: string = 'USD') => {
-    // Stripe amounts are in cents, so divide by 100 for display
     const actualAmount = amount;
     return new Intl.NumberFormat('en-US', {
       style: 'currency',

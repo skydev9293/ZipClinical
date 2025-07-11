@@ -3,12 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import { 
   CreditCard, 
-  Users, 
   Plus, 
   Minus, 
   Check, 
   Crown, 
-  Building2,
   User,
   AlertCircle,
   ExternalLink,
@@ -16,7 +14,8 @@ import {
   Sparkles,
   Zap,
   Shield,
-  Star,
+  X,
+  Calendar,
 } from 'lucide-react';
 import { stripeService } from '../../lib/api/services/stripe.service';
 import BillingManagement from './BillingManagement';
@@ -52,6 +51,13 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
   const [showPromoInput, setShowPromoInput] = useState<'advanced' | 'limited' | 'individual' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showBillingManagement, setShowBillingManagement] = useState(false);
+  const [showCancelConfirmation, setShowCancelConfirmation] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+
+  // Get current user to determine if it's a personal account
+  const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
+  const currentUser = user ? JSON.parse(user) : null;
+  const isPersonalAccount = !currentUser?.organizationId;
 
   useEffect(() => {
     loadSubscriptionData();
@@ -62,7 +68,7 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
       setLoading(true);
       const [details, seats] = await Promise.all([
         stripeService.getSubscriptionDetails(),
-        stripeService.getOrganizationSeats().catch(() => ({ organizations: [] }))
+        isPersonalAccount ? Promise.resolve({ organizations: [] }) : stripeService.getOrganizationSeats().catch(() => ({ organizations: [] }))
       ]);
       
       setSubscriptionDetails(details);
@@ -75,6 +81,31 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
     }
   };
 
+  const handleCancelSubscription = async () => {
+    if (!subscriptionDetails?.user.individualSubscription) {
+      setError('No active subscription found to cancel');
+      return;
+    }
+
+    try {
+      setCancelling(true);
+      await stripeService.cancelSubscription({
+        subscriptionId: subscriptionDetails.user.individualSubscription.stripeSubscriptionId,
+        cancelAtPeriodEnd: true
+      });
+      
+      // Reload subscription data to reflect changes
+      await loadSubscriptionData();
+      setShowCancelConfirmation(false);
+      setError(null);
+    } catch (error) {
+      console.error('Error cancelling subscription:', error);
+      setError('Failed to cancel subscription. Please try again.');
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   const calculatePrice = (quantity: number, unitPrice: number, hasPromo: boolean = false) => {
     const subtotal = quantity * unitPrice;
     const discount = hasPromo && promoCode.toLowerCase() === 'save50' ? subtotal * 0.5 : 0;
@@ -84,6 +115,7 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
       total: subtotal - discount
     };
   };
+
   const handleSeatPurchase = async (seatType: 'advanced' | 'limited') => {
     try {
       setPurchasing(seatType);
@@ -146,7 +178,6 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
   const isOrgOwner = subscriptionDetails?.user.subscriptionType === 'ORGANIZATION_OWNER';
   const hasActiveSubscription = subscriptionDetails?.hasActiveSubscription;
   const currentOrgSubscription = organizationSeats?.organizations?.[0];
-  console.log('subscriptions ------------->', currentOrgSubscription.seatSubscriptions);
   const advancedPricing = calculatePrice(advancedQuantity, 29, showPromoInput === 'advanced');
   const limitedPricing = calculatePrice(limitedQuantity, 14.99, showPromoInput === 'limited');
 
@@ -155,19 +186,59 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
       {showBillingManagement && (
         <BillingManagement onClose={() => setShowBillingManagement(false)} />
       )}
+      
+      {/* Cancel Subscription Confirmation Modal */}
+      {showCancelConfirmation && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-xl p-6 max-w-md w-full mx-4">
+            <div className="flex items-center space-x-3 mb-4">
+              <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
+                <AlertCircle className="w-5 h-5 text-red-600" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900">Cancel Subscription</h3>
+            </div>
+            
+            <p className="text-gray-600 mb-6">
+              Are you sure you want to cancel your subscription? You'll continue to have access until the end of your current billing period.
+            </p>
+            
+            <div className="flex space-x-3">
+              <button
+                onClick={() => setShowCancelConfirmation(false)}
+                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors"
+              >
+                Keep Subscription
+              </button>
+              <button
+                onClick={handleCancelSubscription}
+                disabled={cancelling}
+                className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 flex items-center justify-center space-x-2"
+              >
+                {cancelling ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
+                    <span>Cancelling...</span>
+                  </>
+                ) : (
+                  <span>Cancel Subscription</span>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
         <div className="max-w-5xl mx-auto px-4 py-6">
-        {/* Header */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            Subscription Management
+            {isPersonalAccount ? 'Personal Subscription' : 'Subscription Management'}
           </h1>
           <p className="text-lg text-gray-600">
-            Manage your subscription and grow your team
+            {isPersonalAccount ? 'Manage your personal subscription and billing' : 'Manage your subscription and grow your team'}
           </p>
         </div>
 
-        {/* Error Alert */}
         {error && (
           <div className="mb-6 bg-red-50 border-l-4 border-red-500 rounded-lg p-4 shadow-sm">
             <div className="flex items-start space-x-3">
@@ -205,18 +276,90 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
                       </p>
                     </div>
                   </div>
-                  <button
-                    onClick={handleCustomerPortal}
-                    className="flex items-center space-x-2 px-4 py-2 bg-white/20 backdrop-blur-sm rounded-lg hover:bg-white/30 transition-all"
-                  >
-                    <Settings className="w-4 h-4" />
-                    <span className="text-sm font-medium">Manage Billing</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </button>
+                  <div className="flex items-center space-x-2">
+                    <button
+                      onClick={handleCustomerPortal}
+                      className="flex items-center space-x-2 px-4 py-2 bg-white/20 backdrop-blur-sm rounded-lg hover:bg-white/30 transition-all"
+                    >
+                      <Settings className="w-4 h-4" />
+                      <span className="text-sm font-medium">Manage Billing</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </button>
+                    
+                    {/* Cancel Subscription Button - Only for personal accounts */}
+                    {isPersonalAccount && subscriptionDetails?.user.individualSubscription && (
+                      <button
+                        onClick={() => setShowCancelConfirmation(true)}
+                        className="flex items-center space-x-2 px-4 py-2 bg-red-500/20 backdrop-blur-sm rounded-lg hover:bg-red-500/30 transition-all"
+                      >
+                        <X className="w-4 h-4" />
+                        <span className="text-sm font-medium">Cancel</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {isOrgOwner && currentOrgSubscription && (
+              {/* Personal Account Subscription Details */}
+              {isPersonalAccount && subscriptionDetails?.user.individualSubscription && (
+                <div className="p-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-4">
+                      <div className="flex items-center space-x-3 mb-3">
+                        <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
+                          <User className="w-4 h-4 text-blue-600" />
+                        </div>
+                        <div>
+                          <h5 className="text-sm font-bold text-blue-900">Individual Plan</h5>
+                          <p className="text-xs text-blue-700">Complete platform access</p>
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center space-x-2 text-xs text-blue-700">
+                          <Check className="w-3 h-3" />
+                          <span>Full AI module access</span>
+                        </div>
+                        <div className="flex items-center space-x-2 text-xs text-blue-700">
+                          <Check className="w-3 h-3" />
+                          <span>Complete ZipTasks functionality</span>
+                        </div>
+                        <div className="flex items-center space-x-2 text-xs text-blue-700">
+                          <Check className="w-3 h-3" />
+                          <span>Priority support</span>
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <div className="bg-gradient-to-br from-green-50 to-emerald-50 border border-green-200 rounded-xl p-4">
+                      <div className="flex items-center space-x-3 mb-3">
+                        <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
+                          <Calendar className="w-4 h-4 text-green-600" />
+                        </div>
+                        <div>
+                          <h5 className="text-sm font-bold text-green-900">Billing Information</h5>
+                          <p className="text-xs text-green-700">Current period details</p>
+                        </div>
+                      </div>
+                      <div className="space-y-1 text-xs text-green-700">
+                        <p>Status: <span className="font-medium">{subscriptionDetails.user.individualSubscription.status}</span></p>
+                        <p>
+                          Period: <span className="font-medium">
+                            {new Date(subscriptionDetails.user.individualSubscription.currentPeriodStart).toLocaleDateString()} - {new Date(subscriptionDetails.user.individualSubscription.currentPeriodEnd).toLocaleDateString()}
+                          </span>
+                        </p>
+                        {subscriptionDetails.user.individualSubscription.cancelAtPeriodEnd && (
+                          <p className="text-red-600 font-medium">
+                            Cancels at period end
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Organization Owner Seat Information */}
+              {!isPersonalAccount && isOrgOwner && currentOrgSubscription && (
                 <div className="p-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                     <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-4">
@@ -238,8 +381,6 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
                         </div>
                       </div>
                     </div>
-
-                    {/* Limited Seats Overview */}
                     <div className="bg-gradient-to-br from-green-50 to-emerald-50 border border-green-200 rounded-xl p-4">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-3">
@@ -266,8 +407,8 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
           </div>
         )}
 
-        {/* Purchase Additional Seats */}
-        {isOrgOwner && currentOrgSubscription && (
+        {/* Purchase Additional Seats - Only for Organization Owners */}
+        {!isPersonalAccount && isOrgOwner && currentOrgSubscription && (
           <div className="mb-8">
             <div className="text-center mb-6">
               <h2 className="text-2xl font-bold text-gray-900 mb-2">Add More Team Members</h2>

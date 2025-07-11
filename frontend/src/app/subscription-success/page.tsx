@@ -33,10 +33,6 @@ export default function SubscriptionSuccess() {
     processSubscription()
   }, [router])
 
-  useEffect(() => {
-    console.log('error', error);
-  } ,[error]);  
-
   const updateProgress = (step: string, progressValue: number) => {
     setCurrentStep(step)
     setProgress(progressValue)
@@ -54,7 +50,6 @@ export default function SubscriptionSuccess() {
       const subscriptionData = await stripeService.getSubscriptionDetails()
       
       const { user } = subscriptionData;
-      console.log('user info', user);
       if(user) {
         localStorage.setItem('user', JSON.stringify(user));
       }

@@ -39,6 +39,7 @@ export interface CompanyMember {
   isAdmin: boolean
   createdAt: string
   organizationId?: string
+  seatType: 'ADVANCED' | 'LIMITED'
   organization?: {
     id: string
     name: string
@@ -168,8 +169,8 @@ export class OrganizationService {
     return response.data!.roles
   }
 
-  async inviteOrganizationMember(email: string, roleId: string, firstName: string, lastName: string): Promise<void> {
-    await apiClient.post('/organizations/send-invitation', { email, roleId, firstName, lastName })
+  async inviteOrganizationMember(email: string, roleId: string, firstName: string, lastName: string, seatType: string): Promise<void> {
+    await apiClient.post('/organizations/send-invitation', { email, roleId, firstName, lastName, seatType })
   }
 
   async updateOrganizationProfile(data: Omit<UpdateOrganizationData, 'id'>): Promise<OrganizationProfile> {

@@ -66,9 +66,7 @@ const TaskTable: React.FC<TaskTableProps> = ({
   isPersonalAccount
 }) => {
   const isTaskCompleted = (task: Task) => {
-    return task.status?.name?.toLowerCase().includes('completed') ||
-      task.status?.name?.toLowerCase().includes('done') ||
-      task.status?.name?.toLowerCase().includes('finished');
+    return task.status?.isFinal;
   };
 
   const getEmptyStateMessage = () => {
@@ -247,12 +245,12 @@ const TaskTable: React.FC<TaskTableProps> = ({
                         {(() => {
                           const dueDateInfo = formatDueDate(task.dueDate);
                           const colorClass = isCompleted 
-                            ? 'text-green-600' // Green for completed
+                            ? 'text-green-600'
                             : dueDateInfo.color === 'danger' 
-                              ? 'text-red-600' // Red for overdue
+                              ? 'text-red-600'
                               : dueDateInfo.color === 'warning'
-                                ? 'text-yellow-600' // Yellow for within 4 hours
-                                : 'text-gray-900'; // Default color
+                                ? 'text-yellow-600'
+                                : 'text-gray-900';
                           
                           return dueDateInfo.tooltip ? (
                             <Tooltip content={dueDateInfo.tooltip}>

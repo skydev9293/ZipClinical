@@ -32,6 +32,7 @@ interface CategorySidebarProps {
   toggleCategoryVisibility: (categoryName: string) => void;
   selectedView: 'ai-modules' | 'tasks';
   onViewSelect: (view: 'ai-modules' | 'tasks') => void;
+  seatType?: 'ADVANCED' | 'LIMITED'
 }
 
 const CategorySidebar: React.FC<CategorySidebarProps> = ({

@@ -3,12 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import { 
   CreditCard, 
-  Users, 
   Plus, 
   Minus, 
   Check, 
   Crown, 
-  Building2,
   User,
   AlertCircle,
   ExternalLink,
@@ -16,7 +14,6 @@ import {
   Sparkles,
   Zap,
   Shield,
-  Star,
   X,
   Calendar,
 } from 'lucide-react';
@@ -71,7 +68,6 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
       setLoading(true);
       const [details, seats] = await Promise.all([
         stripeService.getSubscriptionDetails(),
-        // Only load organization seats if it's not a personal account
         isPersonalAccount ? Promise.resolve({ organizations: [] }) : stripeService.getOrganizationSeats().catch(() => ({ organizations: [] }))
       ]);
       
@@ -182,7 +178,6 @@ const Subscription: React.FC<SubscriptionProps> = ({ onBack }) => {
   const isOrgOwner = subscriptionDetails?.user.subscriptionType === 'ORGANIZATION_OWNER';
   const hasActiveSubscription = subscriptionDetails?.hasActiveSubscription;
   const currentOrgSubscription = organizationSeats?.organizations?.[0];
-  console.log('subscriptions ------------->', currentOrgSubscription?.seatSubscriptions);
   const advancedPricing = calculatePrice(advancedQuantity, 29, showPromoInput === 'advanced');
   const limitedPricing = calculatePrice(limitedQuantity, 14.99, showPromoInput === 'limited');
 

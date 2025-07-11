@@ -122,7 +122,6 @@ const createOrganization = catchAsync(async (req: Request<{}, {}, CreateOrganiza
     defaultDueTimeOffset
   } = req.body;
 
-
   const organization = await prisma.organization.create({
     data: {
       name,
@@ -148,8 +147,6 @@ const createOrganization = catchAsync(async (req: Request<{}, {}, CreateOrganiza
   responseHandler.success(res, 'Organization created successfully', { organization });
 });
 
-
-
 const updateOrganization = catchAsync(async (req: Request<{}, {}, UpdateOrganizationRequest>, res: Response): Promise<void> => {
   const { id, ...updateData } = req.body;
 
@@ -160,7 +157,6 @@ const updateOrganization = catchAsync(async (req: Request<{}, {}, UpdateOrganiza
   if (!existingOrganization) {
     return responseHandler.notFound(res, 'Organization not found');
   }
-
 
   const organization = await prisma.organization.update({
     where: { id },
@@ -225,8 +221,6 @@ const toggleOrganizationStatus = catchAsync(async (req: Request, res: Response):
   responseHandler.success(res, `Organization ${status} successfully`, { organization });
 });
 
-
-
 const assignUsersToOrganization = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const { organizationId, userIds } = req.body;
 
@@ -267,6 +261,7 @@ const getOrganizationMembers = catchAsync(async (req: Request, res: Response): P
       avatar: true,
       isActive: true,
       isAdmin: true,
+      seatType: true, // Include seat type in the response
       createdAt: true,
       role: {
         select: {
@@ -472,16 +467,58 @@ const updateOrganizationProfile = catchAsync(async (req: Request, res: Response)
   responseHandler.success(res, 'Organization profile updated successfully', { organization: updatedOrganization });
 });
 
+const checkSeatAvailability = async (organizationId: string, seatType: 'ADVANCED' | 'LIMITED'): Promise<{ available: number, total: number }> => {
+  const orgSubscription = await prisma.organizationSubscription.findFirst({
+    where: { 
+      organizationId,
+      status: 'ACTIVE'
+    },
+    include: {
+      seatSubscriptions: {
+        where: { seatType }
+      }
+    }
+  });
+
+  if (!orgSubscription || orgSubscription.seatSubscriptions.length === 0) {
+    return { available: 0, total: 0 };
+  }
+
+  const totalSeats = orgSubscription.seatSubscriptions.reduce((sum, sub) => sum + sub.quantity, 0);
+
+  const usedSeats = await prisma.user.count({
+    where: {
+      organizationId,
+      seatType,
+      isActive: true
+    }
+  });
+
+  return {
+    available: Math.max(0, totalSeats - usedSeats),
+    total: totalSeats
+  };
+};
+
 const sendOrganizationInvitation = catchAsync(async (req: Request, res: Response): Promise<void> => {
-  const { email, roleId, firstName, lastName } = req.body;
+  const { email, roleId, firstName, lastName, seatType } = req.body;
   const { organizationId, roleName, userId } = req.user!;
 
-  if (!email || !roleId) {
-    return responseHandler.badRequest(res, 'Email and roleId are required');
+  if (!email || !roleId || !seatType) {
+    return responseHandler.badRequest(res, 'Email, roleId, and seatType are required');
   }
 
   if (roleName !== 'owner') {
     return responseHandler.forbidden(res, 'Only organization owners can send invitations');
+  }
+
+  if (!['ADVANCED', 'LIMITED'].includes(seatType)) {
+    return responseHandler.badRequest(res, 'Invalid seat type. Must be ADVANCED or LIMITED');
+  }
+
+  const seatAvailability = await checkSeatAvailability(organizationId, seatType);
+  if (seatAvailability.available <= 0) {
+    return responseHandler.badRequest(res, `No ${seatType.toLowerCase()} seats available. Please purchase additional seats first.`);
   }
 
   const role = await prisma.role.findFirst({
@@ -532,7 +569,8 @@ const sendOrganizationInvitation = catchAsync(async (req: Request, res: Response
       data: {
         resetToken: invitationToken,
         resetTokenExpiry: expiryDate,
-        roleId: roleId
+        roleId: roleId,
+        seatType: seatType // Set the seat type for existing user
       }
     });
 
@@ -554,7 +592,8 @@ const sendOrganizationInvitation = catchAsync(async (req: Request, res: Response
     return responseHandler.success(res, 'Invitation sent successfully', {
       email,
       organization: organization.name,
-      role: role.displayName
+      role: role.displayName,
+      seatType
     });
   }
 
@@ -569,6 +608,7 @@ const sendOrganizationInvitation = catchAsync(async (req: Request, res: Response
       lastName: lastName || '',
       password: null, 
       roleId: roleId,
+      seatType: seatType, // Set the seat type for new user
       resetToken: invitationToken,
       resetTokenExpiry: expiryDate,
       isActive: false, 
@@ -595,7 +635,8 @@ const sendOrganizationInvitation = catchAsync(async (req: Request, res: Response
   responseHandler.success(res, 'Invitation sent successfully', {
     email,
     organization: organization.name,
-    role: role.displayName
+    role: role.displayName,
+    seatType
   });
 });
 
@@ -617,6 +658,7 @@ const acceptOrganizationInvitation = catchAsync(async (req: Request, res: Respon
       firstName: true,
       organizationId: true,
       roleId: true,
+      seatType: true, // Include seat type in response
       role: {
         select: {
           name: true
@@ -641,7 +683,9 @@ const acceptOrganizationInvitation = catchAsync(async (req: Request, res: Respon
     data: {
       organizationId,
       isActive: true,
-      emailVerified: true
+      emailVerified: true,
+      resetToken: null, // Clear the invitation token
+      resetTokenExpiry: null
     }
   });
 
@@ -662,6 +706,64 @@ const acceptOrganizationInvitation = catchAsync(async (req: Request, res: Respon
   });
 });
 
+// New endpoint to get seat usage information
+const getOrganizationSeatUsage = catchAsync(async (req: Request, res: Response): Promise<void> => {
+  const { organizationId } = req.user!;
+
+  // Get organization subscription with seat subscriptions
+  const orgSubscription = await prisma.organizationSubscription.findFirst({
+    where: { 
+      organizationId,
+      status: 'ACTIVE'
+    },
+    include: {
+      seatSubscriptions: true
+    }
+  });
+
+  if (!orgSubscription) {
+    return responseHandler.success(res, 'No active subscription found', {
+      seatUsage: {
+        advanced: { total: 0, used: 0, available: 0 },
+        limited: { total: 0, used: 0, available: 0 }
+      }
+    });
+  }
+
+  // Calculate seat usage for each type
+  const advancedSeats = orgSubscription.seatSubscriptions
+    .filter(sub => sub.seatType === 'ADVANCED')
+    .reduce((sum, sub) => sum + sub.quantity, 0);
+  
+  const limitedSeats = orgSubscription.seatSubscriptions
+    .filter(sub => sub.seatType === 'LIMITED')
+    .reduce((sum, sub) => sum + sub.quantity, 0);
+
+  // Count used seats
+  const advancedUsed = await prisma.user.count({
+    where: { organizationId, seatType: 'ADVANCED', isActive: true }
+  });
+
+  const limitedUsed = await prisma.user.count({
+    where: { organizationId, seatType: 'LIMITED', isActive: true }
+  });
+
+  const seatUsage = {
+    advanced: {
+      total: advancedSeats,
+      used: advancedUsed,
+      available: Math.max(0, advancedSeats - advancedUsed)
+    },
+    limited: {
+      total: limitedSeats,
+      used: limitedUsed,
+      available: Math.max(0, limitedSeats - limitedUsed)
+    }
+  };
+
+  responseHandler.success(res, 'Seat usage retrieved successfully', { seatUsage });
+});
+
 export {
   getAllOrganizations,
   getOrganizationById,
@@ -677,5 +779,6 @@ export {
   updateOrganizationProfile,
   getOrganizationProfile,
   sendOrganizationInvitation,
-  acceptOrganizationInvitation
-}; 
+  acceptOrganizationInvitation,
+  getOrganizationSeatUsage // New export
+};

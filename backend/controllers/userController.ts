@@ -240,7 +240,6 @@ const transferToOrganization = catchAsync(async (req: Request, res: Response): P
     return responseHandler.badRequest(res, 'User is already part of an organization');
   }
 
-  // Get the owner role
   const ownerRole = await prisma.role.findUnique({
     where: { name: 'owner' }
   });
@@ -250,7 +249,6 @@ const transferToOrganization = catchAsync(async (req: Request, res: Response): P
   }
 
   const result = await prisma.$transaction(async (tx) => {
-    // Create the organization
     const organization = await tx.organization.create({
       data: {
         name: companyName,
@@ -264,7 +262,6 @@ const transferToOrganization = catchAsync(async (req: Request, res: Response): P
       }
     });
 
-    // Update the user to be owner of the new organization
     const updatedUser = await tx.user.update({
       where: { id: userId },
       data: {
@@ -349,7 +346,6 @@ const getUserPaymentHistory = catchAsync(async (req: Request, res: Response): Pr
   const paymentHistory: any[] = [];
 
   try {
-    // Get individual subscription payments
     if (user.individualSubscription) {
       const invoices = await stripe.invoices.list({
         customer: user.individualSubscription.stripeCustomerId,
@@ -359,7 +355,7 @@ const getUserPaymentHistory = catchAsync(async (req: Request, res: Response): Pr
       for (const invoice of invoices.data) {
         paymentHistory.push({
           id: invoice.id,
-          amount: invoice.amount_paid / 100, // Convert from cents to dollars
+          amount: invoice.amount_paid / 100,
           currency: invoice.currency.toUpperCase(),
           status: invoice.status,
           description: invoice.description || 'Individual Subscription',
@@ -367,7 +363,7 @@ const getUserPaymentHistory = catchAsync(async (req: Request, res: Response): Pr
           billingReason: invoice.billing_reason,
           invoiceNumber: invoice.number,
           invoiceUrl: invoice.hosted_invoice_url,
-          paymentMethodType: 'card', // Default to card as Stripe invoices don't expose payment method types directly
+          paymentMethodType: 'card',
           paidAt: invoice.status_transitions?.paid_at ? new Date(invoice.status_transitions.paid_at * 1000) : null,
           dueDate: invoice.due_date ? new Date(invoice.due_date * 1000) : null,
           createdAt: new Date(invoice.created * 1000),
@@ -376,7 +372,6 @@ const getUserPaymentHistory = catchAsync(async (req: Request, res: Response): Pr
       }
     }
 
-    // Get organization subscription payments
     if (user.organizationOwnership && user.organizationOwnership.length > 0) {
       for (const orgSub of user.organizationOwnership) {
         const invoices = await stripe.invoices.list({
@@ -395,7 +390,7 @@ const getUserPaymentHistory = catchAsync(async (req: Request, res: Response): Pr
           billingReason: invoice.billing_reason,
           invoiceNumber: invoice.number,
           invoiceUrl: invoice.hosted_invoice_url,
-          paymentMethodType: 'card', // Default to card as Stripe invoices don't expose payment method types directly
+          paymentMethodType: 'card',
           paidAt: invoice.status_transitions?.paid_at ? new Date(invoice.status_transitions.paid_at * 1000) : null,
             dueDate: invoice.due_date ? new Date(invoice.due_date * 1000) : null,
             createdAt: new Date(invoice.created * 1000),
@@ -405,7 +400,6 @@ const getUserPaymentHistory = catchAsync(async (req: Request, res: Response): Pr
       }
     }
 
-    // Get seat subscription payments
     if (user.seatSubscriptions && user.seatSubscriptions.length > 0) {
       for (const seatSub of user.seatSubscriptions) {
         const invoices = await stripe.invoices.list({
@@ -424,7 +418,7 @@ const getUserPaymentHistory = catchAsync(async (req: Request, res: Response): Pr
           billingReason: invoice.billing_reason,
           invoiceNumber: invoice.number,
           invoiceUrl: invoice.hosted_invoice_url,
-          paymentMethodType: 'card', // Default to card as Stripe invoices don't expose payment method types directly
+          paymentMethodType: 'card',
           paidAt: invoice.status_transitions?.paid_at ? new Date(invoice.status_transitions.paid_at * 1000) : null,
             dueDate: invoice.due_date ? new Date(invoice.due_date * 1000) : null,
             createdAt: new Date(invoice.created * 1000),
@@ -434,7 +428,6 @@ const getUserPaymentHistory = catchAsync(async (req: Request, res: Response): Pr
       }
     }
 
-    // Sort by creation date (newest first)
     paymentHistory.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
     responseHandler.success(res, 'Payment history retrieved successfully', { paymentHistory });

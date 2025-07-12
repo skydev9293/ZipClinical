@@ -123,6 +123,65 @@ export class TaskService {
       totalPages: response.data!.pagination.totalPages
     }
   }
+
+  // Admin Audit Dashboard Methods
+  async getAdminAuditStats(params?: {
+    userId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    taskTypeId?: string;
+    days?: string;
+  }): Promise<import('../types').AuditStatsResponse> {
+    const queryParams = new URLSearchParams();
+    if (params?.userId) queryParams.append('userId', params.userId);
+    if (params?.dateFrom) queryParams.append('dateFrom', params.dateFrom);
+    if (params?.dateTo) queryParams.append('dateTo', params.dateTo);
+    if (params?.taskTypeId) queryParams.append('taskTypeId', params.taskTypeId);
+    if (params?.days) queryParams.append('days', params.days);
+
+    const response = await apiClient.get<import('../types').AuditStatsResponse>(`/tasks/admin/audit/stats?${queryParams}`);
+    return response.data!;
+  }
+
+  async getTopPerformers(days?: string): Promise<import('../types').TopPerformersResponse> {
+    const queryParams = new URLSearchParams();
+    if (days) queryParams.append('days', days);
+
+    const response = await apiClient.get<import('../types').TopPerformersResponse>(`/tasks/admin/audit/top-performers?${queryParams}`);
+    return response.data!;
+  }
+
+  async getMostTaskCreators(days?: string): Promise<import('../types').TaskCreatorsResponse> {
+    const queryParams = new URLSearchParams();
+    if (days) queryParams.append('days', days);
+
+    const response = await apiClient.get<import('../types').TaskCreatorsResponse>(`/tasks/admin/audit/most-creators?${queryParams}`);
+    return response.data!;
+  }
+
+  async getUsersWithNoCompletions(days?: string): Promise<import('../types').NoCompletionsResponse> {
+    const queryParams = new URLSearchParams();
+    if (days) queryParams.append('days', days);
+
+    const response = await apiClient.get<import('../types').NoCompletionsResponse>(`/tasks/admin/audit/no-completions?${queryParams}`);
+    return response.data!;
+  }
+
+  async getCompletionLeaderboard(days?: string): Promise<import('../types').LeaderboardResponse> {
+    const queryParams = new URLSearchParams();
+    if (days) queryParams.append('days', days);
+
+    const response = await apiClient.get<import('../types').LeaderboardResponse>(`/tasks/admin/audit/leaderboard?${queryParams}`);
+    return response.data!;
+  }
+
+  async getAuditSummary(days?: string): Promise<import('../types').AuditSummaryResponse> {
+    const queryParams = new URLSearchParams();
+    if (days) queryParams.append('days', days);
+
+    const response = await apiClient.get<import('../types').AuditSummaryResponse>(`/tasks/admin/audit/summary?${queryParams}`);
+    return response.data!;
+  }
 }
 
 export const taskService = new TaskService()

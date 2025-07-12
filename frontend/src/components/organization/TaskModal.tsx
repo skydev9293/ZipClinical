@@ -43,7 +43,13 @@ interface FormData {
   description: string;
   taskTagIds: string[];
   fileUrls: string[];
-  taskCategory?: number; // 0: General, 1: Lab, 2: Imaging
+}
+
+interface GroupedTaskType {
+  id: string;
+  name: string;
+  emoji: string;
+  category: number;
 }
 
 const TaskModal: React.FC<TaskModalProps> = ({
@@ -80,8 +86,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
     dueDate: '',
     description: '',
     taskTagIds: [],
-    fileUrls: [],
-    taskCategory: undefined
+    fileUrls: []
   });
 
   const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
@@ -93,6 +98,41 @@ const TaskModal: React.FC<TaskModalProps> = ({
 
   const isEditMode = !!task;
   const isViewOnlyMode = !canEdit && isEditMode;
+
+  // Group task types with emojis
+  const getGroupedTaskTypes = (): { diagnostic: GroupedTaskType[], administrative: GroupedTaskType[] } => {
+    const diagnostic: GroupedTaskType[] = [];
+    const administrative: GroupedTaskType[] = [];
+
+    taskTypes.forEach(type => {
+      let emoji = '📋'; // default
+      let groupedType: GroupedTaskType;
+
+      // Map task types to emojis based on category and name
+      if (type.category === 2) { // Imaging
+        emoji = '🔬';
+      } else if (type.category === 1) { // Lab
+        emoji = '🧪';
+      } else if (type.category === 0) { // General/Administrative
+        emoji = '📄';
+      }
+
+      groupedType = {
+        id: type.id,
+        name: type.name,
+        emoji,
+        category: type.category
+      };
+
+      if (type.category === 1 || type.category === 2) { // Lab or Imaging
+        diagnostic.push(groupedType);
+      } else { // General
+        administrative.push(groupedType);
+      }
+    });
+
+    return { diagnostic, administrative };
+  };
 
   const canEditField = (fieldName: string) => {
     if (!canEdit) return false;
@@ -138,25 +178,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
     try {
       const metadata = await taskMetaService.getAllTaskMetadata();
 
-      let filteredStatuses, filteredTypes;
-      
-      if (isMyTask && !isEditMode) {
-        filteredStatuses = metadata.statuses;
-        filteredTypes = metadata.types;
-      } else if (isMyTask && isEditMode) {
-        filteredStatuses = metadata.statuses;
-        filteredTypes = metadata.types;
-      } else {
-        filteredStatuses = metadata.statuses.filter(status =>
-          category !== undefined ? status.category === category : true
-        );
-        filteredTypes = metadata.types.filter(type =>
-          category !== undefined ? type.category === category : true
-        );
-      }
-
-      setTaskStatuses(filteredStatuses);
-      setTaskTypes(filteredTypes);
+      setTaskStatuses(metadata.statuses);
+      setTaskTypes(metadata.types);
       setTaskTags(metadata.tags);
     } catch (error) {
       console.error('Error loading metadata:', error);
@@ -208,8 +231,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
       dueDate: dueDateTimeInfo.date,
       description: task.description || task.note || '',
       taskTagIds: task.tags?.map(tag => tag.id) || [],
-      fileUrls: task.fileUrls || [],
-      taskCategory: task.taskType?.category
+      fileUrls: task.fileUrls || []
     });
   };
 
@@ -231,8 +253,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
       dueDate: '',
       description: '',
       taskTagIds: [],
-      fileUrls: [],
-      taskCategory: isMyTask && !isEditMode ? undefined : category
+      fileUrls: []
     });
     setErrors({});
     setActiveTab(initialTab);
@@ -284,28 +305,13 @@ const TaskModal: React.FC<TaskModalProps> = ({
     addNotification(notification);
   };
 
-  const getFilteredTaskTypes = () => {
-    if (!isMyTask || isEditMode) {
-      return taskTypes;
-    }
-    
-    if (formData.taskCategory === undefined) {
-      return [];
-    }
-    
-    return taskTypes.filter(type => type.category === formData.taskCategory);
-  };
-
   const getFilteredTaskStatuses = () => {
-    if (!isMyTask || isEditMode) {
-      return taskStatuses;
-    }
+    if (!formData.taskTypeId) return [];
     
-    if (formData.taskCategory === undefined) {
-      return [];
-    }
+    const selectedTaskType = taskTypes.find(type => type.id === formData.taskTypeId);
+    if (!selectedTaskType) return taskStatuses;
     
-    return taskStatuses.filter(status => status.category === formData.taskCategory);
+    return taskStatuses.filter(status => status.category === selectedTaskType.category);
   };
 
   const formatDateForInput = (dateString: string) => {
@@ -315,10 +321,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
 
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
-
-    if (isMyTask && !isEditMode && formData.taskCategory === undefined) {
-      newErrors.taskCategory = 'Task category is required';
-    }
 
     if (!formData.taskTypeId) {
       newErrors.taskTypeId = 'Task type is required';
@@ -431,8 +433,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
         [field]: value
       };
       
-      if (field === 'taskCategory' && isMyTask && !isEditMode) {
-        newData.taskTypeId = '';
+      if (field === 'taskTypeId') {
         newData.statusId = '';
       }
       
@@ -448,6 +449,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
   };
 
   if (!isOpen) return null;
+
+  const groupedTypes = getGroupedTaskTypes();
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
@@ -528,69 +531,50 @@ const TaskModal: React.FC<TaskModalProps> = ({
             <div>
               {activeTab === 'details' && (
                 <form onSubmit={handleSubmit} className="space-y-6">
-                  <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                    {isMyTask && !isEditMode && (
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700">
-                          Task Category *
-                        </label>
-                        <div className="mt-1 relative">
-                          <select
-                            value={formData.taskCategory === undefined ? '' : formData.taskCategory.toString()}
-                            onChange={(e) => handleInputChange('taskCategory', parseInt(e.target.value))}
-                            className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
-                              errors.taskCategory ? 'border-red-300' : 'border-gray-300'
-                            }`}
-                          >
-                            <option value="">Select category</option>
-                            <option value="0">General</option>
-                            <option value="1">Lab</option>
-                            <option value="2">Imaging</option>
-                          </select>
-                          {errors.taskCategory && (
-                            <div className="flex items-center mt-1 text-sm text-red-600">
-                              <AlertCircle className="w-4 h-4 mr-1" />
-                              {errors.taskCategory}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className={isMyTask && !isEditMode ? '' : 'sm:col-span-2'}>
-                      <label className="block text-sm font-medium text-gray-700">
-                        Task Type *
-                      </label>
-                      <div className="mt-1 relative">
-                        <select
-                          value={formData.taskTypeId}
-                          onChange={(e) => handleInputChange('taskTypeId', e.target.value)}
-                          disabled={!canEditField('taskTypeId') || (isMyTask && !isEditMode && formData.taskCategory === undefined)}
-                          className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
-                            errors.taskTypeId ? 'border-red-300' : 'border-gray-300'
-                          } ${(!canEditField('taskTypeId') || (isMyTask && !isEditMode && formData.taskCategory === undefined)) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
-                        >
-                          <option value="">
-                            {isMyTask && !isEditMode && formData.taskCategory === undefined 
-                              ? 'Select category first' 
-                              : 'Select task type'
-                            }
-                          </option>
-                          {getFilteredTaskTypes().map((type) => (
+                  {/* Task Type Selection with Groups */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">
+                      Task Type *
+                    </label>
+                    <div className="mt-1 relative">
+                      <select
+                        value={formData.taskTypeId}
+                        onChange={(e) => handleInputChange('taskTypeId', e.target.value)}
+                        disabled={!canEditField('taskTypeId')}
+                        className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
+                          errors.taskTypeId ? 'border-red-300' : 'border-gray-300'
+                        } ${!canEditField('taskTypeId') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                      >
+                        <option value="">Select task type</option>
+                        
+                        {/* Diagnostic Tasks Group */}
+                        <optgroup label="🩺 Diagnostic Tasks">
+                          {groupedTypes.diagnostic.map((type) => (
                             <option key={type.id} value={type.id}>
-                              {type.name}
+                              {type.emoji} {type.name}
                             </option>
                           ))}
-                        </select>
-                        {errors.taskTypeId && (
-                          <div className="flex items-center mt-1 text-sm text-red-600">
-                            <AlertCircle className="w-4 h-4 mr-1" />
-                            {errors.taskTypeId}
-                          </div>
-                        )}
-                      </div>
+                        </optgroup>
+                        
+                        {/* Administrative Tasks Group */}
+                        <optgroup label="📋 Administrative Tasks">
+                          {groupedTypes.administrative.map((type) => (
+                            <option key={type.id} value={type.id}>
+                              {type.emoji} {type.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                      {errors.taskTypeId && (
+                        <div className="flex items-center mt-1 text-sm text-red-600">
+                          <AlertCircle className="w-4 h-4 mr-1" />
+                          {errors.taskTypeId}
+                        </div>
+                      )}
                     </div>
+                  </div>
 
+                  <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                     <div>
                       <label className="block text-sm font-medium text-gray-700">
                         Patient Name
@@ -716,16 +700,13 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         <select
                           value={formData.statusId}
                           onChange={(e) => handleInputChange('statusId', e.target.value)}
-                          disabled={!canEditField('statusId') || (isMyTask && !isEditMode && formData.taskCategory === undefined)}
+                          disabled={!canEditField('statusId') || !formData.taskTypeId}
                           className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
                             errors.statusId ? 'border-red-300' : 'border-gray-300'
-                          } ${(!canEditField('statusId') || (isMyTask && !isEditMode && formData.taskCategory === undefined)) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                          } ${(!canEditField('statusId') || !formData.taskTypeId) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                         >
                           <option value="">
-                            {isMyTask && !isEditMode && formData.taskCategory === undefined 
-                              ? 'Select category first' 
-                              : 'Select status'
-                            }
+                            {!formData.taskTypeId ? 'Select task type first' : 'Select status'}
                           </option>
                           {getFilteredTaskStatuses().map((status) => (
                             <option key={status.id} value={status.id}>

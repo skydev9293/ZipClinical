@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { Task } from '@/lib/api/types';
 import Tooltip from '../Tooltip';
-import { formatDueDateForDisplay, shouldHideCompletedTask, getTaskStatusColor } from '@/utils/dateTimeUtils';
+import { formatDueDateForDisplay } from '@/utils/dateTimeUtils';
 
 type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks' | 'done-tasks';
 

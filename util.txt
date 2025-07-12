@@ -1,0 +1,35 @@
+Please implement an admin-only audit dashboard that goes beyond the basic "Completed Tasks" tab. This feature is intended to give admins deep visibility into staff performance and task accountability.
+
+Key Clarification:
+
+While the general "Completed Tasks" tab is useful for all users, it's not sufficient for admin oversight. Admins need access to a dedicated audit panel that tracks who is completing tasks, who is creating them, and how work is being distributed across the team.
+
+
+Filterable by:
+User
+Date Range
+Task Typе
+Display per-user stats:
+Total tasks created
+Total tasks completed
+Completion vs. creation ratio
+
+
+Help admins quickly identify:
+Staff who frequently assign tasks but rarely complete them
+High-performing team members who consistently finish tasks
+Imbalances in task distribution across roles
+
+
+Suggested Quick Buttons for Admin Audit Dashboard
+
+Top Performers  ->   Shows users ranked by most tasks completed in the last 30 days
+
+Most Task Creators -> Sorts users by most tasks created over a set period
+
+No Completed Tasks  -> Shows users who haven't completed any tasks during selected timeframe
+
+Last 7 Days  -> Filters audit log for last 7 days of activity
+
+Rank by Completions | Displays a leaderboard of all users sorted by the number of tasks completed
+in the last 30 days |

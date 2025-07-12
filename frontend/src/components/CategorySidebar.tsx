@@ -30,8 +30,8 @@ interface CategorySidebarProps {
   onCategorySelect: (category: string) => void;
   categoryVisibility: CategoryVisibility;
   toggleCategoryVisibility: (categoryName: string) => void;
-  selectedView: 'ai-modules' | 'tasks';
-  onViewSelect: (view: 'ai-modules' | 'tasks') => void;
+  selectedView: 'ai-modules' | 'tasks' | 'admin-audit';
+  onViewSelect: (view: 'ai-modules' | 'tasks' | 'admin-audit') => void;
   seatType?: 'ADVANCED' | 'LIMITED'
 }
 
@@ -238,64 +238,129 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                 <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3 px-2">
                   Workflow
                 </h3>
-                <div
-                  className={`relative rounded-2xl overflow-hidden transition-all duration-500 transform hover:scale-[1.02] cursor-pointer ${
-                    selectedView === 'tasks' ? 'scale-[1.02] shadow-2xl' : 'shadow-lg hover:shadow-xl'
-                  }`}
-                  onClick={() => onViewSelect('tasks')}
-                >
-                  <div 
-                    className="absolute inset-0 opacity-60"
-                    style={{ 
-                      background: 'radial-gradient(circle at 25% 25%, rgba(168, 85, 247, 0.1) 0%, transparent 50%), radial-gradient(circle at 75% 75%, rgba(139, 69, 219, 0.1) 0%, transparent 50%)'
-                    }}
-                  ></div>
-                  
-                  <div className={`relative z-10 p-4 transition-all duration-300 ${
-                    selectedView === 'tasks'
-                      ? `bg-gradient-to-br from-purple-500 to-purple-700 text-white`
-                      : `bg-gradient-to-br from-purple-50 to-purple-100 hover:bg-gradient-to-br hover:from-purple-100 hover:to-purple-200 text-slate-800`
-                  }`}>
+                <div className="space-y-3">
+                  <div
+                    className={`relative rounded-2xl overflow-hidden transition-all duration-500 transform hover:scale-[1.02] cursor-pointer ${
+                      selectedView === 'tasks' ? 'scale-[1.02] shadow-2xl' : 'shadow-lg hover:shadow-xl'
+                    }`}
+                    onClick={() => onViewSelect('tasks')}
+                  >
+                    <div 
+                      className="absolute inset-0 opacity-60"
+                      style={{ 
+                        background: 'radial-gradient(circle at 25% 25%, rgba(168, 85, 247, 0.1) 0%, transparent 50%), radial-gradient(circle at 75% 75%, rgba(139, 69, 219, 0.1) 0%, transparent 50%)'
+                      }}
+                    ></div>
                     
-                    <div className="flex items-center justify-between mb-3">
-                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-300 ${
-                        selectedView === 'tasks'
-                          ? 'bg-white/20 text-white shadow-lg' 
-                          : `bg-purple-100 text-purple-600 shadow-md`
-                      }`}>
-                        <ClipboardList className="w-5 h-5" />
-                      </div>
+                    <div className={`relative z-10 p-4 transition-all duration-300 ${
+                      selectedView === 'tasks'
+                        ? `bg-gradient-to-br from-purple-500 to-purple-700 text-white`
+                        : `bg-gradient-to-br from-purple-50 to-purple-100 hover:bg-gradient-to-br hover:from-purple-100 hover:to-purple-200 text-slate-800`
+                    }`}>
                       
-                      <div className={`px-2 py-1 rounded-full text-xs font-medium transition-all duration-300 ${
-                        selectedView === 'tasks'
-                          ? 'bg-white/20 text-white'
-                          : `bg-purple-100 text-purple-700`
-                      }`}>
-                        Tasks
+                      <div className="flex items-center justify-between mb-3">
+                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-300 ${
+                          selectedView === 'tasks'
+                            ? 'bg-white/20 text-white shadow-lg' 
+                            : `bg-purple-100 text-purple-600 shadow-md`
+                        }`}>
+                          <ClipboardList className="w-5 h-5" />
+                        </div>
+                        
+                        <div className={`px-2 py-1 rounded-full text-xs font-medium transition-all duration-300 ${
+                          selectedView === 'tasks'
+                            ? 'bg-white/20 text-white'
+                            : `bg-purple-100 text-purple-700`
+                        }`}>
+                          Tasks
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="space-y-1">
-                      <h3 className={`font-semibold text-sm transition-colors duration-300 ${
-                        selectedView === 'tasks' ? 'text-white' : 'text-slate-900'
-                      }`}>
-                        Task Management
-                      </h3>
-                      
-                      <p className={`text-xs transition-colors duration-300 ${
-                        selectedView === 'tasks' ? 'text-white/80' : 'text-slate-600'
-                      }`}>
-                        Organize & Track Workflow
-                      </p>
-                    </div>
-
-                    {/* Selection Indicator */}
-                    {selectedView === 'tasks' && (
-                      <div className="absolute top-2 right-2">
-                        <div className="w-2 h-2 bg-white rounded-full shadow-lg animate-pulse"></div>
+                      <div className="space-y-1">
+                        <h3 className={`font-semibold text-sm transition-colors duration-300 ${
+                          selectedView === 'tasks' ? 'text-white' : 'text-slate-900'
+                        }`}>
+                          Task Management
+                        </h3>
+                        
+                        <p className={`text-xs transition-colors duration-300 ${
+                          selectedView === 'tasks' ? 'text-white/80' : 'text-slate-600'
+                        }`}>
+                          Organize & Track Workflow
+                        </p>
                       </div>
-                    )}
+
+                      {/* Selection Indicator */}
+                      {selectedView === 'tasks' && (
+                        <div className="absolute top-2 right-2">
+                          <div className="w-2 h-2 bg-white rounded-full shadow-lg animate-pulse"></div>
+                        </div>
+                      )}
+                    </div>
                   </div>
+
+                  {/* Admin Audit Dashboard - Only show for admins */}
+                  {currentUser?.isAdmin && (
+                    <div
+                      className={`relative rounded-2xl overflow-hidden transition-all duration-500 transform hover:scale-[1.02] cursor-pointer ${
+                        selectedView === 'admin-audit' ? 'scale-[1.02] shadow-2xl' : 'shadow-lg hover:shadow-xl'
+                      }`}
+                      onClick={() => onViewSelect('admin-audit')}
+                    >
+                      <div 
+                        className="absolute inset-0 opacity-60"
+                        style={{ 
+                          background: 'radial-gradient(circle at 30% 30%, rgba(239, 68, 68, 0.1) 0%, transparent 50%), radial-gradient(circle at 70% 70%, rgba(220, 38, 38, 0.1) 0%, transparent 50%)'
+                        }}
+                      ></div>
+                      
+                      <div className={`relative z-10 p-4 transition-all duration-300 ${
+                        selectedView === 'admin-audit'
+                          ? `bg-gradient-to-br from-red-500 to-red-700 text-white`
+                          : `bg-gradient-to-br from-red-50 to-red-100 hover:bg-gradient-to-br hover:from-red-100 hover:to-red-200 text-slate-800`
+                      }`}>
+                        
+                        <div className="flex items-center justify-between mb-3">
+                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-300 ${
+                            selectedView === 'admin-audit'
+                              ? 'bg-white/20 text-white shadow-lg' 
+                              : `bg-red-100 text-red-600 shadow-md`
+                          }`}>
+                            <TrendingUp className="w-5 h-5" />
+                          </div>
+                          
+                          <div className={`px-2 py-1 rounded-full text-xs font-medium transition-all duration-300 ${
+                            selectedView === 'admin-audit'
+                              ? 'bg-white/20 text-white'
+                              : `bg-red-100 text-red-700`
+                          }`}>
+                            Admin
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <h3 className={`font-semibold text-sm transition-colors duration-300 ${
+                            selectedView === 'admin-audit' ? 'text-white' : 'text-slate-900'
+                          }`}>
+                            Audit Dashboard
+                          </h3>
+                          
+                          <p className={`text-xs transition-colors duration-300 ${
+                            selectedView === 'admin-audit' ? 'text-white/80' : 'text-slate-600'
+                          }`}>
+                            Staff Performance & Analytics
+                          </p>
+                        </div>
+
+                        {/* Selection Indicator */}
+                        {selectedView === 'admin-audit' && (
+                          <div className="absolute top-2 right-2">
+                            <div className="w-2 h-2 bg-white rounded-full shadow-lg animate-pulse"></div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

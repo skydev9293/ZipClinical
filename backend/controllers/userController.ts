@@ -20,11 +20,6 @@ interface ChangePasswordRequest {
   newPassword: string;
 }
 
-interface UpdateEmailRequest {
-  newEmail: string;
-  password: string;
-}
-
 const deleteUser = catchAsync(async (req: Request, res: Response): Promise<void> => {
   const userId = req.params.id;
   await prisma.user.delete({

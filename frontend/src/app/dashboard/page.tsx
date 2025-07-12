@@ -11,6 +11,7 @@ import ChatHeader from '../../components/ChatHeader';
 import ChatMessages from '../../components/ChatMessages';
 import ChatInput from '../../components/ChatInput';
 import TaskManagement from '../../components/organization/Tasks';
+import AdminAuditDashboard from '../../components/organization/AdminAuditDashboard';
 import { NotificationProvider } from '../../components/NotificationContainer';
 import { useRouter } from 'next/navigation'
 
@@ -49,7 +50,7 @@ const AIAssistantPlatform: React.FC = () => {
   const [type, setType] = useState<number>(1);
   const [showChat, setShowChat] = useState<boolean>(false);
   const [categoryVisibility, setCategoryVisibility] = useState<CategoryVisibility>({});
-  const [selectedView, setSelectedView] = useState<'ai-modules' | 'tasks'>('ai-modules');
+  const [selectedView, setSelectedView] = useState<'ai-modules' | 'tasks' | 'admin-audit'>('ai-modules');
   const router = useRouter()
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -163,7 +164,7 @@ const AIAssistantPlatform: React.FC = () => {
     });
   };
 
-  const handleViewSelect = (view: 'ai-modules' | 'tasks') => {
+  const handleViewSelect = (view: 'ai-modules' | 'tasks' | 'admin-audit') => {
     setSelectedView(view);
 
     setSelectedPrompt(null);
@@ -175,7 +176,7 @@ const AIAssistantPlatform: React.FC = () => {
       fileInputRef.current.value = '';
     }
 
-    if (view === 'tasks') {
+    if (view === 'tasks' || view === 'admin-audit') {
       setSelectedCategory(null);
       StatePersistenceManager.saveState({
         selectedView: view,
@@ -580,6 +581,10 @@ const AIAssistantPlatform: React.FC = () => {
         {!showChat ? (
           selectedView === 'tasks' ? (
             <TaskManagement isDashboard={true} />
+          ) : selectedView === 'admin-audit' ? (
+            <div className="flex-1 p-6 overflow-y-auto">
+              <AdminAuditDashboard />
+            </div>
           ) : (
             <ModuleGrid
               selectedCategory={selectedCategory}

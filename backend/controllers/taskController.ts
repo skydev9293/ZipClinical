@@ -45,7 +45,7 @@ interface GetTasksQuery {
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
   search?: string;
-  category?: string; // 0: General, 1: Lab, 2: Imaging
+  category?: string;
 }
 
 export const getTasks = catchAsync(async (req: Request<{}, {}, {}, GetTasksQuery>, res: Response): Promise<void> => {
@@ -245,7 +245,6 @@ export const getTask = catchAsync(async (req: Request, res: Response): Promise<v
 
   const where: any = { id };
   
-  // Filter by organization
   if (req.user!.organizationId) {
     where.organizationId = req.user!.organizationId;
   }
@@ -408,7 +407,6 @@ export const createTask = catchAsync(async (req: Request<{}, {}, CreateTaskReque
     taskTags: undefined
   };
 
-  // Log task creation activity
   await ActivityLogger.logTaskCreation(
     assignedById,
     task.id,
@@ -525,7 +523,6 @@ export const updateTask = catchAsync(async (req: Request<{ id: string }, {}, Upd
       }
     }
 
-    // Add new description or file attachment as single comment if provided
     if (description || (fileUrls && fileUrls.length > 0)) {
       await tx.comment.create({
         data: {
@@ -824,7 +821,6 @@ export const addComment = catchAsync(async (req: Request<{ id: string }, {}, Cre
     }
   });
 
-  // Log comment addition activity
   await ActivityLogger.logCommentAdd(
     createdById,
     id,
@@ -1003,4 +999,532 @@ export const getTaskActivityLogs = catchAsync(async (req: Request, res: Response
   const result = await ActivityLogger.getTaskActivityLogs(id, pageNum, limitNum);
 
   responseHandler.success(res, 'Task activity logs retrieved successfully', result);
+});
+
+interface AuditFilters {
+  userId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  taskTypeId?: string;
+  days?: string;
+}
+
+export const getAdminAuditStats = catchAsync(async (req: Request<{}, {}, {}, AuditFilters>, res: Response): Promise<void> => {
+  if (!req.user!.isAdmin) {
+    return responseHandler.forbidden(res, 'Access denied: Admin privileges required');
+  }
+
+  const { userId, dateFrom, dateTo, taskTypeId, days = '30' } = req.query;
+
+  const endDate = dateTo ? new Date(dateTo) : new Date();
+  const startDate = dateFrom ? new Date(dateFrom) : new Date();
+  if (!dateFrom) {
+    startDate.setDate(startDate.getDate() - parseInt(days));
+  }
+
+  const baseFilters: any = {
+    createdAt: {
+      gte: startDate,
+      lte: endDate
+    }
+  };
+
+  if (req.user!.organizationId) {
+    baseFilters.organizationId = req.user!.organizationId;
+  }
+
+  if (taskTypeId) {
+    baseFilters.taskTypeId = taskTypeId;
+  }
+
+  const userFilters: any = {};
+  if (req.user!.organizationId) {
+    userFilters.organizationId = req.user!.organizationId;
+  }
+  if (userId) {
+    userFilters.id = userId;
+  }
+
+  const users = await prisma.user.findMany({
+    where: userFilters,
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+      role: {
+        select: { name: true, displayName: true }
+      }
+    }
+  });
+
+  const userStats = await Promise.all(
+    users.map(async (user) => {
+      const [tasksCreated, tasksCompleted, tasksAssigned] = await Promise.all([
+        prisma.task.count({
+          where: {
+            ...baseFilters,
+            assignedById: user.id
+          }
+        }),
+        prisma.task.count({
+          where: {
+            ...baseFilters,
+            assignedToId: user.id,
+            status: {
+              isFinal: true
+            }
+          }
+        }),
+        prisma.task.count({
+          where: {
+            ...baseFilters,
+            assignedToId: user.id
+          }
+        })
+      ]);
+
+      const completionRatio = tasksAssigned > 0 ? (tasksCompleted / tasksAssigned) * 100 : 0;
+      const creationVsCompletionRatio = tasksCreated > 0 ? tasksCompleted / tasksCreated : 0;
+
+      return {
+        user: {
+          id: user.id,
+          name: `${user.firstName} ${user.lastName || ''}`.trim(),
+          email: user.email,
+          role: user.role.displayName || user.role.name
+        },
+        stats: {
+          tasksCreated,
+          tasksCompleted,
+          tasksAssigned,
+          completionRatio: Math.round(completionRatio * 100) / 100,
+          creationVsCompletionRatio: Math.round(creationVsCompletionRatio * 100) / 100
+        }
+      };
+    })
+  );
+
+  const totalTasksCreated = userStats.reduce((sum, stat) => sum + stat.stats.tasksCreated, 0);
+  const totalTasksCompleted = userStats.reduce((sum, stat) => sum + stat.stats.tasksCompleted, 0);
+  const totalTasksAssigned = userStats.reduce((sum, stat) => sum + stat.stats.tasksAssigned, 0);
+
+  responseHandler.success(res, 'Admin audit statistics retrieved successfully', {
+    dateRange: {
+      from: startDate,
+      to: endDate,
+      days: Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
+    },
+    overallStats: {
+      totalTasksCreated,
+      totalTasksCompleted,
+      totalTasksAssigned,
+      overallCompletionRate: totalTasksAssigned > 0 ? Math.round((totalTasksCompleted / totalTasksAssigned) * 100 * 100) / 100 : 0
+    },
+    userStats: userStats.sort((a, b) => b.stats.tasksCompleted - a.stats.tasksCompleted)
+  });
+});
+
+export const getTopPerformers = catchAsync(async (req: Request<{}, {}, {}, AuditFilters>, res: Response): Promise<void> => {
+  if (!req.user!.isAdmin) {
+    return responseHandler.forbidden(res, 'Access denied: Admin privileges required');
+  }
+
+  const { days = '30' } = req.query;
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - parseInt(days));
+
+  const baseFilters: any = {
+    createdAt: { gte: startDate }
+  };
+
+  if (req.user!.organizationId) {
+    baseFilters.organizationId = req.user!.organizationId;
+  }
+
+  const users = await prisma.user.findMany({
+    where: req.user!.organizationId ? { organizationId: req.user!.organizationId } : {},
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+      role: {
+        select: { name: true, displayName: true }
+      },
+      tasksAssigned: {
+        where: {
+          ...baseFilters,
+          status: {
+            isFinal: true
+          }
+        },
+        select: {
+          id: true,
+          taskType: {
+            select: { name: true, color: true }
+          }
+        }
+      }
+    }
+  });
+
+  const topPerformers = users
+    .map(user => ({
+      user: {
+        id: user.id,
+        name: `${user.firstName} ${user.lastName || ''}`.trim(),
+        email: user.email,
+        role: user.role.displayName || user.role.name
+      },
+      completedTasks: user.tasksAssigned.length,
+      taskTypes: user.tasksAssigned.reduce((acc: any, task) => {
+        const typeName = task.taskType.name;
+        acc[typeName] = (acc[typeName] || 0) + 1;
+        return acc;
+      }, {})
+    }))
+    .filter(performer => performer.completedTasks > 0)
+    .sort((a, b) => b.completedTasks - a.completedTasks);
+
+  responseHandler.success(res, 'Top performers retrieved successfully', {
+    period: `Last ${days} days`,
+    topPerformers: topPerformers.slice(0, 10)
+  });
+});
+
+export const getMostTaskCreators = catchAsync(async (req: Request<{}, {}, {}, AuditFilters>, res: Response): Promise<void> => {
+  if (!req.user!.isAdmin) {
+    return responseHandler.forbidden(res, 'Access denied: Admin privileges required');
+  }
+
+  const { days = '30' } = req.query;
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - parseInt(days));
+
+  const baseFilters: any = {
+    createdAt: { gte: startDate }
+  };
+
+  if (req.user!.organizationId) {
+    baseFilters.organizationId = req.user!.organizationId;
+  }
+
+  const users = await prisma.user.findMany({
+    where: req.user!.organizationId ? { organizationId: req.user!.organizationId } : {},
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+      role: {
+        select: { name: true, displayName: true }
+      },
+      tasksCreated: {
+        where: baseFilters,
+        select: {
+          id: true,
+          taskType: {
+            select: { name: true, color: true }
+          }
+        }
+      }
+    }
+  });
+
+  const mostCreators = users
+    .map(user => ({
+      user: {
+        id: user.id,
+        name: `${user.firstName} ${user.lastName || ''}`.trim(),
+        email: user.email,
+        role: user.role.displayName || user.role.name
+      },
+      createdTasks: user.tasksCreated.length,
+      taskTypes: user.tasksCreated.reduce((acc: any, task) => {
+        const typeName = task.taskType.name;
+        acc[typeName] = (acc[typeName] || 0) + 1;
+        return acc;
+      }, {})
+    }))
+    .filter(creator => creator.createdTasks > 0)
+    .sort((a, b) => b.createdTasks - a.createdTasks);
+
+  responseHandler.success(res, 'Most task creators retrieved successfully', {
+    period: `Last ${days} days`,
+    mostCreators: mostCreators.slice(0, 10)
+  });
+});
+
+export const getUsersWithNoCompletions = catchAsync(async (req: Request<{}, {}, {}, AuditFilters>, res: Response): Promise<void> => {
+  if (!req.user!.isAdmin) {
+    return responseHandler.forbidden(res, 'Access denied: Admin privileges required');
+  }
+
+  const { days = '30' } = req.query;
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - parseInt(days));
+
+  const baseFilters: any = {
+    createdAt: { gte: startDate }
+  };
+
+  if (req.user!.organizationId) {
+    baseFilters.organizationId = req.user!.organizationId;
+  }
+
+  const users = await prisma.user.findMany({
+    where: req.user!.organizationId ? { organizationId: req.user!.organizationId } : {},
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+      role: {
+        select: { name: true, displayName: true }
+      },
+      tasksAssigned: {
+        where: {
+          ...baseFilters,
+          status: {
+            isFinal: true
+          }
+        },
+        select: { id: true }
+      },
+      tasksCreated: {
+        where: baseFilters,
+        select: { id: true }
+      }
+    }
+  });
+
+  const usersWithNoCompletions = users
+    .filter(user => user.tasksAssigned.length === 0)
+    .map(user => ({
+      user: {
+        id: user.id,
+        name: `${user.firstName} ${user.lastName || ''}`.trim(),
+        email: user.email,
+        role: user.role.displayName || user.role.name
+      },
+      completedTasks: 0,
+      createdTasks: user.tasksCreated.length
+    }))
+    .sort((a, b) => b.createdTasks - a.createdTasks);
+
+  responseHandler.success(res, 'Users with no completions retrieved successfully', {
+    period: `Last ${days} days`,
+    usersWithNoCompletions
+  });
+});
+
+export const getCompletionLeaderboard = catchAsync(async (req: Request<{}, {}, {}, AuditFilters>, res: Response): Promise<void> => {
+  if (!req.user!.isAdmin) {
+    return responseHandler.forbidden(res, 'Access denied: Admin privileges required');
+  }
+
+  const { days = '30' } = req.query;
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - parseInt(days));
+
+  const baseFilters: any = {
+    createdAt: { gte: startDate }
+  };
+
+  if (req.user!.organizationId) {
+    baseFilters.organizationId = req.user!.organizationId;
+  }
+
+  const users = await prisma.user.findMany({
+    where: req.user!.organizationId ? { organizationId: req.user!.organizationId } : {},
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+      role: {
+        select: { name: true, displayName: true }
+      },
+      tasksAssigned: {
+        where: baseFilters,
+        select: {
+          id: true,
+          status: {
+            select: { isFinal: true }
+          },
+          taskType: {
+            select: { name: true, color: true }
+          }
+        }
+      },
+      tasksCreated: {
+        where: baseFilters,
+        select: { id: true }
+      }
+    }
+  });
+
+  const leaderboard = users
+    .map((user, index) => {
+      const completedTasks = user.tasksAssigned.filter(task => task.status.isFinal).length;
+      const totalAssignedTasks = user.tasksAssigned.length;
+      const createdTasks = user.tasksCreated.length;
+      const completionRate = totalAssignedTasks > 0 ? (completedTasks / totalAssignedTasks) * 100 : 0;
+
+      return {
+        rank: 0,
+        user: {
+          id: user.id,
+          name: `${user.firstName} ${user.lastName || ''}`.trim(),
+          email: user.email,
+          role: user.role.displayName || user.role.name
+        },
+        performance: {
+          completedTasks,
+          totalAssignedTasks,
+          createdTasks,
+          completionRate: Math.round(completionRate * 100) / 100,
+          efficiency: completedTasks > 0 ? Math.round((completedTasks / (createdTasks + 1)) * 100) / 100 : 0
+        }
+      };
+    })
+    .sort((a, b) => {
+      if (b.performance.completedTasks !== a.performance.completedTasks) {
+        return b.performance.completedTasks - a.performance.completedTasks;
+      }
+      return b.performance.completionRate - a.performance.completionRate;
+    })
+    .map((user, index) => ({
+      ...user,
+      rank: index + 1
+    }));
+
+  responseHandler.success(res, 'Completion leaderboard retrieved successfully', {
+    period: `Last ${days} days`,
+    leaderboard
+  });
+});
+
+export const getAuditSummary = catchAsync(async (req: Request<{}, {}, {}, AuditFilters>, res: Response): Promise<void> => {
+  if (!req.user!.isAdmin) {
+    return responseHandler.forbidden(res, 'Access denied: Admin privileges required');
+  }
+
+  const { days = '7' } = req.query;
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - parseInt(days));
+
+  const baseFilters: any = {
+    createdAt: { gte: startDate }
+  };
+
+  if (req.user!.organizationId) {
+    baseFilters.organizationId = req.user!.organizationId;
+  }
+
+  const [
+    totalTasks,
+    completedTasks,
+    activeTasks,
+    overdueTasks,
+    tasksByType,
+    tasksByStatus,
+    recentActivity
+  ] = await Promise.all([
+    prisma.task.count({ where: baseFilters }),
+    prisma.task.count({
+      where: {
+        ...baseFilters,
+        status: { isFinal: true }
+      }
+    }),
+    prisma.task.count({
+      where: {
+        ...baseFilters,
+        status: { isFinal: false }
+      }
+    }),
+    prisma.task.count({
+      where: {
+        ...baseFilters,
+        dueDate: { lt: new Date() },
+        status: { isFinal: false }
+      }
+    }),
+    prisma.taskType.findMany({
+      select: {
+        name: true,
+        color: true,
+        _count: {
+          select: {
+            tasks: {
+              where: baseFilters
+            }
+          }
+        }
+      }
+    }),
+    prisma.taskStatus.findMany({
+      select: {
+        name: true,
+        color: true,
+        isFinal: true,
+        _count: {
+          select: {
+            tasks: {
+              where: baseFilters
+            }
+          }
+        }
+      }
+    }),
+    prisma.activityLog.findMany({
+      where: {
+        createdAt: { gte: startDate }
+      },
+      take: 10,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        user: {
+          select: { firstName: true, lastName: true }
+        },
+        task: {
+          select: { id: true, description: true }
+        }
+      }
+    })
+  ]);
+
+  const completionRate = totalTasks > 0 ? (completedTasks / totalTasks) * 100 : 0;
+
+  responseHandler.success(res, 'Audit summary retrieved successfully', {
+    period: `Last ${days} days`,
+    summary: {
+      totalTasks,
+      completedTasks,
+      activeTasks,
+      overdueTasks,
+      completionRate: Math.round(completionRate * 100) / 100,
+      tasksByType: tasksByType.map(type => ({
+        name: type.name,
+        color: type.color,
+        count: type._count.tasks
+      })),
+      tasksByStatus: tasksByStatus.map(status => ({
+        name: status.name,
+        color: status.color,
+        isFinal: status.isFinal,
+        count: status._count.tasks
+      })),
+      recentActivity: recentActivity.map(activity => ({
+        id: activity.id,
+        action: activity.action,
+        description: activity.description,
+        user: `${activity.user.firstName} ${activity.user.lastName || ''}`.trim(),
+        taskId: activity.task.id,
+        createdAt: activity.createdAt
+      }))
+    }
+  });
 });

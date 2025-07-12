@@ -413,3 +413,119 @@ export interface GetCommentsResponse {
   comments: Comment[]
   pagination: Pagination
 }
+
+// Admin Audit Dashboard Types
+export interface AuditUser {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+}
+
+export interface UserStats {
+  tasksCreated: number;
+  tasksCompleted: number;
+  tasksAssigned: number;
+  completionRatio: number;
+  creationVsCompletionRatio: number;
+}
+
+export interface AuditUserStat {
+  user: AuditUser;
+  stats: UserStats;
+}
+
+export interface AuditStatsResponse {
+  dateRange: {
+    from: string;
+    to: string;
+    days: number;
+  };
+  overallStats: {
+    totalTasksCreated: number;
+    totalTasksCompleted: number;
+    totalTasksAssigned: number;
+    overallCompletionRate: number;
+  };
+  userStats: AuditUserStat[];
+}
+
+export interface TopPerformer {
+  user: AuditUser;
+  completedTasks: number;
+  taskTypes: Record<string, number>;
+}
+
+export interface TopPerformersResponse {
+  period: string;
+  topPerformers: TopPerformer[];
+}
+
+export interface TaskCreator {
+  user: AuditUser;
+  createdTasks: number;
+  taskTypes: Record<string, number>;
+}
+
+export interface TaskCreatorsResponse {
+  period: string;
+  mostCreators: TaskCreator[];
+}
+
+export interface UserWithNoCompletions {
+  user: AuditUser;
+  completedTasks: number;
+  createdTasks: number;
+}
+
+export interface NoCompletionsResponse {
+  period: string;
+  usersWithNoCompletions: UserWithNoCompletions[];
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  user: AuditUser;
+  performance: {
+    completedTasks: number;
+    totalAssignedTasks: number;
+    createdTasks: number;
+    completionRate: number;
+    efficiency: number;
+  };
+}
+
+export interface LeaderboardResponse {
+  period: string;
+  leaderboard: LeaderboardEntry[];
+}
+
+export interface AuditSummaryResponse {
+  period: string;
+  summary: {
+    totalTasks: number;
+    completedTasks: number;
+    activeTasks: number;
+    overdueTasks: number;
+    completionRate: number;
+    tasksByType: Array<{
+      name: string;
+      color: string;
+      count: number;
+    }>;
+    tasksByStatus: Array<{
+      name: string;
+      color: string;
+      isFinal: boolean;
+      count: number;
+    }>;
+    recentActivity: Array<{
+      id: string;
+      action: string;
+      description: string;
+      user: string;
+      taskId: string;
+      createdAt: string;
+    }>;
+  };
+}

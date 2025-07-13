@@ -59,6 +59,7 @@ const AIAssistantPlatform: React.FC = () => {
   useEffect(() => {
     const userString = window ? window.localStorage.getItem("user") || "{}" : "{}";
     const user = JSON.parse(userString);
+    console.log('user -------->', user.seatType);
     if (user.subscriptionType === "FREE" && !user.seatType) {
       router.push('/billing');
     }

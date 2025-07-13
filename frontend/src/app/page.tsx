@@ -138,11 +138,11 @@ export default function Home() {
         
         setTimeout(() => {
           if(response.user.subscriptionType.toLowerCase() === "free") {
-            router.push('/billing');
+            router.push('/dashboard');
           } else {
             router.push('/dashboard');
           }
-        }, 500)
+        }, 200)
       }
     } catch (err) {
       console.error('Authentication error:', err)

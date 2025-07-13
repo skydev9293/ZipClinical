@@ -1,5 +1,5 @@
 export interface DashboardState {
-  selectedView: 'ai-modules' | 'tasks';
+  selectedView: 'ai-modules' | 'tasks' | 'admin-audit';
   selectedCategory: string | null;
   selectedPromptId: string | null;
   showChat: boolean;

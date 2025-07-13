@@ -5,10 +5,8 @@ import {
   Heart,
   Stethoscope,
   CreditCard,
-  Clock,
   TrendingUp,
   Shield,
-  Settings,
   Eye,
   EyeOff,
   X,
@@ -54,6 +52,13 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
     setIsClient(true);
     setCurrentUser(authService.getCurrentUserFromStorage());
   }, []);
+
+  const user = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
+  const tempUser = user ? JSON.parse(user) : null;
+  const isOwner = tempUser?.role?.name === 'owner';
+  const isAdmin = tempUser?.role?.name === 'admin';
+  const canManageAllTasks = isOwner || isAdmin;
+
   const navigate = useRouter();
   const handleLogout = async () => {
     try {
@@ -112,10 +117,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
 
   const formatCategoryName = (category: string) => {
     return category.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-  };
-
-  const getTotalModules = () => {
-    return promptCategories.reduce((total, category) => total + category.prompts.length, 0);
   };
 
   const visibleCategories = promptCategories.filter(category => 
@@ -220,7 +221,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                               </p>
                             </div>
 
-                            {/* Selection Indicator */}
                             {isSelected && (
                               <div className="absolute top-2 right-2">
                                 <div className="w-2 h-2 bg-white rounded-full shadow-lg animate-pulse"></div>
@@ -290,7 +290,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                         </p>
                       </div>
 
-                      {/* Selection Indicator */}
                       {selectedView === 'tasks' && (
                         <div className="absolute top-2 right-2">
                           <div className="w-2 h-2 bg-white rounded-full shadow-lg animate-pulse"></div>
@@ -299,8 +298,7 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                     </div>
                   </div>
 
-                  {/* Admin Audit Dashboard - Only show for admins */}
-                  {currentUser?.isAdmin && (
+                  {canManageAllTasks && (
                     <div
                       className={`relative rounded-2xl overflow-hidden transition-all duration-500 transform hover:scale-[1.02] cursor-pointer ${
                         selectedView === 'admin-audit' ? 'scale-[1.02] shadow-2xl' : 'shadow-lg hover:shadow-xl'
@@ -352,7 +350,6 @@ const CategorySidebar: React.FC<CategorySidebarProps> = ({
                           </p>
                         </div>
 
-                        {/* Selection Indicator */}
                         {selectedView === 'admin-audit' && (
                           <div className="absolute top-2 right-2">
                             <div className="w-2 h-2 bg-white rounded-full shadow-lg animate-pulse"></div>

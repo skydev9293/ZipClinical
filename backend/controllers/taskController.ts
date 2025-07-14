@@ -1010,9 +1010,6 @@ interface AuditFilters {
 }
 
 export const getAdminAuditStats = catchAsync(async (req: Request<{}, {}, {}, AuditFilters>, res: Response): Promise<void> => {
-  if (!req.user!.isAdmin) {
-    return responseHandler.forbidden(res, 'Access denied: Admin privileges required');
-  }
 
   const { userId, dateFrom, dateTo, taskTypeId, days = '30' } = req.query;
 
@@ -1057,6 +1054,8 @@ export const getAdminAuditStats = catchAsync(async (req: Request<{}, {}, {}, Aud
       }
     }
   });
+
+  console.log('base filter', baseFilters);
 
   const userStats = await Promise.all(
     users.map(async (user) => {
@@ -1126,9 +1125,6 @@ export const getAdminAuditStats = catchAsync(async (req: Request<{}, {}, {}, Aud
 });
 
 export const getTopPerformers = catchAsync(async (req: Request<{}, {}, {}, AuditFilters>, res: Response): Promise<void> => {
-  if (!req.user!.isAdmin) {
-    return responseHandler.forbidden(res, 'Access denied: Admin privileges required');
-  }
 
   const { days = '30' } = req.query;
   const startDate = new Date();
@@ -1194,9 +1190,6 @@ export const getTopPerformers = catchAsync(async (req: Request<{}, {}, {}, Audit
 });
 
 export const getMostTaskCreators = catchAsync(async (req: Request<{}, {}, {}, AuditFilters>, res: Response): Promise<void> => {
-  if (!req.user!.isAdmin) {
-    return responseHandler.forbidden(res, 'Access denied: Admin privileges required');
-  }
 
   const { days = '30' } = req.query;
   const startDate = new Date();
@@ -1257,9 +1250,6 @@ export const getMostTaskCreators = catchAsync(async (req: Request<{}, {}, {}, Au
 });
 
 export const getUsersWithNoCompletions = catchAsync(async (req: Request<{}, {}, {}, AuditFilters>, res: Response): Promise<void> => {
-  if (!req.user!.isAdmin) {
-    return responseHandler.forbidden(res, 'Access denied: Admin privileges required');
-  }
 
   const { days = '30' } = req.query;
   const startDate = new Date();
@@ -1320,9 +1310,6 @@ export const getUsersWithNoCompletions = catchAsync(async (req: Request<{}, {}, 
 });
 
 export const getCompletionLeaderboard = catchAsync(async (req: Request<{}, {}, {}, AuditFilters>, res: Response): Promise<void> => {
-  if (!req.user!.isAdmin) {
-    return responseHandler.forbidden(res, 'Access denied: Admin privileges required');
-  }
 
   const { days = '30' } = req.query;
   const startDate = new Date();
@@ -1407,9 +1394,6 @@ export const getCompletionLeaderboard = catchAsync(async (req: Request<{}, {}, {
 });
 
 export const getAuditSummary = catchAsync(async (req: Request<{}, {}, {}, AuditFilters>, res: Response): Promise<void> => {
-  if (!req.user!.isAdmin) {
-    return responseHandler.forbidden(res, 'Access denied: Admin privileges required');
-  }
 
   const { days = '7' } = req.query;
   const startDate = new Date();
@@ -1488,9 +1472,6 @@ export const getAuditSummary = catchAsync(async (req: Request<{}, {}, {}, AuditF
       include: {
         user: {
           select: { firstName: true, lastName: true }
-        },
-        task: {
-          select: { id: true, description: true }
         }
       }
     })
@@ -1522,7 +1503,7 @@ export const getAuditSummary = catchAsync(async (req: Request<{}, {}, {}, AuditF
         action: activity.action,
         description: activity.description,
         user: `${activity.user.firstName} ${activity.user.lastName || ''}`.trim(),
-        taskId: activity.task.id,
+        taskId: activity.taskId,
         createdAt: activity.createdAt
       }))
     }

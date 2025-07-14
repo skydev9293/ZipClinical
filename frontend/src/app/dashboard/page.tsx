@@ -59,6 +59,7 @@ const AIAssistantPlatform: React.FC = () => {
   useEffect(() => {
     const userString = window ? window.localStorage.getItem("user") || "{}" : "{}";
     const user = JSON.parse(userString);
+    console.log('user -------->', user.seatType);
     if (user.subscriptionType === "FREE" && !user.seatType) {
       router.push('/billing');
     }
@@ -582,7 +583,7 @@ const AIAssistantPlatform: React.FC = () => {
           selectedView === 'tasks' ? (
             <TaskManagement isDashboard={true} />
           ) : selectedView === 'admin-audit' ? (
-            <div className="flex-1 p-6 overflow-y-auto">
+            <div className="flex-1 overflow-y-auto">
               <AdminAuditDashboard />
             </div>
           ) : (

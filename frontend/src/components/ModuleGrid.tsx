@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { PromptTreeNode, Prompt } from '../lib/api/services/openai.service';
 import { ConversationHistoryManager } from '../lib/utils/conversationHistory';
+import ProfileDropdown from './ProfileDropdown';
 
 interface CategoryVisibility {
   [key: string]: boolean;
@@ -166,11 +167,11 @@ const ModuleGrid: React.FC<ModuleGridProps> = ({
             >
               <Settings className="w-5 h-5" />
             </button>
+            <ProfileDropdown />
           </div>
         </div>
       </div>
 
-      {/* Modules Grid */}
       <div className="p-8 overflow-y-auto h-full">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 max-w-7xl">
           {sortedModules.map((module, index) => {

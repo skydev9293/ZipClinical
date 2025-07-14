@@ -49,7 +49,7 @@ interface FormData {
 interface GroupedTaskType {
   id: string;
   name: string;
-  emoji: React.ReactNode;
+  emoji: React.ReactNode | string;
   category: number;
 }
 
@@ -107,26 +107,26 @@ const TaskModal: React.FC<TaskModalProps> = ({
     const administrative: GroupedTaskType[] = [];
 
     taskTypes.forEach(type => {
-      let emoji = <img src="/category/lab.png" alt="lab" className="w-4 h-4 inline-block mr-1" />;
+      let emoji: React.ReactNode | string = <img src="/category/lab.png" alt="lab" className="w-4 h-4 inline-block mr-1" />;
       
       const typeName = type.name.toLowerCase();
       
       if (typeName.includes('imaging')) {
-        emoji = <img src="/category/lab.png" alt="imaging" className="w-4 h-4 inline-block mr-1" />;
+        emoji = '🩻';
       } else if (typeName.includes('labs') || typeName.includes('lab')) {
         emoji = <img src="/category/lab.png" alt="lab" className="w-4 h-4 inline-block mr-1" />;
       } else if (typeName.includes('meds') || typeName.includes('medication')) {
         emoji = <img src="/category/med.png" alt="medication" className="w-4 h-4 inline-block mr-1" />;
       } else if (typeName.includes('complaint')) {
-        emoji = <img src="/category/lab.png" alt="complaint" className="w-4 h-4 inline-block mr-1" />;
+        emoji = '🩺';
       } else if (typeName.includes('referral')) {
         emoji = <img src="/category/referral.png" alt="referral" className="w-4 h-4 inline-block mr-1" />;
       } else if (typeName.includes('med records') || typeName.includes('medical records')) {
-        emoji = <img src="/category/lab.png" alt="medical records" className="w-4 h-4 inline-block mr-1" />;
+        emoji = '📄';
       } else if (typeName.includes('billing')) {
-        emoji = <img src="/category/lab.png" alt="billing" className="w-4 h-4 inline-block mr-1" />;
+        emoji = '💰';
       } else if (typeName.includes('follow up') || typeName.includes('followup')) {
-        emoji = <img src="/category/lab.png" alt="follow up" className="w-4 h-4 inline-block mr-1" />;
+        emoji = '📞';
       }
 
       const groupedType: GroupedTaskType = {

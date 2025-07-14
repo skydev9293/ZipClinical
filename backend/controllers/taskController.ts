@@ -1472,9 +1472,6 @@ export const getAuditSummary = catchAsync(async (req: Request<{}, {}, {}, AuditF
       include: {
         user: {
           select: { firstName: true, lastName: true }
-        },
-        task: {
-          select: { id: true, description: true }
         }
       }
     })
@@ -1506,7 +1503,7 @@ export const getAuditSummary = catchAsync(async (req: Request<{}, {}, {}, AuditF
         action: activity.action,
         description: activity.description,
         user: `${activity.user.firstName} ${activity.user.lastName || ''}`.trim(),
-        taskId: activity.task.id,
+        taskId: activity.taskId,
         createdAt: activity.createdAt
       }))
     }

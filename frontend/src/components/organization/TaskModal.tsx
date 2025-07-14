@@ -112,21 +112,21 @@ const TaskModal: React.FC<TaskModalProps> = ({
       const typeName = type.name.toLowerCase();
 
       if (typeName.includes('imaging')) {
-        emoji = '🔬';
+        emoji = <img src="/category/xray.png" alt="lab" className="w-4 h-4 inline-block mr-1" />;
       } else if (typeName.includes('labs') || typeName.includes('lab')) {
         emoji = <img src="/category/lab.png" alt="lab" className="w-4 h-4 inline-block mr-1" />;
       } else if (typeName.includes('meds') || typeName.includes('medication')) {
-        emoji = <img src="/category/med.png" alt="medication" className="w-4 h-4 inline-block mr-1" />;
-      } else if (typeName.includes('complaint')) {
-        emoji = '🩺';
+        emoji = '💊';
+      } else if (typeName.includes('non')) {
+        emoji = <img src="/category/speaking.png" alt="medication" className="w-4 h-4 inline-block mr-1" />;
       } else if (typeName.includes('referral')) {
         emoji = <img src="/category/referral.png" alt="referral" className="w-4 h-4 inline-block mr-1" />;
       } else if (typeName.includes('med records') || typeName.includes('medical records')) {
-        emoji = '📄';
+        emoji = <img src="/category/med.png" alt="medication" className="w-4 h-4 inline-block mr-1" />;
       } else if (typeName.includes('billing')) {
-        emoji = '💰';
+        emoji = '💵';
       } else if (typeName.includes('follow up') || typeName.includes('followup')) {
-        emoji = '📞';
+        emoji = '🔄';
       }
 
       const groupedType: GroupedTaskType = {
@@ -587,7 +587,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                       {isTaskTypeDropdownOpen && (
                         <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
                           <div className="px-3 py-2 bg-gray-50 border-b text-sm font-medium text-gray-700">
-                            🩺 Diagnostic Tasks
+                            Diagnostic Tasks
                           </div>
                           {groupedTypes.diagnostic.map((type) => (
                             <button
@@ -605,7 +605,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                           ))}
 
                           <div className="px-3 py-2 bg-gray-50 border-b text-sm font-medium text-gray-700">
-                            📋 Administrative Tasks
+                            Administrative Tasks
                           </div>
                           {groupedTypes.administrative.map((type) => (
                             <button

@@ -60,30 +60,30 @@ const ProfileDropdown: React.FC<ProfileDropdownProps> = ({ className = '' }) => 
       action: () => router.push('/organization-management'),
       description: 'View your profile'
     },
-    {
-      icon: Settings,
-      label: 'Settings',
-      action: () => router.push('/organization-management'),
-      description: 'Account settings'
-    },
-    {
-      icon: CreditCard,
-      label: 'Billing',
-      action: () => router.push('/billing'),
-      description: 'Manage billing'
-    },
-    {
-      icon: Bell,
-      label: 'Notifications',
-      action: () => console.log('Notifications'),
-      description: 'Notification settings'
-    },
-    {
-      icon: HelpCircle,
-      label: 'Help',
-      action: () => console.log('Help'),
-      description: 'Get help'
-    }
+    // {
+    //   icon: Settings,
+    //   label: 'Settings',
+    //   action: () => router.push('/organization-management'),
+    //   description: 'Account settings'
+    // },
+    // {
+    //   icon: CreditCard,
+    //   label: 'Billing',
+    //   action: () => router.push('/billing'),
+    //   description: 'Manage billing'
+    // },
+    // {
+    //   icon: Bell,
+    //   label: 'Notifications',
+    //   action: () => console.log('Notifications'),
+    //   description: 'Notification settings'
+    // },
+    // {
+    //   icon: HelpCircle,
+    //   label: 'Help',
+    //   action: () => console.log('Help'),
+    //   description: 'Get help'
+    // }
   ];
 
   if (!isClient || !currentUser) {

@@ -104,27 +104,26 @@ const TaskModal: React.FC<TaskModalProps> = ({
     const administrative: GroupedTaskType[] = [];
 
     taskTypes.forEach(type => {
-      let emoji = '📋'; // Default emoji
+      let emoji = <img src="/category/lab-test-vector.png" />;
       
-      // Assign emojis based on task type name
       const typeName = type.name.toLowerCase();
       
       if (typeName.includes('imaging')) {
-        emoji = '🩻'; // X-ray emoji for imaging
+        emoji = <img src="/category/lab-test-vector.png" />;
       } else if (typeName.includes('labs') || typeName.includes('lab')) {
-        emoji = '🧪'; // Test tube for labs
+        emoji = <img src="/category/lab-test-vector.png" />;
       } else if (typeName.includes('meds') || typeName.includes('medication')) {
-        emoji = '💊'; // Pill for medications
+        emoji = <img src="/category/lab-test-vector.png" />;
       } else if (typeName.includes('complaint')) {
-        emoji = '🗣️'; // Speaking head for complaints
+        emoji = <img src="/category/lab-test-vector.png" />;
       } else if (typeName.includes('referral')) {
-        emoji = '👨‍⚕️'; // Doctor for referrals
+        emoji = <img src="/category/lab-test-vector.png" />;
       } else if (typeName.includes('med records') || typeName.includes('medical records')) {
-        emoji = '🗂️'; // File folder for medical records
+        emoji = <img src="/category/lab-test-vector.png" />;
       } else if (typeName.includes('billing')) {
-        emoji = '🧾'; // Receipt for billing
+        emoji = <img src="/category/lab-test-vector.png" />;
       } else if (typeName.includes('follow up') || typeName.includes('followup')) {
-        emoji = '📞'; // Phone for follow up
+        emoji = <img src="/category/lab-test-vector.png" />;
       }
 
       const groupedType: GroupedTaskType = {

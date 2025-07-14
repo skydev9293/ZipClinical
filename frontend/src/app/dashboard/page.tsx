@@ -583,7 +583,7 @@ const AIAssistantPlatform: React.FC = () => {
           selectedView === 'tasks' ? (
             <TaskManagement isDashboard={true} />
           ) : selectedView === 'admin-audit' ? (
-            <div className="flex-1 p-6 overflow-y-auto">
+            <div className="flex-1 overflow-y-auto">
               <AdminAuditDashboard />
             </div>
           ) : (

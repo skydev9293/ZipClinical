@@ -99,34 +99,44 @@ const TaskModal: React.FC<TaskModalProps> = ({
   const isEditMode = !!task;
   const isViewOnlyMode = !canEdit && isEditMode;
 
-  // Group task types with emojis
   const getGroupedTaskTypes = (): { diagnostic: GroupedTaskType[], administrative: GroupedTaskType[] } => {
     const diagnostic: GroupedTaskType[] = [];
     const administrative: GroupedTaskType[] = [];
 
     taskTypes.forEach(type => {
-      let emoji = '📋'; // default
-      let groupedType: GroupedTaskType;
-
-      // Map task types to emojis based on category and name
-      if (type.category === 2) { // Imaging
-        emoji = '🔬';
-      } else if (type.category === 1) { // Lab
-        emoji = '🧪';
-      } else if (type.category === 0) { // General/Administrative
-        emoji = '📄';
+      let emoji = '📋'; // Default emoji
+      
+      // Assign emojis based on task type name
+      const typeName = type.name.toLowerCase();
+      
+      if (typeName.includes('imaging')) {
+        emoji = '🩻'; // X-ray emoji for imaging
+      } else if (typeName.includes('labs') || typeName.includes('lab')) {
+        emoji = '🧪'; // Test tube for labs
+      } else if (typeName.includes('meds') || typeName.includes('medication')) {
+        emoji = '💊'; // Pill for medications
+      } else if (typeName.includes('complaint')) {
+        emoji = '🗣️'; // Speaking head for complaints
+      } else if (typeName.includes('referral')) {
+        emoji = '👨‍⚕️'; // Doctor for referrals
+      } else if (typeName.includes('med records') || typeName.includes('medical records')) {
+        emoji = '🗂️'; // File folder for medical records
+      } else if (typeName.includes('billing')) {
+        emoji = '🧾'; // Receipt for billing
+      } else if (typeName.includes('follow up') || typeName.includes('followup')) {
+        emoji = '📞'; // Phone for follow up
       }
 
-      groupedType = {
+      const groupedType: GroupedTaskType = {
         id: type.id,
         name: type.name,
         emoji,
         category: type.category
       };
 
-      if (type.category === 1 || type.category === 2) { // Lab or Imaging
+      if (type.category === 1 || type.category === 2) {
         diagnostic.push(groupedType);
-      } else { // General
+      } else {
         administrative.push(groupedType);
       }
     });
@@ -531,7 +541,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
             <div>
               {activeTab === 'details' && (
                 <form onSubmit={handleSubmit} className="space-y-6">
-                  {/* Task Type Selection with Groups */}
                   <div>
                     <label className="block text-sm font-medium text-gray-700">
                       Task Type *
@@ -547,7 +556,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
                       >
                         <option value="">Select task type</option>
                         
-                        {/* Diagnostic Tasks Group */}
                         <optgroup label="🩺 Diagnostic Tasks">
                           {groupedTypes.diagnostic.map((type) => (
                             <option key={type.id} value={type.id}>
@@ -556,7 +564,6 @@ const TaskModal: React.FC<TaskModalProps> = ({
                           ))}
                         </optgroup>
                         
-                        {/* Administrative Tasks Group */}
                         <optgroup label="📋 Administrative Tasks">
                           {groupedTypes.administrative.map((type) => (
                             <option key={type.id} value={type.id}>

@@ -2,18 +2,6 @@
 
 import React, { useState, useEffect } from 'react'
 import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer, 
-  PieChart, 
-  Pie, 
-  Cell 
-} from 'recharts'
-import { 
   Users, 
   Trophy, 
   TrendingUp, 
@@ -37,11 +25,8 @@ const AdminAuditDashboard = () => {
   const [loading, setLoading] = useState(true)
   const [selectedView, setSelectedView] = useState<'overview' | 'stats' | 'leaderboard' | 'performance'>('overview')
   const [timeframe, setTimeframe] = useState('30')
-  const [dateRange, setDateRange] = useState({ from: '', to: '' })
   const [selectedUser, setSelectedUser] = useState('')
-  const [selectedTaskType, setSelectedTaskType] = useState('')
   
-  // Data states
   const [auditStats, setAuditStats] = useState<AuditStatsResponse | null>(null)
   const [topPerformers, setTopPerformers] = useState<TopPerformersResponse | null>(null)
   const [taskCreators, setTaskCreators] = useState<TaskCreatorsResponse | null>(null)
@@ -51,7 +36,7 @@ const AdminAuditDashboard = () => {
 
   useEffect(() => {
     loadAllData()
-  }, [timeframe, dateRange, selectedUser, selectedTaskType])
+  }, [timeframe, selectedUser])
 
   const loadAllData = async () => {
     try {
@@ -59,9 +44,7 @@ const AdminAuditDashboard = () => {
       
       const params = {
         days: timeframe,
-        ...(dateRange.from && dateRange.to && { dateFrom: dateRange.from, dateTo: dateRange.to }),
-        ...(selectedUser && { userId: selectedUser }),
-        ...(selectedTaskType && { taskTypeId: selectedTaskType })
+        ...(selectedUser && { userId: selectedUser })
       }
       
       const [
@@ -79,7 +62,7 @@ const AdminAuditDashboard = () => {
         taskService.getCompletionLeaderboard(timeframe),
         taskService.getAuditSummary(timeframe)
       ])
-      
+
       setAuditStats(auditStatsData)
       setTopPerformers(topPerformersData)
       setTaskCreators(taskCreatorsData)
@@ -163,27 +146,6 @@ const AdminAuditDashboard = () => {
               <option value="365">Last Year</option>
             </select>
           </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">Date From</label>
-            <input
-              type="date"
-              value={dateRange.from}
-              onChange={(e) => setDateRange(prev => ({ ...prev, from: e.target.value }))}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">Date To</label>
-            <input
-              type="date"
-              value={dateRange.to}
-              onChange={(e) => setDateRange(prev => ({ ...prev, to: e.target.value }))}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-2">User</label>
             <select
@@ -202,7 +164,6 @@ const AdminAuditDashboard = () => {
         </div>
       </div>
 
-      {/* Quick Actions */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {quickActions.map((action, index) => (
           <button
@@ -264,19 +225,19 @@ const AdminAuditDashboard = () => {
                   {auditStats && (
                     <div className="grid grid-cols-2 gap-4">
                       <div className="text-center p-4 bg-blue-50 rounded-lg">
-                        <div className="text-2xl font-bold text-blue-600">{auditStats.overallStats.totalTasksCreated}</div>
+                        <div className="text-2xl font-bold text-blue-600">{summary?.summary.totalTasks}</div>
                         <div className="text-sm text-slate-600">Total Tasks Created</div>
                       </div>
                       <div className="text-center p-4 bg-green-50 rounded-lg">
-                        <div className="text-2xl font-bold text-green-600">{auditStats.overallStats.totalTasksCompleted}</div>
+                        <div className="text-2xl font-bold text-green-600">{summary?.summary.completedTasks}</div>
                         <div className="text-sm text-slate-600">Total Tasks Completed</div>
                       </div>
                       <div className="text-center p-4 bg-purple-50 rounded-lg">
-                        <div className="text-2xl font-bold text-purple-600">{auditStats.overallStats.totalTasksAssigned}</div>
-                        <div className="text-sm text-slate-600">Total Tasks Assigned</div>
+                        <div className="text-2xl font-bold text-purple-600">{summary?.summary.overdueTasks}</div>
+                        <div className="text-sm text-slate-600">Total OverDue Tasks</div>
                       </div>
                       <div className="text-center p-4 bg-orange-50 rounded-lg">
-                        <div className="text-2xl font-bold text-orange-600">{auditStats.overallStats.overallCompletionRate}%</div>
+                        <div className="text-2xl font-bold text-orange-600">{summary?.summary.completionRate}%</div>
                         <div className="text-sm text-slate-600">Overall Completion Rate</div>
                       </div>
                     </div>
@@ -284,7 +245,6 @@ const AdminAuditDashboard = () => {
                 </div>
               </div>
 
-              {/* Recent Activity */}
               <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6">
                 <h3 className="text-lg font-semibold text-slate-900 mb-4">Recent Activity</h3>
                 <div className="space-y-3">

@@ -140,7 +140,10 @@ const Profile: React.FC<ProfileProps> = ({ onBack }) => {
       };
       
       await userService.updateProfile(updateData);
-      
+      const tempUser = window ? window.localStorage.getItem("user") || "" : "{}";
+      const user = JSON.parse(tempUser);
+      const updatedUser = { ...user, firstName: profile.firstName, lastName: profile.lastName };
+      window.localStorage.setItem("user", JSON.stringify(updatedUser));
       addNotification({
         type: 'success',
         title: 'Success',

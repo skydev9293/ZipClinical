@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   AlertCircle,
   Loader2,
   MessageCircle,
   History,
-  FileText
+  FileText,
+  ChevronDown
 } from 'lucide-react';
 import { Task, CreateTaskData, UpdateTaskData } from '@/lib/api/types';
 import { TaskStatus, TaskType, TaskTag, taskMetaService } from '@/lib/api/services/taskmeta.service';
@@ -70,6 +71,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
   const [hasActiveFileOperations, setHasActiveFileOperations] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'details' | 'comments' | 'activity'>(initialTab);
+  const [isTaskTypeDropdownOpen, setIsTaskTypeDropdownOpen] = useState(false);
+  const taskTypeDropdownRef = useRef<HTMLDivElement>(null);
 
   const [taskStatuses, setTaskStatuses] = useState<TaskStatus[]>([]);
   const [taskTypes, setTaskTypes] = useState<TaskType[]>([]);
@@ -181,6 +184,19 @@ const TaskModal: React.FC<TaskModalProps> = ({
       }
     }
   }, [isOpen, task, category, initialTab]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (taskTypeDropdownRef.current && !taskTypeDropdownRef.current.contains(event.target as Node)) {
+        setIsTaskTypeDropdownOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   const loadMetadata = async () => {
     setIsLoadingData(true);
@@ -321,6 +337,12 @@ const TaskModal: React.FC<TaskModalProps> = ({
     if (!selectedTaskType) return taskStatuses;
     
     return taskStatuses.filter(status => status.category === selectedTaskType.category);
+  };
+
+  const getSelectedTaskType = () => {
+    const groupedTypes = getGroupedTaskTypes();
+    const allTypes = [...groupedTypes.diagnostic, ...groupedTypes.administrative];
+    return allTypes.find(type => type.id === formData.taskTypeId);
   };
 
   const formatDateForInput = (dateString: string) => {
@@ -544,33 +566,68 @@ const TaskModal: React.FC<TaskModalProps> = ({
                     <label className="block text-sm font-medium text-gray-700">
                       Task Type *
                     </label>
-                    <div className="mt-1 relative">
-                      <select
-                        value={formData.taskTypeId}
-                        onChange={(e) => handleInputChange('taskTypeId', e.target.value)}
+                    <div className="mt-1 relative" ref={taskTypeDropdownRef}>
+                      <button
+                        type="button"
+                        onClick={() => setIsTaskTypeDropdownOpen(!isTaskTypeDropdownOpen)}
                         disabled={!canEditField('taskTypeId')}
-                        className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
+                        className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 text-left flex items-center justify-between ${
                           errors.taskTypeId ? 'border-red-300' : 'border-gray-300'
-                        } ${!canEditField('taskTypeId') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                        } ${!canEditField('taskTypeId') ? 'bg-gray-50 cursor-not-allowed' : 'bg-white hover:bg-gray-50'}`}
                       >
-                        <option value="">Select task type</option>
-                        
-                        <optgroup label="🩺 Diagnostic Tasks">
+                        <div className="flex items-center">
+                          {formData.taskTypeId ? (
+                            <>
+                              {getSelectedTaskType()?.emoji}
+                              <span className="ml-2">{getSelectedTaskType()?.name}</span>
+                            </>
+                          ) : (
+                            <span className="text-gray-500">Select task type</span>
+                          )}
+                        </div>
+                        <ChevronDown className="w-4 h-4 text-gray-400" />
+                      </button>
+                      
+                      {isTaskTypeDropdownOpen && (
+                        <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                          <div className="px-3 py-2 bg-gray-50 border-b text-sm font-medium text-gray-700">
+                            🩺 Diagnostic Tasks
+                          </div>
                           {groupedTypes.diagnostic.map((type) => (
-                            <option key={type.id} value={type.id}>
-                              {type.emoji} {type.name}
-                            </option>
+                            <button
+                              key={type.id}
+                              type="button"
+                              onClick={() => {
+                                handleInputChange('taskTypeId', type.id);
+                                setIsTaskTypeDropdownOpen(false);
+                              }}
+                              className="w-full px-3 py-2 text-left hover:bg-gray-50 flex items-center border-b border-gray-100 last:border-b-0"
+                            >
+                              {type.emoji}
+                              <span className="ml-2">{type.name}</span>
+                            </button>
                           ))}
-                        </optgroup>
-                        
-                        <optgroup label="📋 Administrative Tasks">
+                          
+                          <div className="px-3 py-2 bg-gray-50 border-b text-sm font-medium text-gray-700">
+                            📋 Administrative Tasks
+                          </div>
                           {groupedTypes.administrative.map((type) => (
-                            <option key={type.id} value={type.id}>
-                              {type.emoji} {type.name}
-                            </option>
+                            <button
+                              key={type.id}
+                              type="button"
+                              onClick={() => {
+                                handleInputChange('taskTypeId', type.id);
+                                setIsTaskTypeDropdownOpen(false);
+                              }}
+                              className="w-full px-3 py-2 text-left hover:bg-gray-50 flex items-center border-b border-gray-100 last:border-b-0"
+                            >
+                              {type.emoji}
+                              <span className="ml-2">{type.name}</span>
+                            </button>
                           ))}
-                        </optgroup>
-                      </select>
+                        </div>
+                      )}
+                      
                       {errors.taskTypeId && (
                         <div className="flex items-center mt-1 text-sm text-red-600">
                           <AlertCircle className="w-4 h-4 mr-1" />

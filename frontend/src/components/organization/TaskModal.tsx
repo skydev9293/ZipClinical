@@ -108,11 +108,11 @@ const TaskModal: React.FC<TaskModalProps> = ({
 
     taskTypes.forEach(type => {
       let emoji: React.ReactNode | string = <img src="/category/lab.png" alt="lab" className="w-4 h-4 inline-block mr-1" />;
-      
+
       const typeName = type.name.toLowerCase();
-      
+
       if (typeName.includes('imaging')) {
-        emoji = '🩻';
+        emoji = '🔬';
       } else if (typeName.includes('labs') || typeName.includes('lab')) {
         emoji = <img src="/category/lab.png" alt="lab" className="w-4 h-4 inline-block mr-1" />;
       } else if (typeName.includes('meds') || typeName.includes('medication')) {
@@ -156,18 +156,18 @@ const TaskModal: React.FC<TaskModalProps> = ({
       }
       return true;
     }
-    
+
     if (isViewOnlyMode) return false;
-    
+
     const isMyTaskOrAssignedToMe = isMyTask || task?.assignedTo?.id === currentUserId;
-    
+
     if (isMyTaskOrAssignedToMe) {
       if (fieldName === 'assignedToId' && !canManageAllTasks) {
         return false;
       }
       return true;
     }
-    
+
     return canManageAllTasks;
   };
 
@@ -268,7 +268,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
       const shouldAutoAssign = !canManageAllTasks && !isMyTask && currentUserId;
       defaultAssignedTo = (isMyTask && currentUserId) || (shouldAutoAssign ? currentUserId : '');
     }
-    
+
     setFormData({
       patientName: '',
       patientDob: '',
@@ -297,7 +297,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
     if (!canEditField('fileUrls')) {
       throw new Error('You do not have permission to upload files');
     }
-    
+
     setHasActiveFileOperations(true);
     try {
       const response = await fileService.uploadFiles(files);
@@ -313,7 +313,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
     if (!canEditField('fileUrls')) {
       throw new Error('You do not have permission to delete files');
     }
-    
+
     setHasActiveFileOperations(true);
     try {
       return await fileService.deleteFile(fileUrl);
@@ -332,10 +332,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
 
   const getFilteredTaskStatuses = () => {
     if (!formData.taskTypeId) return [];
-    
+
     const selectedTaskType = taskTypes.find(type => type.id === formData.taskTypeId);
     if (!selectedTaskType) return taskStatuses;
-    
+
     return taskStatuses.filter(status => status.category === selectedTaskType.category);
   };
 
@@ -370,7 +370,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
       const dueDateOnly = new Date(formData.dueDate + 'T00:00:00');
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      
+
       if (dueDateOnly < today) {
         newErrors.dueDate = 'Due date cannot be in the past';
       }
@@ -412,7 +412,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
           taskTagIds: formData.taskTagIds.length > 0 ? formData.taskTagIds : undefined,
           fileUrls: formData.fileUrls.length > 0 ? formData.fileUrls : undefined
         };
-  
+
         await taskService.updateTask(task!.id, updateData);
         addNotification({
           type: 'success',
@@ -433,7 +433,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
         };
 
         const newTask = await taskService.createTask(createData);
-        
+
         addNotification({
           type: 'success',
           title: 'Task Created',
@@ -463,11 +463,11 @@ const TaskModal: React.FC<TaskModalProps> = ({
         ...prev,
         [field]: value
       };
-      
+
       if (field === 'taskTypeId') {
         newData.statusId = '';
       }
-      
+
       return newData;
     });
 
@@ -516,11 +516,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
             <nav className="flex space-x-8" aria-label="Tabs">
               <button
                 onClick={() => setActiveTab('details')}
-                className={`py-2 px-1 border-b-2 font-medium text-sm ${
-                  activeTab === 'details'
+                className={`py-2 px-1 border-b-2 font-medium text-sm ${activeTab === 'details'
                     ? 'border-blue-500 text-blue-600'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                }`}
+                  }`}
               >
                 Task Details
               </button>
@@ -528,22 +527,20 @@ const TaskModal: React.FC<TaskModalProps> = ({
                 <>
                   <button
                     onClick={() => setActiveTab('comments')}
-                    className={`py-2 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
-                      activeTab === 'comments'
+                    className={`py-2 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'comments'
                         ? 'border-blue-500 text-blue-600'
                         : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                    }`}
+                      }`}
                   >
                     <MessageCircle className="w-4 h-4" />
                     Comments
                   </button>
                   <button
                     onClick={() => setActiveTab('activity')}
-                    className={`py-2 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
-                      activeTab === 'activity'
+                    className={`py-2 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${activeTab === 'activity'
                         ? 'border-blue-500 text-blue-600'
                         : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                    }`}
+                      }`}
                   >
                     <History className="w-4 h-4" />
                     Activity
@@ -571,9 +568,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         type="button"
                         onClick={() => setIsTaskTypeDropdownOpen(!isTaskTypeDropdownOpen)}
                         disabled={!canEditField('taskTypeId')}
-                        className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 text-left flex items-center justify-between ${
-                          errors.taskTypeId ? 'border-red-300' : 'border-gray-300'
-                        } ${!canEditField('taskTypeId') ? 'bg-gray-50 cursor-not-allowed' : 'bg-white hover:bg-gray-50'}`}
+                        className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 text-left flex items-center justify-between ${errors.taskTypeId ? 'border-red-300' : 'border-gray-300'
+                          } ${!canEditField('taskTypeId') ? 'bg-gray-50 cursor-not-allowed' : 'bg-white hover:bg-gray-50'}`}
                       >
                         <div className="flex items-center">
                           {formData.taskTypeId ? (
@@ -587,7 +583,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         </div>
                         <ChevronDown className="w-4 h-4 text-gray-400" />
                       </button>
-                      
+
                       {isTaskTypeDropdownOpen && (
                         <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
                           <div className="px-3 py-2 bg-gray-50 border-b text-sm font-medium text-gray-700">
@@ -607,7 +603,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                               <span className="ml-2">{type.name}</span>
                             </button>
                           ))}
-                          
+
                           <div className="px-3 py-2 bg-gray-50 border-b text-sm font-medium text-gray-700">
                             📋 Administrative Tasks
                           </div>
@@ -627,7 +623,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                           ))}
                         </div>
                       )}
-                      
+
                       {errors.taskTypeId && (
                         <div className="flex items-center mt-1 text-sm text-red-600">
                           <AlertCircle className="w-4 h-4 mr-1" />
@@ -648,9 +644,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
                           value={formData.patientName}
                           onChange={(e) => handleInputChange('patientName', e.target.value)}
                           disabled={!canEditField('patientName')}
-                          className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
-                            errors.patientName ? 'border-red-300' : 'border-gray-300'
-                          } ${!canEditField('patientName') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                          className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${errors.patientName ? 'border-red-300' : 'border-gray-300'
+                            } ${!canEditField('patientName') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                           placeholder="Enter patient name"
                         />
                         {errors.patientName && (
@@ -672,9 +667,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
                           value={formData.patientDob}
                           onChange={(e) => handleInputChange('patientDob', e.target.value)}
                           disabled={!canEditField('patientDob')}
-                          className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
-                            errors.patientDob ? 'border-red-300' : 'border-gray-300'
-                          } ${!canEditField('patientDob') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                          className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${errors.patientDob ? 'border-red-300' : 'border-gray-300'
+                            } ${!canEditField('patientDob') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                         />
                         {errors.patientDob && (
                           <div className="flex items-center mt-1 text-sm text-red-600">
@@ -702,9 +696,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
                             value={formData.assignedToId}
                             onChange={(e) => handleInputChange('assignedToId', e.target.value)}
                             disabled={!canEditField('assignedToId')}
-                            className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
-                              errors.assignedToId ? 'border-red-300' : 'border-gray-300'
-                            } ${!canEditField('assignedToId') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                            className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${errors.assignedToId ? 'border-red-300' : 'border-gray-300'
+                              } ${!canEditField('assignedToId') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                           >
                             <option value="">Staff Of the Day</option>
                             {users.map((user) => (
@@ -734,9 +727,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
                           value={formData.dueDate}
                           onChange={(e) => handleInputChange('dueDate', e.target.value)}
                           disabled={!canEditField('dueDate')}
-                          className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
-                            errors.dueDate ? 'border-red-300' : 'border-gray-300'
-                          } ${!canEditField('dueDate') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                          className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${errors.dueDate ? 'border-red-300' : 'border-gray-300'
+                            } ${!canEditField('dueDate') ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                         />
                         {errors.dueDate && (
                           <div className="flex items-center mt-1 text-sm text-red-600">
@@ -746,8 +738,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         )}
                         {formData.dueDate && organizationHours.weekdayEndTime && (
                           <div className="mt-1 text-xs text-gray-500">
-                            Will default to {isWeekend(new Date(formData.dueDate)) 
-                              ? organizationHours.weekendEndTime || '17:00' 
+                            Will default to {isWeekend(new Date(formData.dueDate))
+                              ? organizationHours.weekendEndTime || '17:00'
                               : organizationHours.weekdayEndTime || '20:00'}
                             {organizationHours.defaultDueTimeOffset ? ` minus ${organizationHours.defaultDueTimeOffset} minutes` : ''}
                           </div>
@@ -764,9 +756,8 @@ const TaskModal: React.FC<TaskModalProps> = ({
                           value={formData.statusId}
                           onChange={(e) => handleInputChange('statusId', e.target.value)}
                           disabled={!canEditField('statusId') || !formData.taskTypeId}
-                          className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${
-                            errors.statusId ? 'border-red-300' : 'border-gray-300'
-                          } ${(!canEditField('statusId') || !formData.taskTypeId) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
+                          className={`w-full px-3 py-2 border rounded-lg focus:ring-1 focus:border-blue-500 ${errors.statusId ? 'border-red-300' : 'border-gray-300'
+                            } ${(!canEditField('statusId') || !formData.taskTypeId) ? 'bg-gray-50 cursor-not-allowed' : ''}`}
                         >
                           <option value="">
                             {!formData.taskTypeId ? 'Select task type first' : 'Select status'}
@@ -796,7 +787,7 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         {formData.description.length}/80
                       </span>
                     </div>
-                    
+
                     <div className="space-y-3">
                       <textarea
                         value={formData.description}
@@ -804,11 +795,10 @@ const TaskModal: React.FC<TaskModalProps> = ({
                         disabled={!canEditField('description')}
                         maxLength={80}
                         rows={4}
-                        className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 resize-none ${
-                          !canEditField('description') ? 'bg-gray-50 cursor-not-allowed' : 'bg-white'
-                        }`}
-                        placeholder={isEditMode 
-                          ? "Add additional description or updates to this task..." 
+                        className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:border-blue-500 resize-none ${!canEditField('description') ? 'bg-gray-50 cursor-not-allowed' : 'bg-white'
+                          }`}
+                        placeholder={isEditMode
+                          ? "Add additional description or updates to this task..."
                           : "Add detailed description, instructions, or observations for this task..."
                         }
                       />

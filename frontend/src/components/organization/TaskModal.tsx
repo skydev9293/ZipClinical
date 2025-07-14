@@ -48,7 +48,7 @@ interface FormData {
 interface GroupedTaskType {
   id: string;
   name: string;
-  emoji: string;
+  emoji: React.ReactNode;
   category: number;
 }
 

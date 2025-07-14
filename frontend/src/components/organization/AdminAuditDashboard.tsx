@@ -9,7 +9,9 @@ import {
   Medal,
   UserX,
   Activity,
-  RefreshCw
+  RefreshCw,
+  BarChart3,
+  Shield
 } from 'lucide-react'
 import { taskService } from '../../lib/api/services/task.service'
 import { 
@@ -20,6 +22,7 @@ import {
   LeaderboardResponse, 
   AuditSummaryResponse 
 } from '../../lib/api/types'
+import ProfileDropdown from '../ProfileDropdown'
 
 const AdminAuditDashboard = () => {
   const [loading, setLoading] = useState(true)
@@ -108,22 +111,44 @@ const AdminAuditDashboard = () => {
   ]
 
   return (
-    <div className="space-y-6">
+    <div className="flex-1 bg-gradient-to-br from-slate-50 to-blue-50 overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Admin Audit Dashboard</h1>
-          <p className="text-slate-600">Staff Performance & Task Accountability</p>
+      <div className="bg-white border-b border-slate-200 px-8 py-4 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-xl font-bold text-slate-800 mb-1">
+              Admin Audit Dashboard
+            </h1>
+            <p className="text-slate-600 text-sm">
+              Staff Performance & Task Accountability
+            </p>
+          </div>
+          <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-4 text-sm text-slate-500">
+              <div className="flex items-center space-x-2">
+                <BarChart3 className="w-4 h-4" />
+                <span>Analytics</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <Shield className="w-4 h-4" />
+                <span>Admin Only</span>
+              </div>
+            </div>
+            <button
+              onClick={loadAllData}
+              disabled={loading}
+              className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 shadow-sm"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+            <ProfileDropdown />
+          </div>
         </div>
-        <button
-          onClick={loadAllData}
-          disabled={loading}
-          className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
-        </button>
       </div>
+
+      <div className="p-8 overflow-y-auto h-full">
+        <div className="space-y-6">
 
       {/* Filters */}
       <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6">
@@ -394,6 +419,8 @@ const AdminAuditDashboard = () => {
           )}
         </div>
       )}
+        </div>
+      </div>
     </div>
   )
 }

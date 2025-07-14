@@ -1055,6 +1055,8 @@ export const getAdminAuditStats = catchAsync(async (req: Request<{}, {}, {}, Aud
     }
   });
 
+  console.log('base filter', baseFilters);
+
   const userStats = await Promise.all(
     users.map(async (user) => {
       const [tasksCreated, tasksCompleted, tasksAssigned] = await Promise.all([

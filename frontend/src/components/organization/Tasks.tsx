@@ -17,6 +17,7 @@ import TaskFilters from './TaskFilters';
 import TaskTable from './TaskTable';
 import TaskModals from './TaskModals';
 import { shouldHideCompletedTask as shouldHideTask } from '@/utils/dateTimeUtils';
+import ProfileDropdown from '../ProfileDropdown';
 
 type TabType = 'all-tasks' | 'general' | 'lab' | 'imaging' | 'my-tasks' | 'done-tasks';
 
@@ -591,6 +592,7 @@ const TaskManagement: React.FC<TaskManagementProps> = ({ className, isDashboard 
                 <Plus className="w-4 h-4" />
                 Create Task
               </button>
+              <ProfileDropdown />
             </div>
           </div>
         </div>

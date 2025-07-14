@@ -104,26 +104,26 @@ const TaskModal: React.FC<TaskModalProps> = ({
     const administrative: GroupedTaskType[] = [];
 
     taskTypes.forEach(type => {
-      let emoji = <img src="/category/lab-test-vector.png" />;
+      let emoji = <img src="/category/lab.png" />;
       
       const typeName = type.name.toLowerCase();
       
       if (typeName.includes('imaging')) {
-        emoji = <img src="/category/lab-test-vector.png" />;
+        emoji = <img src="/category/lab.png" width={200}/>;
       } else if (typeName.includes('labs') || typeName.includes('lab')) {
-        emoji = <img src="/category/lab-test-vector.png" />;
+        emoji = <img src="/category/lab.png" />;
       } else if (typeName.includes('meds') || typeName.includes('medication')) {
-        emoji = <img src="/category/lab-test-vector.png" />;
+        emoji = <img src="/category/med.png" />;
       } else if (typeName.includes('complaint')) {
-        emoji = <img src="/category/lab-test-vector.png" />;
+        emoji = <img src="/category/lab.png" />;
       } else if (typeName.includes('referral')) {
-        emoji = <img src="/category/lab-test-vector.png" />;
+        emoji = <img src="/category/referral.png" />;
       } else if (typeName.includes('med records') || typeName.includes('medical records')) {
-        emoji = <img src="/category/lab-test-vector.png" />;
+        emoji = <img src="/category/lab.png" />;
       } else if (typeName.includes('billing')) {
-        emoji = <img src="/category/lab-test-vector.png" />;
+        emoji = <img src="/category/lab.png" />;
       } else if (typeName.includes('follow up') || typeName.includes('followup')) {
-        emoji = <img src="/category/lab-test-vector.png" />;
+        emoji = <img src="/category/lab.png" />;
       }
 
       const groupedType: GroupedTaskType = {
